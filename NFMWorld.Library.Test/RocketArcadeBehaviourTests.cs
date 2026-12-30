@@ -159,7 +159,7 @@ public class RocketArcadeBehaviourTests
             {
                 harness.Tick();
                 car.Drive(stage);
-                lowest = MathF.Min(lowest, (float)car.Position.Y);
+                lowest = System.MathF.Min(lowest, (float)car.Position.Y);
             }
 
             // Y is positive downward, so the peak height is the smallest Y.
@@ -262,7 +262,7 @@ public class RocketArcadeBehaviourTests
     [TestMethod]
     public void Airborne_LeftAndRight_TurnTheHeading()
     {
-        var (harness, car, _) = CreateSandboxed();
+        var (harness, car, stage) = CreateSandboxed();
 
         try
         {
@@ -311,7 +311,7 @@ public class RocketArcadeBehaviourTests
     [TestMethod]
     public void EmptyTank_HeldBoost_DoesNotFlickerTheBoostState()
     {
-        var (harness, car, _) = CreateSandboxed();
+        var (harness, car, stage) = CreateSandboxed();
 
         try
         {

@@ -19,7 +19,7 @@ public partial class StageEditorPhase
         (AiNodeKind.FixRoadStart, "Fix road start (po)")
     ];
 
-    private static readonly string[] AiTagLabels = [.. AiTags.Select(tag => tag.Label)];
+    private static readonly string[] AiTagLabels = AiTags.Select(tag => tag.Label).ToArray();
     private static readonly Color RouteColor = new(80, 220, 255);
     private static readonly Color TurnColor = new(255, 230, 115);
     private static readonly Color RampColor = new(100, 145, 255);

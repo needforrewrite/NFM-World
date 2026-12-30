@@ -37,7 +37,7 @@ namespace NFMWorld.Graphics.DesktopGL;
 /// every machine, whereas this one deliberately takes whatever the driver provides - that is the
 /// whole question it exists to answer.
 /// </summary>
-public sealed class GlGraphicsDevice : IGraphicsDevice
+public sealed class GlGraphicsDevice : IGraphicsDevice, IDisposable
 {
     private readonly GL _gl;
 
@@ -536,20 +536,19 @@ public sealed class GlGraphicsDevice : IGraphicsDevice
 /// <see cref="ShaderStage.Vertex"/> regardless - the abstraction has no "whole program" stage, and
 /// sokol's backend makes the same choice for the same reason.
 /// </summary>
-internal sealed class GlShaderModule(ShaderStageSources vertex, ShaderStageSources pixel, ShaderReflection reflection)
-    : IShaderModule
+internal sealed class GlShaderModule : IShaderModule
 {
     /// <summary>
     /// The two stages. <see cref="ShaderStageSources"/> describes one stage, so a program needs both
     /// of them - the vertex source compiles into the vertex shader object and the pixel source into
     /// the fragment one, and GL links the pair.
     /// </summary>
-    internal ShaderStageSources Vertex { get; } = vertex;
+    internal ShaderStageSources Vertex { get; }
 
-    internal ShaderStageSources Pixel { get; } = pixel;
+    internal ShaderStageSources Pixel { get; }
 
     /// <summary>The linked program's reflection - see <see cref="GlShaderProgram"/>.</summary>
-    internal ShaderReflection Reflection { get; } = reflection;
+    internal ShaderReflection Reflection { get; }
 
     public ShaderStage Stage => ShaderStage.Vertex;
 
@@ -559,4 +558,11 @@ internal sealed class GlShaderModule(ShaderStageSources vertex, ShaderStageSourc
     /// only invite a caller to depend on it.
     /// </summary>
     public ReadOnlyMemory<byte> Bytecode => ReadOnlyMemory<byte>.Empty;
+
+    internal GlShaderModule(ShaderStageSources vertex, ShaderStageSources pixel, ShaderReflection reflection)
+    {
+        Vertex = vertex;
+        Pixel = pixel;
+        Reflection = reflection;
+    }
 }

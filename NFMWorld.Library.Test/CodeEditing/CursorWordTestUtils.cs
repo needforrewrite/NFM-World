@@ -83,7 +83,7 @@ public static class CursorWordTestUtils
             index++;
         }
 
-        Assert.AreEqual(
+        Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual(
             positions.Count,
             index,
             "Unexpected left over positions!!!"
@@ -113,7 +113,7 @@ public static class CursorWordTestUtils
 
             if (stopCondition(editor))
                 break;
-            Assert.IsTrue(
+            Microsoft.VisualStudio.TestTools.UnitTesting.Assert.IsTrue(
                 actualStops.Count <= 1000,
                 $"Endless loop detected involving position {editor.Position}!"
             );

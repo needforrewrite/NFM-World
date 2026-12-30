@@ -20,6 +20,7 @@ namespace NFMWorld.Audio.FAudioBindings;
 /// </remarks>
 public sealed class FaudioEngine : IDisposable
 {
+    private static FaudioEngine? _instance;
     private static bool _attempted;
     private static readonly Lock Gate = new();
 
@@ -53,16 +54,16 @@ public sealed class FaudioEngine : IDisposable
         {
             lock (Gate)
             {
-                if (field is { _disposed: false })
-                    return field;
+                if (_instance is { _disposed: false })
+                    return _instance;
 
                 if (_attempted)
                     return null;
 
                 _attempted = true;
-                field = TryCreate();
+                _instance = TryCreate();
 
-                return field;
+                return _instance;
             }
         }
     }

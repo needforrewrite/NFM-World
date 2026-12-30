@@ -1,3 +1,4 @@
+using System.Numerics;
 using NFMWorldLibrary.Rendering;
 
 namespace NFMWorld.Library.Test;

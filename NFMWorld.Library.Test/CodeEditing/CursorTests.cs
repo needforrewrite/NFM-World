@@ -811,66 +811,66 @@ public class CursorTests
             "var concat = require(\"gulp-concat\");",
             "var newer = require(\"gulp-newer\");"
         );
-        const ColumnSelectCommand down = ColumnSelectCommand.Down;
-        const ColumnSelectCommand left = ColumnSelectCommand.Left;
-        const ColumnSelectCommand right = ColumnSelectCommand.Right;
+        const ColumnSelectCommand Down = ColumnSelectCommand.Down;
+        const ColumnSelectCommand Left = ColumnSelectCommand.Left;
+        const ColumnSelectCommand Right = ColumnSelectCommand.Right;
         Selection[] Rows(params int[] ends) =>
-            [.. Enumerable.Range(1, 7).Select(l => Sel(l, 4, l, ends[l - 1]))];
+            Enumerable.Range(1, 7).Select(l => Sel(l, 4, l, ends[l - 1])).ToArray();
 
         editor.MoveTo(1, 4, false);
         editor.AssertCursor(1, 4);
 
-        ColumnSelectKeyboard(editor, right);
+        ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Sel(1, 4, 1, 5));
 
-        ColumnSelectKeyboard(editor, down);
+        ColumnSelectKeyboard(editor, Down);
         editor.AssertSelections(Sel(1, 4, 1, 5), Sel(2, 4, 2, 5));
 
-        ColumnSelectKeyboard(editor, down);
+        ColumnSelectKeyboard(editor, Down);
         editor.AssertSelections(Sel(1, 4, 1, 5), Sel(2, 4, 2, 5), Sel(3, 4, 3, 5));
 
         for (var i = 0; i < 4; i++)
-            ColumnSelectKeyboard(editor, down);
+            ColumnSelectKeyboard(editor, Down);
         editor.AssertSelections(Rows(5, 5, 5, 5, 5, 5, 5));
 
-        ColumnSelectKeyboard(editor, right);
+        ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(6, 6, 6, 6, 6, 6, 6));
 
         for (var i = 0; i < 10; i++)
-            ColumnSelectKeyboard(editor, right);
+            ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(16, 16, 16, 16, 16, 16, 16));
 
         for (var i = 0; i < 10; i++)
-            ColumnSelectKeyboard(editor, right);
+            ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(26, 26, 26, 26, 26, 26, 26));
 
         for (var i = 0; i < 2; i++)
-            ColumnSelectKeyboard(editor, right);
+            ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(28, 28, 28, 28, 28, 28, 28));
 
         for (var i = 0; i < 4; i++)
-            ColumnSelectKeyboard(editor, right);
+            ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(28, 28, 32, 32, 32, 32, 32));
 
         for (var i = 0; i < 2; i++)
-            ColumnSelectKeyboard(editor, right);
+            ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(28, 28, 32, 34, 34, 34, 34));
 
-        ColumnSelectKeyboard(editor, right);
+        ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(28, 28, 32, 34, 35, 35, 35));
 
         for (var i = 0; i < 3; i++)
-            ColumnSelectKeyboard(editor, right);
+            ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(28, 28, 32, 34, 37, 37, 35));
 
-        ColumnSelectKeyboard(editor, right);
+        ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(28, 28, 32, 34, 37, 37, 35));
 
         for (var i = 0; i < 4; i++)
-            ColumnSelectKeyboard(editor, right);
+            ColumnSelectKeyboard(editor, Right);
         editor.AssertSelections(Rows(28, 28, 32, 34, 37, 37, 35));
 
-        ColumnSelectKeyboard(editor, left);
+        ColumnSelectKeyboard(editor, Left);
         editor.AssertSelections(Rows(28, 28, 32, 34, 36, 36, 35));
     }
 }

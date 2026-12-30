@@ -178,7 +178,7 @@ public class StageTerrainTests
         Assert.AreEqual((byte)0, stage.SandMap.PaintAlpha(new(3000, 0, 0), 255));
         Assert.IsTrue(stage.SandMap.PaintAlpha(new(1000, 0, 0), 0) is > 0 and < 255);
         CollectionAssert.AreEqual(heights, stage.TerrainData!);
-        var packed = TightPack.TightPackSerializer.Deserialize<StageLoader>(TightPack.TightPackSerializer.Serialize(stage));
+        var packed = TightPack.TightPackSerializer.Deserialize<StageLoader>(TightPack.TightPackSerializer.Serialize(stage))!;
         CollectionAssert.AreEqual(stage.SandMapData!, packed.SandMapData!);
         using var writer = new StringWriter();
         packed.WriteTerrain(writer);
@@ -326,7 +326,7 @@ public class StageTerrainTests
         Assert.IsTrue(stage.OutsideIsland(30500, 4691));
         Assert.IsTrue(stage.OffshoreY(30500, 4691, out _) > 600);
         Assert.IsFalse(stage.AddIsland(-200, -200, 200, 200));
-        var packed = TightPack.TightPackSerializer.Deserialize<StageLoader>(TightPack.TightPackSerializer.Serialize(stage));
+        var packed = TightPack.TightPackSerializer.Deserialize<StageLoader>(TightPack.TightPackSerializer.Serialize(stage))!;
         CollectionAssert.AreEqual(stage.Islands!, packed.Islands!);
         using var writer = new StringWriter();
         packed.WriteTerrain(writer);
@@ -406,7 +406,7 @@ public class StageTerrainTests
         Assert.IsTrue(loaded.FlatIsland);
         Assert.AreEqual(450, loaded.WaterY);
         CollectionAssert.AreEqual(stage.TerrainData!, loaded.TerrainData!);
-        var packed = TightPack.TightPackSerializer.Deserialize<StageLoader>(TightPack.TightPackSerializer.Serialize(loaded));
+        var packed = TightPack.TightPackSerializer.Deserialize<StageLoader>(TightPack.TightPackSerializer.Serialize(loaded))!;
         CollectionAssert.AreEqual(loaded.TerrainData!, packed.TerrainData!);
         Assert.AreEqual(GameplayIdentity.Stage(loaded), GameplayIdentity.Stage(packed));
         var (text, _) = StageCode.Reconstruct(packed);

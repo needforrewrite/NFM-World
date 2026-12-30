@@ -13,25 +13,25 @@ public class Sparks : IDisposable, IImmediateRenderElement
     private readonly IGraphicsDevice _graphicsDevice;
 
     internal int Sprk;
-    private readonly int _sprkat;
+    private int _sprkat;
     internal float Srx;
     internal float Sry;
     internal float Srz;
     internal float Rcx;
     internal float Rcy;
     internal float Rcz;
-    private readonly int[] _rtg = new int[100];
-    private readonly float[] _rx = new float[100];
-    private readonly float[] _ry = new float[100];
-    private readonly float[] _rz = new float[100];
-    private readonly float[] _vrx = new float[100];
-    private readonly float[] _vry = new float[100];
-    private readonly float[] _vrz = new float[100];
+    private int[] _rtg = new int[100];
+    private float[] _rx = new float[100];
+    private float[] _ry = new float[100];
+    private float[] _rz = new float[100];
+    private float[] _vrx = new float[100];
+    private float[] _vry = new float[100];
+    private float[] _vrz = new float[100];
 
-    private readonly LineMesh.LineMeshVertexAttribute[] _lineVertices =
+    private LineMesh.LineMeshVertexAttribute[] _lineVertices =
         new LineMesh.LineMeshVertexAttribute[100 * LineMeshHelpers.VerticesPerLine];
 
-    private readonly int[] _lineIndices = new int[100 * LineMeshHelpers.IndicesPerLine];
+    private int[] _lineIndices = new int[100 * LineMeshHelpers.IndicesPerLine];
     private int _vertexCount;
     private int _triangleCount;
 
@@ -67,7 +67,7 @@ public class Sparks : IDisposable, IImmediateRenderElement
         );
         _instanceBuffer = graphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, InstanceData.Stride),
-            MemoryMarshal.AsBytes([new InstanceData(Matrix.Identity)])
+            MemoryMarshal.AsBytes((ReadOnlySpan<InstanceData>)[new InstanceData(Matrix.Identity)])
         );
     }
 

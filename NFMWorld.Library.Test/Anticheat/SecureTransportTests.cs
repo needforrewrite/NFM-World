@@ -22,7 +22,7 @@ public class SecureTransportTests
         writer.Write(packet.Opcode);
         packet.Write(writer);
 
-        return [.. writer.WrittenSpan];
+        return writer.WrittenSpan.ToArray();
     }
 
     private sealed class Server : BaseMultiplayerServerTransport

@@ -72,7 +72,7 @@ public sealed class TightPackBufferWriter : IBufferWriter<byte>
         return _buffer.AsSpan(_length);
     }
 
-    public byte[] ToArray() => [.. _buffer.AsSpan(0, _length)];
+    public byte[] ToArray() => _buffer.AsSpan(0, _length).ToArray();
 
     private void EnsureCapacity(int sizeHint)
     {

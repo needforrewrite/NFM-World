@@ -11,7 +11,7 @@ public sealed class ResourceLease<T> : IDisposable
         _release = release;
     }
 
-    public T Value => _release is not null ? _value : throw new ObjectDisposedException(nameof(ResourceLease<>));
+    public T Value => _release is not null ? _value : throw new ObjectDisposedException(nameof(ResourceLease<T>));
 
     public void Dispose()
     {

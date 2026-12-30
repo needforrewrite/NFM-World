@@ -75,7 +75,7 @@ public class PvpFinishTests
 
     private static BaseGamemodeFactory CreateFactory(Dictionary<string, object>? config = null)
     {
-        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
         return GamemodeFactory.Create("nfmm/pvp", config ?? new Dictionary<string, object> { ["constraint"] = "racing" });
     }

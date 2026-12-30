@@ -231,7 +231,7 @@ public class AssetAdminTests
         Assert.IsFalse(db.Assets.Single(asset => asset.Id == id).IsContentLocked);
         CollectionAssert.AreEquivalent(
             new[] { ModerationActionKind.LockAsset, ModerationActionKind.UnlockAsset },
-            db.ModerationActions.Select(action => action.Action).AsEnumerable().ToArray()
+            db.ModerationActions.Select(action => action.Action).ToArray()
         );
     }
 
@@ -322,8 +322,7 @@ public class AssetAdminTests
     [TestMethod]
     public async Task StaffPreview_UsesOnlyThePendingVersion()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = "https://game.example/preview";
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example/preview" };
         using var anonymous = factory.CreateClient();
         using var owner = (await BearerAsync(factory, "artist")).Client;
         using var moderator = (await BearerAsync(factory, "moderator")).Client;
@@ -459,8 +458,7 @@ public class AssetAdminTests
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The validator executable was not built beside the tests.");
 
-        using var factory = new ArchiveAppFactory();
-        factory.BakeNavigation = true;
+        using var factory = new ArchiveAppFactory { BakeNavigation = true };
         var (owner, _) = await BearerAsync(factory, "artist");
         using var admin = Browser(factory);
         await SignUpAsync(admin, "boss");

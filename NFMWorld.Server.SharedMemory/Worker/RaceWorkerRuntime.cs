@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Multiplayer;
+using TightPack;
 
 namespace NFMWorld.Server.SharedMemory;
 
@@ -253,7 +255,12 @@ public static class RaceWorkerRuntime
             if (results.Standings.Length <= MatchGameplayInfo.MaxPlayers)
                 return results;
 
-            return results with { Standings = [.. results.Standings.Take(MatchGameplayInfo.MaxPlayers)] };
+            return new RaceResults
+            {
+                Standings = [.. results.Standings.Take(MatchGameplayInfo.MaxPlayers)],
+                RaceDuration = results.RaceDuration,
+                GamemodeId = results.GamemodeId,
+            };
         }
 
         private static RaceLiveStanding[]? ClampStandings(RaceLiveStanding[]? standings) =>

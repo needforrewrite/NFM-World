@@ -111,8 +111,8 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
     // Each object's extents, index for index, so a point query scans them without touching the objects.
     private readonly List<(fix64 Left, fix64 Right, fix64 Top, fix64 Bottom)> _extents = [];
 
-    private readonly fix64 verticalMidpoint = bounds.X + (bounds.Width * fix64.Half);
-    private readonly fix64 horizontalMidpoint = bounds.Y + (bounds.Height * fix64.Half);
+    private fix64 verticalMidpoint = bounds.X + (bounds.Width * fix64.Half);
+    private fix64 horizontalMidpoint = bounds.Y + (bounds.Height * fix64.Half);
 
     public new void Clear()
     {
@@ -409,7 +409,7 @@ internal class QuadNode<T>(int level, f64Bounds bounds) : List<T>
 /// </summary>
 public class QuadTree<T> where T : IQuadObject
 {
-    private readonly QuadNode<T> _root;
+    private QuadNode<T> _root;
     private f64Bounds _bounds;
 
     public QuadTree(fix64 x, fix64 y, fix64 width, fix64 height)

@@ -52,7 +52,7 @@ public sealed partial class CampaignEditorPhase
                         overflow: Overflow.Scroll,
                         paddingRight: 8
                     ),
-                    children: (() =>
+                    children: (Func<object?>)(() =>
                     {
                         _ = _revision.Value;
 

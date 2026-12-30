@@ -8,6 +8,16 @@
 // blend operations - is checked rather than translated.
 
 using Wg = Maxine.WebGPU;
+using BlendFactor = NFMWorld.Graphics.BlendFactor;
+using BlendOperation = NFMWorld.Graphics.BlendOperation;
+using ColorWriteMask = NFMWorld.Graphics.ColorWriteMask;
+using CompareFunction = NFMWorld.Graphics.CompareFunction;
+using CullMode = NFMWorld.Graphics.CullMode;
+using PrimitiveTopology = NFMWorld.Graphics.PrimitiveTopology;
+using StencilOperation = NFMWorld.Graphics.StencilOperation;
+using TextureAddressMode = NFMWorld.Graphics.TextureAddressMode;
+using TextureFilter = NFMWorld.Graphics.TextureFilter;
+using TextureFormat = NFMWorld.Graphics.TextureFormat;
 using VertexAttributeFormat = NFMWorld.Shaders.VertexAttributeFormat;
 
 namespace NFMWorld.Graphics.WebGPU;

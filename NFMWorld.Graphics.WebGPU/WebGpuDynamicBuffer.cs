@@ -232,11 +232,17 @@ internal sealed unsafe class WebGpuDynamicBuffer : IDisposable
     /// <see cref="Length"/> is the high-water mark of the writes it received: gaps between
     /// regions (alignment padding) upload whatever the mirror already held and are never read.
     /// </summary>
-    private sealed class PendingStore(WgpuBuffer* handle, int capacity)
+    private sealed class PendingStore
     {
-        internal WgpuBuffer* Handle { get; } = handle;
+        internal PendingStore(WgpuBuffer* handle, int capacity)
+        {
+            Handle = handle;
+            Data = new byte[capacity];
+        }
 
-        internal byte[] Data { get; } = new byte[capacity];
+        internal WgpuBuffer* Handle { get; }
+
+        internal byte[] Data { get; }
 
         internal int Length;
 

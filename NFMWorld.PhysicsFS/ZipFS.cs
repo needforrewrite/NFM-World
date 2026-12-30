@@ -6,8 +6,7 @@ namespace NFMWorld.PhysicsFS
     internal sealed class ZipFS : IVirtualFileSystem
     {
         private readonly ZipArchive _archive;
-
-        // kept alive for in-memory zips
+        private readonly Stream? _backingStream; // kept alive for in-memory zips
         private readonly HashSet<string> _entries;
         private readonly HashSet<string> _directories;
 
@@ -22,8 +21,8 @@ namespace NFMWorld.PhysicsFS
 
         public ZipFS(Memory<byte> zipBytes)
         {
-            Stream backingStream = new MemoryStream(zipBytes.ToArray());
-            _archive = new ZipArchive(backingStream, ZipArchiveMode.Read, leaveOpen: true);
+            _backingStream = new MemoryStream(zipBytes.ToArray());
+            _archive = new ZipArchive(_backingStream, ZipArchiveMode.Read, leaveOpen: true);
             (_entries, _directories) = BuildIndex();
         }
 

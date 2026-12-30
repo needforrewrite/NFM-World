@@ -3,13 +3,19 @@ using System.Text;
 namespace NFMWorld.Reactor.CodeEditing;
 
 /// <summary>A fuzzy match: its score (higher is better) and the matched ranges in the word.</summary>
-public sealed class FuzzyScore(int score, IReadOnlyList<OffsetRange>? matches = null) : IEquatable<FuzzyScore>
+public sealed class FuzzyScore : IEquatable<FuzzyScore>
 {
     /// <summary>No matches and a score of -100, out of the range real matches get.</summary>
     public const int DefaultScoreValue = -100;
 
-    public int Score { get; } = score;
-    public IReadOnlyList<OffsetRange> Matches { get; } = matches ?? Array.Empty<OffsetRange>();
+    public int Score { get; }
+    public IReadOnlyList<OffsetRange> Matches { get; }
+
+    public FuzzyScore(int score, IReadOnlyList<OffsetRange>? matches = null)
+    {
+        Score = score;
+        Matches = matches ?? Array.Empty<OffsetRange>();
+    }
 
     /// <summary>A score of <see cref="DefaultScoreValue"/> with no matches.</summary>
     public static FuzzyScore DefaultScore() => new(DefaultScoreValue);
@@ -87,8 +93,8 @@ internal sealed class Utf16Text
             }
         }
 
-        Units = [.. units];
-        Low = [.. low];
+        Units = units.ToArray();
+        Low = low.ToArray();
     }
 
     public Utf16Text(int[] units, int[] low)

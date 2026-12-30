@@ -7,6 +7,8 @@ using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
+using NFMWorldLibrary.FixedMath;
 using f64Euler = NFMWorldLibrary.FixedMath.f64Euler;
 using f64Vector3 = FixedMathSharp.Vector3d;
 using fix64 = FixedMathSharp.Fixed64;
@@ -70,7 +72,7 @@ public class PvpStandingsTests
         params Guid[] players
     )
     {
-        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         var factory = GamemodeFactory.Create("nfmm/pvp", new Dictionary<string, object> { ["constraint"] = constraint });
         var context = new ServerContext(CreateStage(laps: 3, checkpoints: 2));
         var server = factory.CreateServerGamemode(
@@ -403,7 +405,7 @@ public class PvpStandingsTests
     [TestMethod]
     public void DisconnectingTheOnlyPlayerEndsTheRace()
     {
-        var (factory, server, _) = CreateRace(Alice);
+        var (factory, server, context) = CreateRace(Alice);
 
         try
         {
@@ -424,7 +426,7 @@ public class PvpStandingsTests
     [TestMethod]
     public void DisconnectingOneOfSeveralPlayersKeepsTheRaceGoing()
     {
-        var (factory, server, _) = CreateRace(Alice, Bob, Carol);
+        var (factory, server, context) = CreateRace(Alice, Bob, Carol);
 
         try
         {
@@ -512,7 +514,7 @@ public class PvpStandingsTests
     [TestMethod]
     public void LastPlayerAfterDisconnectsWinsWithoutAWastingClaim()
     {
-        var (factory, server, _) = CreateRace(Alice, Bob, Carol);
+        var (factory, server, context) = CreateRace(Alice, Bob, Carol);
 
         try
         {

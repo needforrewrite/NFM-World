@@ -34,8 +34,9 @@ public sealed partial class CodeEditor
         if (session is null)
             return null;
 
-        return [.. session.Model.Filtered
-            .Select(scored => session.Model.Items[scored.Index].Label)];
+        return session.Model.Filtered
+            .Select(scored => session.Model.Items[scored.Index].Label)
+            .ToList();
     }
 
     private static bool IsCompletionWordChar(Rune rune) =>
@@ -337,14 +338,14 @@ public sealed partial class CodeEditor
 
         if (text.Contains('\n'))
         {
-            selectionsAfter = [.. edits.Select(edit =>
+            selectionsAfter = edits.Select(edit =>
                 {
                     var lines = edit.Text.Split('\n');
                     var last = lines[^1];
 
                     return Selection.Collapsed(new TextPosition(edit.Range.Start.Row + lines.Length - 1, last.Length));
                 }
-            )];
+            ).ToList();
         }
 
         edits.AddRange(item.AdditionalTextEdits.Select(edit => (edit.Range, edit.NewText)));

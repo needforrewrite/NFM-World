@@ -7,7 +7,7 @@ namespace NFMWorld;
 
 public class DevConsole
 {
-    private bool _isOpen;
+    private bool _isOpen = false;
     private bool _focusInput;
     private string _currentInput = string.Empty;
     private readonly byte[] _commandBuffer = new byte[256];
@@ -17,13 +17,13 @@ public class DevConsole
     private readonly DebugCameraWindow _cameraSettings = new();
     private readonly DevConsoleOutput _output = new();
 
-    private readonly List<string> _commandHistory = [];
+    private readonly List<string> _commandHistory = new();
     private int _historyIndex = -1;
     private int _inputRevision;
     private bool _refocusCommand;
 
     // Autocomplete state
-    private readonly List<string> _autocompleteMatches = [];
+    private List<string> _autocompleteMatches = new();
     private int _autocompleteIndex = -1;
     private readonly Dictionary<string, Func<string[], int, IReadOnlyList<string>?>> _argumentAutocompleters = new();
 

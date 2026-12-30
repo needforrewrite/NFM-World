@@ -16,7 +16,9 @@ public class Tests
     {
         #region 2000tornados poly with holes
 
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(34, -5, 17),
                 new Vector3(34, -5, 4),
@@ -39,6 +41,7 @@ public class Tests
                 new Vector3(34, -11, 4),
                 new Vector3(34, -5, 4)
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(34, -11, 4),
@@ -89,13 +92,16 @@ public class Tests
 
         #region 2000tornados
 
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-32, -10, 55),
                 new Vector3(-34, -14, 0),
                 new Vector3(-15, -14, 5),
                 new Vector3(-15, -10, 52),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, -10, 55),
@@ -112,13 +118,16 @@ public class Tests
             new Vector3(0.0051955315f, 0.9969531f, -0.07782953f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-15, -14, 5),
                 new Vector3(-5, -14, 5),
                 new Vector3(-5, -12, 52),
                 new Vector3(-15, -10, 52),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-15, -14, 5),
@@ -135,13 +144,16 @@ public class Tests
             new Vector3(0.099303626f, 0.99303627f, -0.06338529f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(32, -10, 55),
                 new Vector3(34, -14, 0),
                 new Vector3(15, -14, 5),
                 new Vector3(15, -10, 52),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(15, -10, 52),
@@ -158,13 +170,16 @@ public class Tests
             new Vector3(-0.0051955315f, 0.9969531f, -0.07782953f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(15, -14, 5),
                 new Vector3(5, -14, 5),
                 new Vector3(5, -12, 52),
                 new Vector3(15, -10, 52),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(15, -10, 52),
@@ -181,13 +196,16 @@ public class Tests
             new Vector3(-0.099303626f, 0.99303627f, -0.06338529f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-5, -14, 5),
                 new Vector3(-5, -12, 52),
                 new Vector3(5, -12, 52),
                 new Vector3(5, -14, 5),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(5, -14, 5),
@@ -204,13 +222,16 @@ public class Tests
             new Vector3(0f, 0.99909586f, -0.04251472f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-31, -14, 0),
                 new Vector3(-34, -14, 0),
                 new Vector3(-25, -26, -17),
                 new Vector3(-22, -26, -17),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-31, -14, 0),
@@ -227,13 +248,16 @@ public class Tests
             new Vector3(0f, 0.81696784f, -0.57668316f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(31, -14, 0),
                 new Vector3(34, -14, 0),
                 new Vector3(25, -26, -17),
                 new Vector3(22, -26, -17),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(22, -26, -17),
@@ -250,7 +274,9 @@ public class Tests
             new Vector3(0f, 0.81696784f, -0.57668316f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-15, -14, 5),
                 new Vector3(-31, -14, 0),
@@ -260,6 +286,7 @@ public class Tests
                 new Vector3(31, -14, 0),
                 new Vector3(15, -14, 5),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-15, -14, 5),
@@ -294,7 +321,9 @@ public class Tests
             new Vector3(2.4111844E-09f, 0.8493782f, -0.5277847f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-23, -26, -44),
                 new Vector3(-25, -26, -17),
@@ -305,6 +334,7 @@ public class Tests
                 new Vector3(0, -26, -52),
                 new Vector3(-18, -26, -49),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-18, -26, -49),
@@ -345,13 +375,16 @@ public class Tests
             new Vector3(0f, 1f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-25, -26, -17),
                 new Vector3(-25, -26, -22),
                 new Vector3(-34, -14, -5),
                 new Vector3(-34, -14, 0),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-34, -14, 0),
@@ -368,13 +401,16 @@ public class Tests
             new Vector3(0.8f, 0.6f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(25, -26, -17),
                 new Vector3(25, -26, -22),
                 new Vector3(34, -14, -5),
                 new Vector3(34, -14, 0),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(34, -14, 0),
@@ -391,13 +427,16 @@ public class Tests
             new Vector3(0.8f, -0.6f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-25, -26, -22),
                 new Vector3(-23, -26, -44),
                 new Vector3(-32, -14, -55),
                 new Vector3(-34, -14, -5),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-34, -14, -5),
@@ -414,13 +453,16 @@ public class Tests
             new Vector3(0.8040295f, 0.59332204f, 0.03880035f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(25, -26, -22),
                 new Vector3(23, -26, -44),
                 new Vector3(32, -14, -55),
                 new Vector3(34, -14, -5),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(34, -14, -5),
@@ -437,13 +479,16 @@ public class Tests
             new Vector3(0.8040295f, -0.59332204f, -0.03880035f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-23, -26, -44),
                 new Vector3(-18, -26, -49),
                 new Vector3(-25, -14, -66),
                 new Vector3(-32, -14, -55),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, -14, -55),
@@ -460,13 +505,16 @@ public class Tests
             new Vector3(0.5146744f, 0.77478725f, 0.36717144f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(23, -26, -44),
                 new Vector3(18, -26, -49),
                 new Vector3(25, -14, -66),
                 new Vector3(32, -14, -55),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(23, -26, -44),
@@ -483,7 +531,9 @@ public class Tests
             new Vector3(-0.5146744f, 0.77478725f, 0.36717144f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-25, -14, -66),
                 new Vector3(-18, -26, -49),
@@ -492,6 +542,7 @@ public class Tests
                 new Vector3(25, -14, -66),
                 new Vector3(0, -14, -67),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(0, -14, -67),
@@ -520,7 +571,9 @@ public class Tests
             new Vector3(-0f, 0.81780094f, 0.57550114f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-32, -14, -55),
                 new Vector3(-35, -20, -110),
@@ -528,6 +581,7 @@ public class Tests
                 new Vector3(-10, -14, -67),
                 new Vector3(-25, -14, -66),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-25, -14, -66),
@@ -550,7 +604,9 @@ public class Tests
             new Vector3(-0.13813256f, 0.98779845f, -0.07192723f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(32, -14, -55),
                 new Vector3(35, -20, -110),
@@ -558,6 +614,7 @@ public class Tests
                 new Vector3(10, -14, -67),
                 new Vector3(25, -14, -66),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(25, -14, -66),
@@ -580,7 +637,9 @@ public class Tests
             new Vector3(0.13813256f, 0.98779845f, -0.07192723f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(10, -14, -67),
                 new Vector3(10, -14, -105),
@@ -588,6 +647,7 @@ public class Tests
                 new Vector3(-10, -14, -67),
                 new Vector3(0, -14, -67),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(0, -14, -67),
@@ -610,7 +670,9 @@ public class Tests
             new Vector3(0f, 1f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-34, 7, 12),
                 new Vector3(-34, 7, 0),
@@ -622,6 +684,7 @@ public class Tests
                 new Vector3(-33, -3, 37),
                 new Vector3(-34, -3, 17),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-33, -3, 37),
@@ -668,7 +731,9 @@ public class Tests
             new Vector3(0.99916977f, 0.009408129f, -0.03964003f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-34, -5, 17),
                 new Vector3(-34, -5, 4),
@@ -691,6 +756,7 @@ public class Tests
                 new Vector3(-34, -11, 4),
                 new Vector3(-34, -5, 4),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-34, -11, 4),
@@ -743,13 +809,16 @@ public class Tests
             new Vector3(1f, 0f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-32, -14, -55),
                 new Vector3(-34, -14, 0),
                 new Vector3(-34, 7, 0),
                 new Vector3(-32, 7, -50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, -14, -55),
@@ -766,7 +835,9 @@ public class Tests
             new Vector3(0.99926823f, -0.0045215758f, 0.03798124f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-35, -20, -110),
                 new Vector3(-32, -14, -55),
@@ -778,6 +849,7 @@ public class Tests
                 new Vector3(-35, 0, -100),
                 new Vector3(-35, -10, -100),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-35, -10, -100),
@@ -824,13 +896,16 @@ public class Tests
             new Vector3(0.997849f, -0.025731081f, -0.060294174f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-32, 5, 50),
                 new Vector3(-33, 7, 42),
                 new Vector3(-33, 11, 42),
                 new Vector3(-32, 9, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, 9, 50),
@@ -847,7 +922,9 @@ public class Tests
             new Vector3(0.99227786f, 0f, -0.12403473f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-34, 11, 12),
                 new Vector3(-34, 7, 12),
@@ -855,6 +932,7 @@ public class Tests
                 new Vector3(-32, 7, -50),
                 new Vector3(-32, 11, -50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, 11, -50),
@@ -877,13 +955,16 @@ public class Tests
             new Vector3(0.99898106f, -0.030326517f, 0.033424374f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-32, 7, -50),
                 new Vector3(-31, 6, -58),
                 new Vector3(-31, 11, -58),
                 new Vector3(-32, 11, -50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, 11, -50),
@@ -900,13 +981,16 @@ public class Tests
             new Vector3(0.99227786f, 0f, 0.12403473f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-35, 0, -100),
                 new Vector3(-32, 2, -85),
                 new Vector3(-32, 7, -87),
                 new Vector3(-32, 11, -87),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-35, 0, -100),
@@ -923,7 +1007,9 @@ public class Tests
             new Vector3(0.9802618f, -0.04525882f, -0.1924538f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(34, 7, 12),
                 new Vector3(34, 7, 0),
@@ -935,6 +1021,7 @@ public class Tests
                 new Vector3(33, -3, 37),
                 new Vector3(34, -3, 17),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(33, -3, 37),
@@ -981,7 +1068,9 @@ public class Tests
             new Vector3(0.99916977f, -0.009408129f, 0.03964003f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(34, -5, 17),
                 new Vector3(34, -5, 4),
@@ -1004,6 +1093,7 @@ public class Tests
                 new Vector3(34, -11, 4),
                 new Vector3(34, -5, 4),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(34, -11, 4),
@@ -1056,13 +1146,16 @@ public class Tests
             new Vector3(1f, 0f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(32, -14, -55),
                 new Vector3(34, -14, 0),
                 new Vector3(34, 7, 0),
                 new Vector3(32, 7, -50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(32, -14, -55),
@@ -1079,7 +1172,9 @@ public class Tests
             new Vector3(0.99926823f, 0.0045215758f, -0.03798124f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(35, -20, -110),
                 new Vector3(32, -14, -55),
@@ -1091,6 +1186,7 @@ public class Tests
                 new Vector3(35, 0, -100),
                 new Vector3(35, -10, -100),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(35, -10, -100),
@@ -1137,13 +1233,16 @@ public class Tests
             new Vector3(0.997849f, 0.025731081f, 0.060294174f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(32, 5, 50),
                 new Vector3(33, 7, 42),
                 new Vector3(33, 11, 42),
                 new Vector3(32, 9, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(32, 9, 50),
@@ -1160,7 +1259,9 @@ public class Tests
             new Vector3(0.99227786f, 0f, 0.12403473f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(34, 11, 12),
                 new Vector3(34, 7, 12),
@@ -1168,6 +1269,7 @@ public class Tests
                 new Vector3(32, 7, -50),
                 new Vector3(32, 11, -50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(32, 11, -50),
@@ -1190,13 +1292,16 @@ public class Tests
             new Vector3(0.99898106f, 0.030326517f, -0.033424374f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(32, 7, -50),
                 new Vector3(31, 6, -58),
                 new Vector3(31, 11, -58),
                 new Vector3(32, 11, -50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(32, 11, -50),
@@ -1213,13 +1318,16 @@ public class Tests
             new Vector3(0.99227786f, 0f, -0.12403473f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(35, 0, -100),
                 new Vector3(32, 2, -85),
                 new Vector3(32, 7, -87),
                 new Vector3(32, 11, -87),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(35, 0, -100),
@@ -1236,13 +1344,16 @@ public class Tests
             new Vector3(0.9802618f, 0.04525882f, 0.1924538f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-31, -8, 50),
                 new Vector3(-31, -1, 50),
                 new Vector3(-15, -2, 50),
                 new Vector3(-16, -6, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-31, -8, 50),
@@ -1259,13 +1370,16 @@ public class Tests
             new Vector3(0f, 0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(31, -8, 50),
                 new Vector3(31, -1, 50),
                 new Vector3(15, -2, 50),
                 new Vector3(16, -6, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(16, -6, 50),
@@ -1282,7 +1396,9 @@ public class Tests
             new Vector3(-0f, -0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-5, -12, 52),
                 new Vector3(-15, -10, 52),
@@ -1291,6 +1407,7 @@ public class Tests
                 new Vector3(15, -10, 52),
                 new Vector3(5, -12, 52),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-5, -12, 52),
@@ -1319,7 +1436,9 @@ public class Tests
             new Vector3(-0f, 0.20952909f, 0.9778024f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-15, -10, 52),
                 new Vector3(-32, -10, 55),
@@ -1330,6 +1449,7 @@ public class Tests
                 new Vector3(-15, -2, 50),
                 new Vector3(-13, -2, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-15, -10, 52),
@@ -1370,7 +1490,9 @@ public class Tests
             new Vector3(0.032761615f, 0.31483766f, 0.94857997f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(15, -10, 52),
                 new Vector3(32, -10, 55),
@@ -1381,6 +1503,7 @@ public class Tests
                 new Vector3(15, -2, 50),
                 new Vector3(13, -2, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(32, -10, 55),
@@ -1421,7 +1544,9 @@ public class Tests
             new Vector3(-0.032761615f, 0.31483766f, 0.94857997f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-32, 5, 50),
                 new Vector3(32, 5, 50),
@@ -1434,6 +1559,7 @@ public class Tests
                 new Vector3(-31, -1, 50),
                 new Vector3(-32, -3, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, 5, 50),
@@ -1486,13 +1612,16 @@ public class Tests
             new Vector3(-0f, -0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-32, 5, 50),
                 new Vector3(-32, 9, 50),
                 new Vector3(32, 9, 50),
                 new Vector3(32, 5, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, 5, 50),
@@ -1509,13 +1638,16 @@ public class Tests
             new Vector3(0f, 0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-35, -20, -110),
                 new Vector3(-35, -10, -100),
                 new Vector3(-10, -10, -100),
                 new Vector3(-10, -14, -105),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-10, -14, -105),
@@ -1532,13 +1664,16 @@ public class Tests
             new Vector3(-0.017310701f, 0.72127926f, -0.69242805f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(35, -20, -110),
                 new Vector3(35, -10, -100),
                 new Vector3(10, -10, -100),
                 new Vector3(10, -14, -105),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(35, -20, -110),
@@ -1555,13 +1690,16 @@ public class Tests
             new Vector3(0.017310701f, 0.72127926f, -0.69242805f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-10, -14, -105),
                 new Vector3(-10, -10, -100),
                 new Vector3(10, -10, -100),
                 new Vector3(10, -14, -105),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(10, -14, -105),
@@ -1578,13 +1716,16 @@ public class Tests
             new Vector3(0f, 0.7808688f, -0.62469506f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-33, -9, -100),
                 new Vector3(-33, -4, -100),
                 new Vector3(-17, -6, -100),
                 new Vector3(-17, -9, -100),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-33, -9, -100),
@@ -1601,13 +1742,16 @@ public class Tests
             new Vector3(-0f, -0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(33, -9, -100),
                 new Vector3(33, -4, -100),
                 new Vector3(17, -6, -100),
                 new Vector3(17, -9, -100),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(17, -9, -100),
@@ -1624,7 +1768,9 @@ public class Tests
             new Vector3(0f, 0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(17, -6, -100),
                 new Vector3(33, -4, -100),
@@ -1635,6 +1781,7 @@ public class Tests
                 new Vector3(-17, -9, -100),
                 new Vector3(17, -9, -100),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(17, -6, -100),
@@ -1675,7 +1822,9 @@ public class Tests
             new Vector3(0f, 0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-35, 0, -100),
                 new Vector3(-35, -10, -100),
@@ -1688,6 +1837,7 @@ public class Tests
                 new Vector3(-33, -9, -100),
                 new Vector3(-33, -4, -100),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-33, -4, -100),
@@ -1740,13 +1890,16 @@ public class Tests
             new Vector3(0f, 0f, 1f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-35, 0, -100),
                 new Vector3(35, 0, -100),
                 new Vector3(32, 11, -87),
                 new Vector3(-32, 11, -87),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-35, 0, -100),
@@ -1763,13 +1916,16 @@ public class Tests
             new Vector3(0f, 0.7633863f, -0.6459423f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(32, 9, 50),
                 new Vector3(33, 11, 42),
                 new Vector3(-33, 11, 42),
                 new Vector3(-32, 9, 50),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-32, 9, 50),
@@ -1786,13 +1942,16 @@ public class Tests
             new Vector3(-0f, 0.9701425f, 0.24253562f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(34, 11, 12),
                 new Vector3(33, 11, 42),
                 new Vector3(-33, 11, 42),
                 new Vector3(-34, 11, 12),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(34, 11, 12),
@@ -1809,13 +1968,16 @@ public class Tests
             new Vector3(0f, 1f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(34, 11, 12),
                 new Vector3(32, 11, -50),
                 new Vector3(-32, 11, -50),
                 new Vector3(-34, 11, 12),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-34, 11, 12),
@@ -1832,13 +1994,16 @@ public class Tests
             new Vector3(0f, 1f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(31, 11, -58),
                 new Vector3(32, 11, -50),
                 new Vector3(-32, 11, -50),
                 new Vector3(-31, 11, -58),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(31, 11, -58),
@@ -1855,13 +2020,16 @@ public class Tests
             new Vector3(0f, 1f, 0f),
             1
         ];
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(31, 11, -58),
                 new Vector3(32, 11, -87),
                 new Vector3(-32, 11, -87),
                 new Vector3(-31, 11, -58),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-31, 11, -58),
@@ -1883,7 +2051,9 @@ public class Tests
 
         #region Complex poly that it fell apart on before
 
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(-47.6000023f, -45.9000015f, 5.10000038f) * 10,
                 new Vector3(-47.6000023f, -42.5f, 5.10000038f) * 10,
@@ -1896,6 +2066,7 @@ public class Tests
                 new Vector3(0f, -45.9000015f, 11.9000006f) * 10,
                 new Vector3(-37.4000015f, -45.9000015f, 6.80000019f) * 10,
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(374f, -459f, 68f),
@@ -1946,8 +2117,9 @@ public class Tests
 
         #region radicalone headlight fixture (very hard!)
 
-        yield return [
-            [
+        yield return (object[])
+        [
+            (Vector3[])[
                 new Vector3(-30, -18, 85),
                 new Vector3(-44, -15, 79),
                 new Vector3(-44, -7, 87),
@@ -1964,7 +2136,7 @@ public class Tests
 
                 new Vector3(-15, -8, 103),
             ],
-            [
+            (Vector3[][])[
                 [
                     new Vector3(-17, -7, 104),
                     new Vector3(-21, -9, 100),
@@ -2033,8 +2205,9 @@ public class Tests
 
         #region drmonster rear part (this one was a nightmare)
 
-        yield return [
-            [
+        yield return (object[])
+        [
+            (Vector3[])[
                 new Vector3(-40, -54, -103),
                 new Vector3(-40, -27, -103),
                 new Vector3(40, -27, -103),
@@ -2055,7 +2228,7 @@ public class Tests
                 new Vector3(-38, -33, -103),
                 new Vector3(-38, -43, -103),
             ],
-            [
+            (Vector3[][])[
                 [
                     new Vector3(-40, -54, -103),
                     new Vector3(-38, -43, -103),
@@ -2166,7 +2339,9 @@ public class Tests
 
         #region polygon that was previously returning a triangle count not divisible by 3
 
-        yield return [
+        yield return (object[])
+        [
+            (Vector3[])
             [
                 new Vector3(42.5f, 23.800001f, 207.40001f),
                 new Vector3(42.5f, -8.5f, 207.40001f),
@@ -2188,6 +2363,7 @@ public class Tests
                 new Vector3(35.7f, -5.1000004f, 207.40001f),
                 new Vector3(35.7f, 23.800001f, 207.40001f),
             ],
+            (Vector3[][])
             [
                 [
                     new Vector3(-23.800001f, -15.3f, 207.40001f),
@@ -2442,7 +2618,7 @@ public class Tests
     [Test]
     public void DoorPolygon_WithWindowCutout_DetectsHole()
     {
-        var vertices = new[]
+        var vertices = new Vector3[]
         {
             new Vector3(-56, -17, 192),
             new Vector3(-56, -9, 192),
@@ -2510,7 +2686,7 @@ public class Tests
     [Test]
     public void CarRearPolygon_WithTwoHoles_DetectsBothHoles()
     {
-        var vertices = new[]
+        var vertices = new Vector3[]
         {
             new Vector3(-40, -54, -103),
             new Vector3(-40, -27, -103),
@@ -2558,7 +2734,7 @@ public class Tests
     [Test]
     public void WindshieldPolygon_WithHole_DetectsHole()
     {
-        var vertices = new[]
+        var vertices = new Vector3[]
         {
             new Vector3(42.5f, 23.800001f, 207.40001f),
             new Vector3(42.5f, -8.5f, 207.40001f),
@@ -2606,7 +2782,7 @@ public class Tests
     [Test]
     public void SimpleConvexQuad_NoHoles_UsesFastPath()
     {
-        var vertices = new[]
+        var vertices = new Vector3[]
         {
             new Vector3(0, 0, 0),
             new Vector3(10, 0, 0),

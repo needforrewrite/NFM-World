@@ -222,11 +222,12 @@ public class SettingsMenu()
             || (pad != GamepadInput.None && key == PadVirtualKey(pad));
 
         private static readonly (System.Reflection.PropertyInfo Key, System.Reflection.PropertyInfo Pad)[] BindingPairs =
-            [.. typeof(KeyBindings).GetProperties()
+            typeof(KeyBindings).GetProperties()
                 .Where(p => p.PropertyType == typeof(Key))
                 .Select(p => (p, typeof(KeyBindings).GetProperty("Pad" + p.Name)))
                 .Where(pair => pair.Item2 is not null)
-                .Select(pair => (pair.Item1, pair.Item2!))];
+                .Select(pair => (pair.Item1, pair.Item2!))
+                .ToArray();
 
         /// <summary>
         /// The keys a pad input delivers: each bound action's keyboard key, or its pad-virtual
@@ -292,8 +293,8 @@ public class SettingsMenu()
         }
     }
 
-    public static KeyBindings Bindings = new();
-    private string? _capturingAction;
+    public static KeyBindings Bindings = new KeyBindings();
+    private string? _capturingAction = null;
     private int _selectedBindingIndex = -1;
 
     // Video settings
@@ -327,7 +328,7 @@ public class SettingsMenu()
         _ => ["Auto", "WebGPU", "OpenGL", "Vulkan via ANGLE", "OpenGL via ANGLE", "OpenGL ES via ANGLE"]
     };
 
-    private static int _selectedRenderer;
+    private static int _selectedRenderer = 0;
     public static string SelectedRendererName => Renderers[_selectedRenderer];
 
     /// <summary>
@@ -372,8 +373,8 @@ public class SettingsMenu()
     private static float _lineWidth = 1;
     private static readonly DistantOutlineBehavior[] DistantOutlineBehaviors = Enum.GetValues<DistantOutlineBehavior>();
     private static DistantOutlineBehavior _distantOutlineBehavior = DistantOutlineBehavior.DistanceFalloffWithCutoff;
-    private static bool _lowLatency;
-    private static bool _pixelOutlines;
+    private static bool _lowLatency = false;
+    private static bool _pixelOutlines = false;
     private static bool _transparentGlass = true;
     private static bool _weatherEffects = true;
 
@@ -389,10 +390,10 @@ public class SettingsMenu()
     private static float _masterVolume = 1.0f;
     private static float _musicVolume = 0.8f;
     private static float _effectsVolume = 0.9f;
-    private static bool _muteAll;
+    private static bool _muteAll = false;
     private static bool _musicMuted;
     private static bool _effectsMuted;
-    private static bool _remasteredMusic;
+    private static bool _remasteredMusic = false;
 
     public static bool VoiceEnabled { get; private set; } = true;
     public static VoiceActivationMode VoiceMode { get; private set; } = VoiceActivationMode.PushToTalk;
@@ -451,8 +452,8 @@ public class SettingsMenu()
 
     static SettingsMenu()
     {
-        NFMWorld.UI.Components.VoiceMuteHook.IsMuted = VoiceService.IsMutedByMe;
-        NFMWorld.UI.Components.VoiceMuteHook.Toggle = VoiceService.ToggleMuteStatic;
+        NFMWorld.UI.Components.VoiceMuteHook.IsMuted = NFMWorld.Audio.Voice.VoiceService.IsMutedByMe;
+        NFMWorld.UI.Components.VoiceMuteHook.Toggle = NFMWorld.Audio.Voice.VoiceService.ToggleMuteStatic;
     }
 
     // Game settings — Camera (static)
@@ -498,7 +499,7 @@ public class SettingsMenu()
     /// <summary>Fired when the resolutions list changes (window resize, fullscreen toggle).</summary>
     public static event Action? ResolutionsChanged;
 
-    private static Vector4 RGB(int r, int g, int b, float a = 1.0f) => new(r / 255f, g / 255f, b / 255f, a);
+    private static Vector4 RGB(int r, int g, int b, float a = 1.0f) => new Vector4(r / 255f, g / 255f, b / 255f, a);
 
     private static string[] GetSupportedResolutions(IntPtr window = default)
     {
@@ -575,7 +576,7 @@ public class SettingsMenu()
                 return aPixels.CompareTo(bPixels);
             }
         );
-        _resolutions = [.. list];
+        _resolutions = list.ToArray();
         _selectedResolution = Array.IndexOf(_resolutions, res);
         ResolutionsChanged?.Invoke();
     }
@@ -685,7 +686,7 @@ public class SettingsMenu()
     {
         _settingMessage = "Settings applied successfully!";
 
-        ApplySettings(out var _);
+        ApplySettings(out var requireRestart);
 
         // Save config to file
         SaveConfig();
@@ -1118,8 +1119,9 @@ public class SettingsMenu()
         MutedVoiceAccounts.Clear();
         InitializeCameraConfig(configString);
         using var sr = new StringReader(configString);
+        string? line;
 
-        while (sr.ReadLine() is { } line)
+        while ((line = sr.ReadLine()) != null)
         {
             var trimmed = line.Trim();
 

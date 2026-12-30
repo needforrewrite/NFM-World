@@ -247,8 +247,8 @@ public static class TriangleMesh
         var d11 = f64Vector3.Dot128(edge1, edge1);
         var d12 = f64Vector3.Dot128(edge1, edge2);
         var d22 = f64Vector3.Dot128(edge2, edge2);
-        var d1P = f64Vector3.Dot128(edge1, toPoint);
-        var d2P = f64Vector3.Dot128(edge2, toPoint);
+        var d1p = f64Vector3.Dot128(edge1, toPoint);
+        var d2p = f64Vector3.Dot128(edge2, toPoint);
 
         var denom = d11 * d22 - d12 * d12;
 
@@ -256,8 +256,8 @@ public static class TriangleMesh
             return false; // degenerate
 
         // Equivalent to:
-        var u = (d22 * d1P - d12 * d2P) / denom;
-        var v = (d11 * d2P - d12 * d1P) / denom;
+        var u = (d22 * d1p - d12 * d2p) / denom;
+        var v = (d11 * d2p - d12 * d1p) / denom;
 
         var inside = u >= EdgeTolerance && v >= EdgeTolerance && (u + v) <= 1 - EdgeTolerance;
 
@@ -269,8 +269,8 @@ public static class TriangleMesh
         var d11 = f64Vector3.Dot128(edge1, edge1);
         var d12 = f64Vector3.Dot128(edge1, edge2);
         var d22 = f64Vector3.Dot128(edge2, edge2);
-        var d1P = f64Vector3.Dot128(edge1, toPoint);
-        var d2P = f64Vector3.Dot128(edge2, toPoint);
+        var d1p = f64Vector3.Dot128(edge1, toPoint);
+        var d2p = f64Vector3.Dot128(edge2, toPoint);
 
         var denom = d11 * d22 - d12 * d12;
 
@@ -278,8 +278,8 @@ public static class TriangleMesh
             return "degen";
 
         // Equivalent to:
-        var u = (d22 * d1P - d12 * d2P) / denom;
-        var v = (d11 * d2P - d12 * d1P) / denom;
+        var u = (d22 * d1p - d12 * d2p) / denom;
+        var v = (d11 * d2p - d12 * d1p) / denom;
 
         var inside = u >= EdgeTolerance && v >= EdgeTolerance && (u + v) <= 1 - EdgeTolerance;
 

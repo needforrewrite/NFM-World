@@ -1,5 +1,6 @@
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
@@ -58,7 +59,7 @@ public class GamemodeTeamsTests
     public void Arena_ReplacesTheChosenStageAndHasToBeShipped()
     {
         var (sessions, _) = Lobby(1);
-        var info = GamemodeCatalog.StockInfo(DefaultGamemodes.Sumo);
+        var info = GamemodeCatalog.StockInfo(DefaultGamemodes.Sumo)!;
         Assert.AreEqual(
             "arenas/sumo",
             sessions.CreateSession(1, "nfmm/road", 4, DefaultGamemodes.Sumo, gamemodeInfo: info)!.StageName
@@ -73,7 +74,7 @@ public class GamemodeTeamsTests
         var summary = GamemodeInfo.ReadSummary(Dll(DefaultGamemodes.Escort));
         Assert.IsGreaterThan(0, summary.Description.Length);
         Assert.HasCount(2, summary.CarRoles);
-        Assert.IsTrue(summary.CarRoles.All(role => GamemodeCars.Describe(role.Cars).Length > 0));
+        Assert.IsTrue(summary.CarRoles.All(role => NFMWorldLibrary.Gamemodes.GamemodeCars.Describe(role.Cars).Length > 0));
     }
 
     [TestMethod]

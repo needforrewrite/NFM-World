@@ -1,3 +1,5 @@
+using NFMWorldLibrary.Util;
+
 namespace NFMWorldLibrary.Multiplayer;
 
 /// <summary>Placing a session's bots in the slots humans did not take.</summary>

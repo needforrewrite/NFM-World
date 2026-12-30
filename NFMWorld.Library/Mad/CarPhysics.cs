@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using FixedMathSharp;
 using FixedMathSharp.Random;
 using Maxine.Extensions.Collections;
@@ -62,7 +63,7 @@ public partial class CarPhysics
     private static readonly fix64 _tickRate = Physics.PHYSICS_MULTIPLIER_F64;
     private static readonly fix64 _oneOverTickRate = 1 / _tickRate;
 
-    [PluginVisible] public bool Halted;
+    [PluginVisible] public bool Halted = false;
 
     [PluginVisible] public bool BackwardsTabletop;
 
@@ -323,7 +324,7 @@ public partial class CarPhysics
 
     [PluginVisible] internal bool IsClientPlayer;
 
-    [PluginVisible] internal int Mtcount;
+    [PluginVisible] internal int Mtcount = 0;
 
     [PluginVisible] internal fix64 py = 0;
 
@@ -1312,7 +1313,7 @@ public partial class CarPhysics
 
             if (DamagePoints < Stat.Maxmag && !Wasted)
                 Cntdest = 0;
-            if (predicted.CreditBefore is { } credit && LastDamageFrom == remote.CarPhysics.Im)
+            if (predicted.CreditBefore is int credit && LastDamageFrom == remote.CarPhysics.Im)
                 LastDamageFrom = credit;
 
             return reverted;
@@ -1510,7 +1511,7 @@ public partial class CarPhysics
 
         if (control.Right)
         {
-            conto.WheelXz -= (Stat.Turn * _tickRate);
+            conto.WheelXz -= ((fix64)Stat.Turn * _tickRate);
 
             if (-Stat.TurnRadius > conto.WheelXz)
             {
@@ -1520,7 +1521,7 @@ public partial class CarPhysics
 
         if (control.Left)
         {
-            conto.WheelXz += (Stat.Turn * _tickRate);
+            conto.WheelXz += ((fix64)Stat.Turn * _tickRate);
 
             if (conto.WheelXz > Stat.TurnRadius)
             {
@@ -1556,12 +1557,12 @@ public partial class CarPhysics
 
                 if (conto.WheelXz > 0)
                 {
-                    conto.WheelXz -= (Stat.Turn * 2 * _tickRate);
+                    conto.WheelXz -= ((fix64)Stat.Turn * 2 * _tickRate);
                 }
 
                 if (0 > conto.WheelXz)
                 {
-                    conto.WheelXz += (Stat.Turn * 2 * _tickRate);
+                    conto.WheelXz += ((fix64)Stat.Turn * 2 * _tickRate);
                 }
             }
         } //
@@ -1642,6 +1643,7 @@ public partial class CarPhysics
         var zneg = 1;
         var zyinv = false;
         var revspeed = false;
+        var hitVertical = false;
         BadLanding = false;
         if (!Mtouch)
             Mtcount++; //DS-addons: Bad landing hotfix
@@ -1692,10 +1694,12 @@ public partial class CarPhysics
         {
             if (xyinv)
             {
+                xyinv = false;
                 revspeed = true;
             }
             else
             {
+                xyinv = true;
                 BadLanding = true;
             }
 
@@ -2607,7 +2611,7 @@ public partial class CarPhysics
             ref nGroundedWheels,
             wasMtouch,
             surfaceType,
-            out var hitVertical,
+            out hitVertical,
             isWheelGrounded,
             wheelContactNormal,
             random,
@@ -2850,7 +2854,7 @@ public partial class CarPhysics
             Mtouch = true;
         else if (nGroundedWheels == 4)
         {
-            int i86 = 0;
+            int i_86 = 0;
 
             while (Pzy < 360)
             {
@@ -2868,14 +2872,14 @@ public partial class CarPhysics
             {
                 Pzy = 180;
                 conto.Zy = 180;
-                i86++;
+                i_86++;
             }
 
             if (Pzy > 350 || Pzy < 10)
             {
                 Pzy = 0;
                 conto.Zy = 0;
-                i86++;
+                i_86++;
             }
 
             while (Pxy < 360)
@@ -2894,17 +2898,17 @@ public partial class CarPhysics
             {
                 Pxy = 180;
                 conto.Xy = 180;
-                i86++;
+                i_86++;
             }
 
             if (Pxy > 350 || Pxy < 10)
             {
                 Pxy = 0;
                 conto.Xy = 0;
-                i86++;
+                i_86++;
             }
 
-            if (i86 == 2)
+            if (i_86 == 2)
             {
                 Mtouch = true; //DS-addons: Bad landing hotfix
             }
@@ -2934,7 +2938,10 @@ public partial class CarPhysics
         conto.Y = newy;
         //conto.y = (int) ((fs_23[0] + fs_23[1] + fs_23[2] + fs_23[3]) * fix64.Quarter - (fix64) i_10 * Cos(this.Pzy) * Cos(this.Pxy) + f_12);
         //
-        xneg = zyinv ? -1 : 1;
+        if (zyinv)
+            xneg = -1;
+        else
+            xneg = 1;
 
         FrameTrace.AddMessage($"airx: {airx:0.00}, airz: {airz:0.00}, sum: {UMath.Sin(Pxy):0.00}, sum2: {UMath.Sin(Pzy):0.00}");
 
@@ -3050,8 +3057,10 @@ public partial class CarPhysics
             FrameTrace.AddMessage($"y after tilt: {conto.Y}");
             FrameTrace.AddMessage($"tilt: {_tilt}");
         }
-        else
+        else if (_tilt != 0)
+        {
             _tilt = 0;
+        }
 
         if (Wtouch && surfaceType == SurfaceType.OffRoad)
         {
@@ -3430,49 +3439,52 @@ public partial class CarPhysics
         {
             if (!BadLanding)
             {
-                CapsizedCounter = 0;
+                if (CapsizedCounter != 0)
+                {
+                    CapsizedCounter = 0;
+                }
 
                 if (Gtouch && TabletopCounter != 0)
                 {
                     if (TabletopCounter == 9)
                     {
-                        bool justSurfer = true;
+                        bool JustSurfer = true;
                         Powerup = 0;
 
                         if (fix64.Abs(TotalStuntXy) > 90)
                         {
-                            justSurfer = false;
+                            JustSurfer = false;
                             Powerup += fix64.Abs(TotalStuntXy) / 24;
                         }
                         else if (RightTabletop)
                         {
-                            justSurfer = false;
+                            JustSurfer = false;
                             Powerup += 30;
                         }
 
                         if (fix64.Abs(TotalStuntZy) > 90)
                         {
-                            justSurfer = false;
+                            JustSurfer = false;
                             Powerup += fix64.Abs(TotalStuntZy) / 18;
                         }
                         else
                         {
                             if (ForwardTabletop)
                             {
-                                justSurfer = false;
+                                JustSurfer = false;
                                 Powerup += 40;
                             }
 
                             if (BackwardsTabletop)
                             {
-                                justSurfer = false;
+                                JustSurfer = false;
                                 Powerup += 40;
                             }
                         }
 
                         if (fix64.Abs(TotalStuntXz) > 90)
                         {
-                            justSurfer = false;
+                            JustSurfer = false;
                             Powerup += fix64.Abs(TotalStuntXz) / 18;
                         }
 
@@ -3484,7 +3496,7 @@ public partial class CarPhysics
                         Power += Powerup;
 
                         // dont invoke powerup if we only did a surf...
-                        if (!justSurfer)
+                        if (!JustSurfer)
                             PowerUp?.Invoke(this, (float)Powerup);
 
                         /*if (Im == XTGraphics.Im && (int) Powerup > Record.Powered && Record.Wasted == 0 &&
@@ -3505,7 +3517,14 @@ public partial class CarPhysics
                         {
                             Power = 98;
 
-                            _xtpower = Powerup > 150 ? (int)(200 * _oneOverTickRate) : (int)(100 * _oneOverTickRate);
+                            if (Powerup > 150)
+                            {
+                                _xtpower = (int)(200 * _oneOverTickRate);
+                            }
+                            else
+                            {
+                                _xtpower = (int)(100 * _oneOverTickRate);
+                            }
                         }
 
                         if (!UsesRemoteStuntFeedback)
@@ -3973,7 +3992,7 @@ public partial class CarPhysics
                             }
                         }
                     }
-                    else if (collidable.TryGetValue(out ShapeHull _))
+                    else if (collidable.TryGetValue(out ShapeHull boxHull))
                     {
                         // TODO later
                     }
@@ -4333,9 +4352,11 @@ public partial class CarPhysics
 
             for (var i111 = 0; i111 < DamageSampleGroups; i111++)
             {
+                fix64 f112 = 0;
+
                 for (var i113 = 0; i113 < DamageSamplesPerGroup; i113++)
                 {
-                    fix64 f112 = f / 20 * random.NextFixed6401();
+                    f112 = f / 20 * random.NextFixed6401();
 
                     if (abool)
                     {
@@ -4436,9 +4457,11 @@ public partial class CarPhysics
             {
                 for (var i102 = 0; i102 < DamageSampleGroups; i102++)
                 {
+                    fix64 f103 = 0;
+
                     for (var i104 = 0; i104 < DamageSamplesPerGroup; i104++)
                     {
-                        fix64 f103 = f / 20 * random.NextFixed6401();
+                        f103 = f / 20 * random.NextFixed6401();
 
                         if (abool)
                         {
@@ -4458,9 +4481,11 @@ public partial class CarPhysics
 
                     for (var i107 = 0; i107 < DamageSampleGroups; i107++)
                     {
+                        fix64 f108 = 0;
+
                         for (var i109 = 0; i109 < DamageSamplesPerGroup; i109++)
                         {
-                            fix64 f108 = f / 15 * random.NextFixed6401();
+                            f108 = f / 15 * random.NextFixed6401();
                             dividend += (int)f108;
                             divisor++;
 
@@ -4524,9 +4549,11 @@ public partial class CarPhysics
 
             for (var i115 = 0; i115 < DamageSampleGroups; i115++)
             {
+                fix64 f116 = 0;
+
                 for (var i117 = 0; i117 < DamageSamplesPerGroup; i117++)
                 {
-                    fix64 f116 = f / 20 * random.NextFixed6401();
+                    f116 = f / 20 * random.NextFixed6401();
 
                     if (abool)
                     {

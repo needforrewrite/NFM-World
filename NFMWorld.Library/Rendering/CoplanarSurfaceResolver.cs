@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace NFMWorldLibrary.Rendering;
 
 public sealed class CoplanarSurfaceResolver
@@ -306,7 +308,7 @@ public sealed class CoplanarSurfaceResolver
             }
         }
 
-        return [.. result];
+        return result.ToArray();
     }
 
     private void FindCandidates(PlaneKey key, Bounds bounds)

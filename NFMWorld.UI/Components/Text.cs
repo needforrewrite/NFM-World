@@ -207,8 +207,8 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
 
         if (!CustomLayout
             && HasNewLayout
-            && resolved.OverflowBehavior is not OverflowBehavior.Stretch and not OverflowBehavior.None
-            && resolved.BreakType is not BreakType.None)
+            && resolved.OverflowBehavior is not Reactor.OverflowBehavior.Stretch and not Reactor.OverflowBehavior.None
+            && resolved.BreakType is not Reactor.BreakType.None)
         {
             Invalidated = true;
             HasNewLayout = false;
@@ -253,7 +253,7 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
         }
 
         var resolved = ResolvedStyles;
-        var basePosition = position;
+        var basePosition = (Vector2)position;
         ComplexTextMetrics.AlignBounds(
             LaidOutComplexText.Value.Size,
             (int)size.X,
@@ -302,7 +302,7 @@ public class Text : Component, IRichTextContainer, IReceivesTextInvalidation
                 if (element.InlineImage is { } inlineImage)
                 {
                     if (inlineImage is IAnimatedImage animated)
-                        inlineImage = animated.FrameAt(Environment.TickCount64);
+                        inlineImage = animated.FrameAt(System.Environment.TickCount64);
                     G.DrawImage(
                         inlineImage,
                         x,

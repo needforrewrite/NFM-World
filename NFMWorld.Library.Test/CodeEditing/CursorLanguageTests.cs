@@ -814,7 +814,7 @@ public class CursorLanguageTests
             {
                 c.TabSize = 2;
                 c.IndentSize = 2;
-                c.AutoIndent = AutoIndent.Advanced;
+                c.AutoIndent = NFMWorld.Reactor.CodeEditing.AutoIndent.Advanced;
             }
         );
         ed.MoveTo(8, 1, false);

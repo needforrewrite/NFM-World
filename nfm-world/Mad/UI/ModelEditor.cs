@@ -5,9 +5,11 @@ using NFMWorld.Accounts;
 using NFMWorld.Discord;
 using NFMWorld.DriverInterface;
 using NFMWorld.Gameplay;
+using NFMWorld.Platform.SDL3;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.FixedMath;
+using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
@@ -43,10 +45,10 @@ public class ModelEditorTab
     public bool TextEditorExpanded { get; set; } = false;
 
     // Camera/view controls
-    public f64Vector3 ModelRotation { get; set; } = new(0, 0, 0);
-    public f64Vector3 ModelPosition { get; set; } = new(0, 0, 0);
+    public f64Vector3 ModelRotation { get; set; } = new f64Vector3(0, 0, 0);
+    public f64Vector3 ModelPosition { get; set; } = new f64Vector3(0, 0, 0);
     public float CameraDistance { get; set; } = 800f;
-    public Vector3 CameraPosition { get; set; } = new(0, 0, -800);
+    public Vector3 CameraPosition { get; set; } = new Vector3(0, 0, -800);
     public float CameraYaw { get; set; } = 0f;
     public float CameraPitch { get; set; } = -10f;
 
@@ -162,8 +164,8 @@ public class ModelEditorTab
 public partial class ModelEditorPhase : BasePhase
 {
     private readonly NFMWorld.Graphics.IGraphicsDevice _graphicsDevice;
-    private bool _isOpen;
-    private bool _preserveTabsOnExit;
+    private bool _isOpen = false;
+    private bool _preserveTabsOnExit = false;
     private string[] _userModelNames = [];
 
     // On browser there is no process filesystem worth the name: model files are VFS paths, so
@@ -180,25 +182,25 @@ public partial class ModelEditorPhase : BasePhase
     }
 
     // Tab management
-    private readonly List<ModelEditorTab> _tabs = [];
+    private List<ModelEditorTab> _tabs = new();
     private int _activeTabIndex = -1;
 
     // UI tree (the Sx view), created on first BuildUi
     private ModelEditorView? _view;
 
     // Control states (shared across all tabs)
-    private bool _zoomIn;
-    private bool _zoomOut;
-    private bool _orbitLeft;
-    private bool _orbitRight;
-    private bool _orbitUp;
-    private bool _orbitDown;
-    private bool _panLeft;
-    private bool _panRight;
-    private bool _panUp;
-    private bool _panDown;
-    private bool _zoomInAlt;
-    private bool _zoomOutAlt;
+    private bool _zoomIn = false;
+    private bool _zoomOut = false;
+    private bool _orbitLeft = false;
+    private bool _orbitRight = false;
+    private bool _orbitUp = false;
+    private bool _orbitDown = false;
+    private bool _panLeft = false;
+    private bool _panRight = false;
+    private bool _panUp = false;
+    private bool _panDown = false;
+    private bool _zoomInAlt = false;
+    private bool _zoomOutAlt = false;
 
     // Camera control speeds
     private const float ORBIT_SPEED = 2.0f; // degrees per frame
@@ -208,14 +210,14 @@ public partial class ModelEditorPhase : BasePhase
     // Mouse state (shared)
     private int _mouseX;
     private int _mouseY;
-    private bool _isLeftButtonDown;
-    private bool _isRightButtonDown;
-    private bool _isShiftPressed;
+    private bool _isLeftButtonDown = false;
+    private bool _isRightButtonDown = false;
+    private bool _isShiftPressed = false;
 
     // 3D
     public PerspectiveCamera camera = new();
-    private readonly Scene scene;
-    private readonly Scene overlayScene;
+    private Scene scene;
+    private Scene overlayScene;
 
     private MeshedGameObject? _wheelHighlight;
     private EditorObject? _wheelHighlightOwner;
@@ -254,7 +256,7 @@ public partial class ModelEditorPhase : BasePhase
                 modelList.Add(Path.GetRelativePath(userModelsPath, file).Replace('\\', '/'));
         }
 
-        _userModelNames = [.. modelList];
+        _userModelNames = modelList.ToArray();
     }
 
     public bool IsOpen => _isOpen;
@@ -910,7 +912,7 @@ public partial class ModelEditorPhase : BasePhase
                     Point(-halfWidth, tyreRadius, i + 1), Point(-halfWidth, tyreRadius, i)]
             );
 
-            foreach (var x in [halfWidth, -halfWidth])
+            foreach (var x in (ReadOnlySpan<int>)[halfWidth, -halfWidth])
                 Polygon(
                     45,
                     [Point(x, rimRadius, i), Point(x, tyreRadius, i),
@@ -1040,7 +1042,7 @@ public partial class ModelEditorPhase : BasePhase
                 {
                     try
                     {
-                        return (Mesh: Mesh.Prepare(
+                        return (Mesh: (Mesh.Prepared?)Mesh.Prepare(
                             ParseEditedModel(radContent, ModelTypeForPath(filePath), filePath)
                         ),
                             Error: (string?)null,
@@ -1491,7 +1493,7 @@ public partial class ModelEditorPhase : BasePhase
         if (GetSlotColor(tab, slot) is not { } old)
             return $"{ColorSlotName(slot)} is not defined.";
 
-        var clamped = Math.Clamp(value, (short)0, (short)255);
+        var clamped = (short)Math.Clamp(value, (short)0, (short)255);
         var color = channel switch
         {
             0 => old with { R = clamped },
@@ -2912,7 +2914,7 @@ public partial class ModelEditorPhase : BasePhase
 
         var tab = ActiveTab;
 
-        if (tab is { IsDragging: true })
+        if (tab != null && tab.IsDragging)
         {
             // Calculate mouse delta
             int deltaX = x - tab.DragStartX;
@@ -3381,7 +3383,7 @@ public partial class ModelEditorPhase : BasePhase
     )
     {
         distance = 0;
-        const float epsilon = 0.000001f; // Smaller epsilon for better accuracy
+        const float EPSILON = 0.000001f; // Smaller epsilon for better accuracy
 
         var edge1 = v1 - v0;
         var edge2 = v2 - v0;
@@ -3390,7 +3392,7 @@ public partial class ModelEditorPhase : BasePhase
 
         // Check if ray is parallel to triangle (with smaller tolerance)
 
-        if (a > -epsilon && a < epsilon)
+        if (a > -EPSILON && a < EPSILON)
             return false;
 
         var f = 1.0f / a;
@@ -3399,7 +3401,7 @@ public partial class ModelEditorPhase : BasePhase
 
         // Allow slightly outside bounds for edge cases
 
-        if (u < -epsilon || u > 1.0f + epsilon)
+        if (u < -EPSILON || u > 1.0f + EPSILON)
             return false;
 
         var q = Vector3.Cross(s, edge1);
@@ -3407,13 +3409,13 @@ public partial class ModelEditorPhase : BasePhase
 
         // Allow slightly outside bounds for edge cases
 
-        if (v < -epsilon || u + v > 1.0f + epsilon)
+        if (v < -EPSILON || u + v > 1.0f + EPSILON)
             return false;
 
         distance = f * Vector3.Dot(edge2, q);
 
         // Only accept intersections in front of the ray
-        return distance > epsilon;
+        return distance > EPSILON;
     }
 
     private int PerformCollisionPicking(int screenX, int screenY, ModelEditorTab tab)
@@ -3498,7 +3500,9 @@ public partial class ModelEditorPhase : BasePhase
 
         if (tymin > tymax)
         {
-            (tymin, tymax) = (tymax, tymin);
+            var temp = tymin;
+            tymin = tymax;
+            tymax = temp;
         }
 
         if ((tmin > tymax) || (tymin > tmax))
@@ -3515,7 +3519,9 @@ public partial class ModelEditorPhase : BasePhase
 
         if (tzmin > tzmax)
         {
-            (tzmin, tzmax) = (tzmax, tzmin);
+            var temp = tzmin;
+            tzmin = tzmax;
+            tzmax = temp;
         }
 
         if ((tmin > tzmax) || (tzmin > tmax))
@@ -4292,7 +4298,7 @@ public partial class ModelEditorPhase : BasePhase
             // the pipeline carries that state (see Effects.PolyNoDepthPipeline), and the depth
             // buffer is cleared first so nothing else occludes it either.
             referenceCar.Mesh.OverlayMode = PolyOverlayMode.NoDepth;
-            cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default);
+            cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default, 1f, 0);
 
             referenceCar.AlphaOverride = tab.ReferenceOpacity;
 
@@ -4559,7 +4565,7 @@ public partial class ModelEditorPhase : BasePhase
 
     private void RenderCollisionSelectionOverlay(
         NFMWorld.Graphics.ICommandBuffer cb,
-        PerspectiveCamera camera2,
+        PerspectiveCamera camera,
         ModelEditorTab tab
     )
     {
@@ -4589,7 +4595,7 @@ public partial class ModelEditorPhase : BasePhase
         // Render with highlighting
         var oldDevRenderTrackers = GameSparker.devRenderTrackers;
         GameSparker.devRenderTrackers = true;
-        highlightMesh.Render(cb, camera2, null);
+        highlightMesh.Render(cb, camera, null);
         GameSparker.devRenderTrackers = oldDevRenderTrackers;
     }
 

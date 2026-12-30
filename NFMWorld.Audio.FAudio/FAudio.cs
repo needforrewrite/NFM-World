@@ -1053,6 +1053,7 @@ public static class FAudio
     public struct FAPOLockForProcessBufferParameters
     {
         public IntPtr pFormat;
+        uint MaxFrameCount;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -1076,12 +1077,27 @@ public static class FAudio
         public IntPtr Destructor;
         public IntPtr OnSetParameters;
 
+        IntPtr m_pRegistrationProperties;
+        IntPtr m_pfnMatrixMixFunction;
+        IntPtr m_pfl32MatrixCoefficients;
+        uint m_nSrcFormatType;
+        byte m_fIsScalarMatrix;
+        byte m_fIsLocked;
+        IntPtr m_pParameterBlocks;
+        IntPtr m_pCurrentParameters;
+        IntPtr m_pCurrentParametersInternal;
+        uint m_uCurrentParametersIndex;
+        uint m_uParameterBlockByteSize;
+        byte m_fNewerResultsReady;
+        byte m_fProducer;
 
         /* Protected Variables */
         int m_lReferenceCount; /* LONG */
 
         /* Allocator callbacks, NOT part of XAPOBase spec! */
         IntPtr pMalloc;
+        IntPtr pFree;
+        IntPtr pRealloc;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -2305,42 +2321,48 @@ public static class FAudio
     public const float FRONT_LEFT_OF_CENTER_AZIMUTH = (15.0f * F3DAUDIO_PI / 8.0f);
     public const float FRONT_RIGHT_OF_CENTER_AZIMUTH = (F3DAUDIO_PI / 8.0f);
 
-    public static readonly float[] aStereoLayout = [
+    public static readonly float[] aStereoLayout = new float[]
+    {
         LEFT_AZIMUTH,
         RIGHT_AZIMUTH
-    ];
+    };
 
-    public static readonly float[] a2Point1Layout = [
+    public static readonly float[] a2Point1Layout = new float[]
+    {
         LEFT_AZIMUTH,
         RIGHT_AZIMUTH,
         LOW_FREQUENCY_AZIMUTH
-    ];
+    };
 
-    public static readonly float[] aQuadLayout = [
+    public static readonly float[] aQuadLayout = new float[]
+    {
         FRONT_LEFT_AZIMUTH,
         FRONT_RIGHT_AZIMUTH,
         BACK_LEFT_AZIMUTH,
         BACK_RIGHT_AZIMUTH
-    ];
+    };
 
-    public static readonly float[] a4Point1Layout = [
+    public static readonly float[] a4Point1Layout = new float[]
+    {
         FRONT_LEFT_AZIMUTH,
         FRONT_RIGHT_AZIMUTH,
         LOW_FREQUENCY_AZIMUTH,
         BACK_LEFT_AZIMUTH,
         BACK_RIGHT_AZIMUTH
-    ];
+    };
 
-    public static readonly float[] a5Point1Layout = [
+    public static readonly float[] a5Point1Layout = new float[]
+    {
         FRONT_LEFT_AZIMUTH,
         FRONT_RIGHT_AZIMUTH,
         FRONT_CENTER_AZIMUTH,
         LOW_FREQUENCY_AZIMUTH,
         BACK_LEFT_AZIMUTH,
         BACK_RIGHT_AZIMUTH
-    ];
+    };
 
-    public static readonly float[] a7Point1Layout = [
+    public static readonly float[] a7Point1Layout = new float[]
+    {
         FRONT_LEFT_AZIMUTH,
         FRONT_RIGHT_AZIMUTH,
         FRONT_CENTER_AZIMUTH,
@@ -2349,7 +2371,7 @@ public static class FAudio
         BACK_RIGHT_AZIMUTH,
         LEFT_AZIMUTH,
         RIGHT_AZIMUTH
-    ];
+    };
 
     /* Functions */
 
@@ -2647,7 +2669,7 @@ public static class FAudio
     /* Because, again, why not? */
 
     [DllImport(nativeLibName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern IntPtr qoa_open_from_memory(IntPtr bytes, uint size, int free_on_close);
+    public extern static IntPtr qoa_open_from_memory(IntPtr bytes, uint size, int free_on_close);
 
     [DllImport(nativeLibName, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe IntPtr qoa_open_from_filename(
@@ -2667,7 +2689,7 @@ public static class FAudio
     }
 
     [DllImport(nativeLibName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern unsafe void qoa_attributes(
+    public extern static unsafe void qoa_attributes(
         IntPtr qoa,
         out uint channels,
         out uint samplerate,
@@ -2676,16 +2698,16 @@ public static class FAudio
     );
 
     [DllImport(nativeLibName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern unsafe uint qoa_decode_next_frame(IntPtr qoa, short* sample_data);
+    public extern static unsafe uint qoa_decode_next_frame(IntPtr qoa, short* sample_data);
 
     [DllImport(nativeLibName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern unsafe void qoa_seek_frame(IntPtr qoa, int frame_index);
+    public extern static unsafe void qoa_seek_frame(IntPtr qoa, int frame_index);
 
     [DllImport(nativeLibName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern unsafe void qoa_decode_entire(IntPtr qoa, short* sample_data);
+    public extern static unsafe void qoa_decode_entire(IntPtr qoa, short* sample_data);
 
     [DllImport(nativeLibName, CallingConvention = CallingConvention.Cdecl)]
-    public static extern unsafe void qoa_close(IntPtr qoa);
+    public extern static unsafe void qoa_close(IntPtr qoa);
 
     #endregion
 }

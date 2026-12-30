@@ -162,8 +162,7 @@ public class AssetPreviewTests
     [TestMethod]
     public async Task AssetPage_EmbedsThePreviewForAStage()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = GameHost;
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         await factory.EnableCommentsAsync();
         using var client = factory.CreateClient();
         var ids = await SeedAsync(factory, NewAsset("course", AssetType.Stage, Hash('a')));
@@ -189,8 +188,7 @@ public class AssetPreviewTests
     [TestMethod]
     public async Task AssetPage_FramesTheGameOrigin()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = GameHost;
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
         var ids = await SeedAsync(factory, NewAsset("course", AssetType.Stage, Hash('a')));
 
@@ -206,8 +204,7 @@ public class AssetPreviewTests
     [TestMethod]
     public async Task AssetPage_LinksTheModelViewForAModelKind()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = GameHost;
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
         var ids = await SeedAsync(factory, NewAsset("hot rod", AssetType.Car, Hash('b')));
 
@@ -231,8 +228,7 @@ public class AssetPreviewTests
     [TestMethod]
     public async Task AssetPage_OmitsThePreviewForAKindWithNo3DView()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = GameHost;
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
         var ids = await SeedAsync(
             factory,
@@ -250,8 +246,7 @@ public class AssetPreviewTests
     [TestMethod]
     public async Task Browse_RendersStaticCardsAndLinksOnlyPreviewableAssets()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = GameHost;
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
         var stage = NewAsset("course", AssetType.Stage, Hash('f'));
         var ids = await SeedAsync(
@@ -291,7 +286,7 @@ public class AssetPreviewTests
         using var conditional = new HttpRequestMessage(HttpMethod.Get, url);
         conditional.Headers.IfNoneMatch.Add(response.Headers.ETag!);
         using var cached = await client.SendAsync(conditional);
-        Assert.AreEqual(HttpStatusCode.NotModified, cached.StatusCode);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotModified, cached.StatusCode);
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
@@ -299,7 +294,7 @@ public class AssetPreviewTests
         listed!.IsPublic = false;
         await db.SaveChangesAsync();
         using var hidden = await client.GetAsync(url);
-        Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotFound, hidden.StatusCode);
         storage.Delete(stage.StoragePath);
         Assert.IsFalse(File.Exists(source + ".thumb-1.webp"));
         Assert.IsFalse(File.Exists(source + ".thumb-2.webp"));
@@ -359,7 +354,7 @@ public class AssetPreviewTests
         listed.IsPublic = false;
         await db.SaveChangesAsync();
         using var hidden = await client.GetAsync(url);
-        Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.AreEqual(System.Net.HttpStatusCode.NotFound, hidden.StatusCode);
     }
 
     [TestMethod]
@@ -423,8 +418,7 @@ public class AssetPreviewTests
     [TestMethod]
     public async Task LeaderboardPage_WatchLinkFramesTheReplayPreview()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = GameHost;
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = GameHost };
         using var client = factory.CreateClient();
 
         int replayId;

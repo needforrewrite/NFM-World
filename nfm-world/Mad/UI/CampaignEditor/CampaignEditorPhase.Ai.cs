@@ -331,7 +331,7 @@ public sealed partial class CampaignEditorPhase
         var text = new Signal<string>(initial);
         var rest = Parse(inherited) ?? range.Default;
 
-        void Change2(string value)
+        void Change(string value)
         {
             if (value == text.Value)
                 return;
@@ -346,7 +346,7 @@ public sealed partial class CampaignEditorPhase
             [
                 Controls.Slider(
                     () => Parse(text.Value) ?? rest ?? range.Min,
-                    value => Change2(AiParameterRange.Format(value)),
+                    value => Change(AiParameterRange.Format(value)),
                     range.Min,
                     range.Max,
                     range.Increment,
@@ -364,7 +364,7 @@ public sealed partial class CampaignEditorPhase
                 ),
                 Sx.View(
                     style: () => Sx.Styles(width: 24, flexShrink: 0),
-                    children: Sx.Show(() => text.Value.Length > 0, () => Icon("×", () => Change2(""), name + " reset"))
+                    children: Sx.Show(() => text.Value.Length > 0, () => Icon("×", () => Change(""), name + " reset"))
                 )
             ]
         );

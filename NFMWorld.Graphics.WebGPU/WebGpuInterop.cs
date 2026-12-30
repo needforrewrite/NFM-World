@@ -17,16 +17,22 @@ internal static unsafe class WebGpuInterop
     /// buffer only has to outlive the statement that creates the descriptor - which is why this is a
     /// disposable value rather than something the device pins.
     /// </summary>
-    internal readonly ref struct Utf8(string? text)
+    internal readonly ref struct Utf8
     {
-        private readonly nint _memory = text is null ? 0 : Marshal.StringToCoTaskMemUTF8(text);
+        private readonly nint _memory;
+
+        internal Utf8(string? text)
+        {
+            _memory = text is null ? 0 : Marshal.StringToCoTaskMemUTF8(text);
+            Length = text is null ? 0 : System.Text.Encoding.UTF8.GetByteCount(text);
+        }
 
         internal byte* Pointer => (byte*)_memory;
 
         /// <summary>The string as the API takes one: a pointer and a byte count, no terminator.</summary>
         internal Wg.StringView View => new() { Data = Pointer, Length = (nuint)Length };
 
-        internal int Length { get; } = text is null ? 0 : System.Text.Encoding.UTF8.GetByteCount(text);
+        internal int Length { get; }
 
         public void Dispose()
         {

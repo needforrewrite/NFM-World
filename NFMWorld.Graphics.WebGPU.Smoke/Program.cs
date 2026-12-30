@@ -438,7 +438,7 @@ internal static unsafe class Program
 
         Report(
             "DRAW",
-            "a textured quad samples its texture's two columns in order "
+            $"a textured quad samples its texture's two columns in order "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]})",
             left[0] == 255 && left[1] == 0 && left[2] == 255 && right[0] == 255 && right[1] == 255 && right[2] == 0
         );
@@ -527,7 +527,7 @@ internal static unsafe class Program
 
         Report(
             "REBIND",
-            "a rebind mid-pass keeps both groups alive "
+            $"a rebind mid-pass keeps both groups alive "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]})",
             left[0] == 255
             && left[1] == 0
@@ -860,7 +860,7 @@ internal static unsafe class Program
 
         Report(
             "UNIFORM",
-            "draws preserve their regions across block-size changes and reset unwritten uniforms "
+            $"draws preserve their regions across block-size changes and reset unwritten uniforms "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]} - expected 128s)",
             left[0] == 128 && right[0] == 128
         );
@@ -972,7 +972,7 @@ internal static unsafe class Program
 
         Report(
             "UNIFORM",
-            "a matrix translation moves the geometry rather than scaling it "
+            $"a matrix translation moves the geometry rather than scaling it "
             + $"(left quarter {untouched[0]}, right quarter {covered[0]} - expected 0 then 128)",
             untouched[0] == 0 && covered[0] == 128
         );

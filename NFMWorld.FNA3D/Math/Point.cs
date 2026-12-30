@@ -33,17 +33,26 @@ namespace NFMWorld.FNA3D
         /// <summary>
         /// Returns a <see cref="Point"/> with coordinates 0, 0.
         /// </summary>
-        public static Point Zero => zeroPoint;
+        public static Point Zero
+        {
+            get { return zeroPoint; }
+        }
 
         #endregion
 
         #region Internal Properties
 
-        internal string DebugDisplayString => string.Concat(
-            X.ToString(),
-            " ",
-            Y.ToString()
-        );
+        internal string DebugDisplayString
+        {
+            get
+            {
+                return string.Concat(
+                    X.ToString(),
+                    " ",
+                    Y.ToString()
+                );
+            }
+        }
 
         #endregion
 
@@ -64,7 +73,7 @@ namespace NFMWorld.FNA3D
         #region Private Static Variables
 
         // This is NOT readonly, for weird performance reasons -flibit
-        private static Point zeroPoint = new();
+        private static Point zeroPoint = new Point();
 
         #endregion
 

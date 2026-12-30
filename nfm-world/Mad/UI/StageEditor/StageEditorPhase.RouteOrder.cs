@@ -34,9 +34,10 @@ public partial class StageEditorPhase
     }
 
     private static List<(int Id, PiecePlacement Placement)> RoutePieces(StageEditorTab tab)
-        => [.. PieceGroupsInSaveOrder(tab)
+        => PieceGroupsInSaveOrder(tab)
             .SelectMany(group => group.Pieces)
-            .Select(piece => (piece.Id, piece.PiecePlacement))];
+            .Select(piece => (piece.Id, piece.PiecePlacement))
+            .ToList();
 
     private void PickRoutePiece(int x, int y)
     {
@@ -83,7 +84,7 @@ public partial class StageEditorPhase
         foreach (var other in tab.HierarchyGroups)
             other.PieceIds.RemoveAll(route.Contains);
 
-        var ids = route.Where(id2 => tab.ScenePieces.GetValueOrDefault(id2) is not null).ToList();
+        var ids = route.Where(id => tab.ScenePieces.GetValueOrDefault(id) is not null).ToList();
         var group = tab.HierarchyGroups.FirstOrDefault(existing => existing.Name == RouteGroupName);
 
         if (group is null)

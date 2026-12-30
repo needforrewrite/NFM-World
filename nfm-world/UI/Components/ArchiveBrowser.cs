@@ -319,7 +319,7 @@ internal sealed class ArchiveBrowser : IDisposable
         var typeLabel = entry.Asset.Type == "StagePiece" ? "Stage piece" : entry.Asset.Type;
         var picture = Sx.View(
             style: () => Sx.Styles(width: 100.Percent(), height: 108, flexShrink: 0, backgroundColor: ImageFill),
-            children: (() => card.Image.Value is { } texture
+            children: (Func<object?>)(() => card.Image.Value is { } texture
                 ? new Image { ImageData = texture, Styles = Sx.Styles(width: 100.Percent(), height: 100.Percent()) }
                 : null)
         );

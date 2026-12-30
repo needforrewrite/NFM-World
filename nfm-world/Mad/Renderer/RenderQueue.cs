@@ -31,7 +31,7 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
     }
 
     private readonly Dictionary<SortKey, DrawCallList> _draws = new();
-    private readonly List<SortKey> _sortKeys = [];
+    private List<SortKey> _sortKeys = [];
 
     private readonly List<IInstancedRenderElement> _elementsToPrune = [];
     private long _frame;
@@ -90,7 +90,7 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
         if (_lighting?.CascadeLightCamera is { } cascade)
             return cascade.Frustum.Intersects(new BoundingSphere(sphere.Center, sphere.Radius + 1));
 
-        return _camera.Frustum.Intersects(in sphere)
+        return _camera.Frustum.Intersects(sphere)
                && Vector3.DistanceSquared(_camera.Position, sphere.Center)
                <= CameraSettings.RenderDistanceSqr + sphere.Radius * sphere.Radius;
     }

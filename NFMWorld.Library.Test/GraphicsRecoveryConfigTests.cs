@@ -26,6 +26,6 @@ public class GraphicsRecoveryConfigTests
             "Auto",
             reset: true
         );
-        Assert.AreEqual("video_renderer3 Auto" + Environment.NewLine, result);
+        Assert.AreEqual("video_renderer3 Auto" + System.Environment.NewLine, result);
     }
 }

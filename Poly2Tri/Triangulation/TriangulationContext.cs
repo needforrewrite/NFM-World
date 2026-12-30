@@ -29,6 +29,10 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+using System;
+using System.Collections.Generic;
+using System.Text;
+
 
 namespace Poly2Tri
 {
@@ -36,8 +40,8 @@ namespace Poly2Tri
     {
         public TriangulationDebugContext DebugContext { get; protected set; }
 
-        public readonly List<DelaunayTriangle> Triangles = [];
-        public readonly List<TriangulationPoint> Points = new(200);
+        public readonly List<DelaunayTriangle> Triangles = new List<DelaunayTriangle>();
+        public readonly List<TriangulationPoint> Points = new List<TriangulationPoint>(200);
         public TriangulationMode TriangulationMode { get; protected set; }
         public ITriangulatable Triangulatable { get; private set; }
 
@@ -144,6 +148,9 @@ namespace Poly2Tri
 
         public virtual bool IsDebugEnabled { get; protected set; }
 
-        public DTSweepDebugContext DTDebugContext => DebugContext as DTSweepDebugContext;
+        public DTSweepDebugContext DTDebugContext
+        {
+            get { return DebugContext as DTSweepDebugContext; }
+        }
     }
 }

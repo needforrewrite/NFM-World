@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Files;
 
 namespace NFMWorld.Archive.Pages.Moderation;
 
@@ -179,7 +180,7 @@ public sealed class TimeTrialsModel(ArchiveDbContext db, FileStorage storage) : 
         return RedirectToPage();
     }
 
-    private static Dictionary<string, string> Route(string? query, string? stageKey, string? carKey, int? after)
+    private Dictionary<string, string> Route(string? query, string? stageKey, string? carKey, int? after)
     {
         Dictionary<string, string> route = [];
 

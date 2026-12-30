@@ -31,7 +31,7 @@
 
 namespace Poly2Tri
 {
-    public class DTSweepDebugContext(DTSweepContext tcx) : TriangulationDebugContext(tcx)
+    public class DTSweepDebugContext : TriangulationDebugContext
     {
         /*
          * Fields used for visual representation of current triangulation
@@ -39,55 +39,62 @@ namespace Poly2Tri
 
         public DelaunayTriangle PrimaryTriangle
         {
-            get;
+            get { return _primaryTriangle; }
             set
             {
-                field = value;
+                _primaryTriangle = value;
                 _tcx.Update("set PrimaryTriangle");
             }
         }
 
         public DelaunayTriangle SecondaryTriangle
         {
-            get;
+            get { return _secondaryTriangle; }
             set
             {
-                field = value;
+                _secondaryTriangle = value;
                 _tcx.Update("set SecondaryTriangle");
             }
         }
 
         public TriangulationPoint ActivePoint
         {
-            get;
+            get { return _activePoint; }
             set
             {
-                field = value;
+                _activePoint = value;
                 _tcx.Update("set ActivePoint");
             }
         }
 
         public AdvancingFrontNode ActiveNode
         {
-            get;
+            get { return _activeNode; }
             set
             {
-                field = value;
+                _activeNode = value;
                 _tcx.Update("set ActiveNode");
             }
         }
 
         public DTSweepConstraint ActiveConstraint
         {
-            get;
+            get { return _activeConstraint; }
             set
             {
-                field = value;
+                _activeConstraint = value;
                 _tcx.Update("set ActiveConstraint");
             }
         }
 
-        public bool IsDebugContext => true;
+        public DTSweepDebugContext(DTSweepContext tcx) : base(tcx)
+        {
+        }
+
+        public bool IsDebugContext
+        {
+            get { return true; }
+        }
 
         public override void Clear()
         {
@@ -97,5 +104,11 @@ namespace Poly2Tri
             ActiveNode = null;
             ActiveConstraint = null;
         }
+
+        private DelaunayTriangle _primaryTriangle;
+        private DelaunayTriangle _secondaryTriangle;
+        private TriangulationPoint _activePoint;
+        private AdvancingFrontNode _activeNode;
+        private DTSweepConstraint _activeConstraint;
     }
 }

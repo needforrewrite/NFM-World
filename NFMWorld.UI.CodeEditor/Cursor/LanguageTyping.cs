@@ -111,12 +111,12 @@ public static class LanguageTyping
 
     // Enter
 
-    private static IEditCommand TypeCommand(TextRange range, string text, bool keepPosition) =>
+    private static IEditCommand? TypeCommand(TextRange range, string text, bool keepPosition) =>
         keepPosition
             ? new ReplaceCommandWithoutChangingPosition(range, text)
             : ReplaceCommand.Boxed(range, text);
 
-    internal static IEditCommand EnterCommandWithLanguage(
+    internal static IEditCommand? EnterCommandWithLanguage(
         CursorConfig config,
         LanguageSupport lang,
         ICursorModel model,
@@ -241,7 +241,7 @@ public static class LanguageTyping
                 {
                     var (range, text) = EditFromIndentation(config, model, indentation, selection, ch, false);
 
-                    return new TypeWithIndentationAndAutoClosingCommand(
+                    return (IEditCommand?)new TypeWithIndentationAndAutoClosingCommand(
                         range,
                         text,
                         selection.Range,
@@ -317,7 +317,7 @@ public static class LanguageTyping
             if (LanguageSupport.IsQuote(ch) && c >= 2 && line[c - 1] == '\\')
                 return false;
             if (config.AutoClosingOvertype == AutoClosingEditStrategy.Auto
-                && autoClosed.All(r => !(r.Start == position)))
+                && !autoClosed.Any(r => r.Start == position))
                 return false;
         }
 
@@ -600,7 +600,7 @@ public static class LanguageTyping
             if (!candidates.Any(p => p.Open == character && p.Close == afterCharacter))
                 return false;
             if (config.AutoClosingDelete == AutoClosingEditStrategy.Auto
-                && autoClosed.All(r => !(r.Start == position)))
+                && !autoClosed.Any(r => r.Start == position))
                 return false;
         }
 
@@ -747,13 +747,22 @@ public static class LanguageTyping
         );
     }
 
-    private sealed class TypeWithAutoClosingCommand(TextRange range, string open, bool insertOpen, string close) : IEditCommand
+    private sealed class TypeWithAutoClosingCommand : IEditCommand
     {
-        private readonly string _text = insertOpen ? open + close : close;
-        private readonly int _openLen = open.Length;
-        private readonly int _closeLen = close.Length;
+        private readonly TextRange _range;
+        private readonly string _text;
+        private readonly int _openLen;
+        private readonly int _closeLen;
 
-        public void EditOperations(ICursorModel model, EditBuilder builder) => builder.AddEdit(range, _text);
+        public TypeWithAutoClosingCommand(TextRange range, string open, bool insertOpen, string close)
+        {
+            _range = range;
+            _text = insertOpen ? open + close : close;
+            _openLen = open.Length;
+            _closeLen = close.Length;
+        }
+
+        public void EditOperations(ICursorModel model, EditBuilder builder) => builder.AddEdit(_range, _text);
 
         public Selection ComputeCursorState(CursorStateHelper helper)
         {

@@ -13,7 +13,7 @@ namespace NFMWorldLibrary.Util;
 public partial class UnlimitedArray<T> : IList<T>, IReadOnlyList<T>
 {
     private protected T[] _items = [];
-    private protected int _size;
+    private protected int _size = 0;
 
     public int Count
     {
@@ -116,7 +116,14 @@ public partial class UnlimitedArray<T> : IList<T>, IReadOnlyList<T>
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 0);
 
-        _items = capacity <= 4 ? new T[4] : new T[capacity];
+        if (capacity <= 4)
+        {
+            _items = new T[4];
+        }
+        else
+        {
+            _items = new T[capacity];
+        }
     }
 
 
@@ -298,7 +305,7 @@ public partial class UnlimitedArray<T> : IList<T>, IReadOnlyList<T>
 
         if (_size == _items.Length)
         {
-            GrowForInsertion(index);
+            GrowForInsertion(index, 1);
         }
         else if (index < _size)
         {
@@ -331,7 +338,7 @@ public partial class UnlimitedArray<T> : IList<T>, IReadOnlyList<T>
 
     public T[] ToArray()
     {
-        return [.. _items.AsSpan(0, _size)];
+        return _items.AsSpan(0, _size).ToArray();
     }
 
     public static implicit operator Span<T>(UnlimitedArray<T> array) => array._items.AsSpan(0, array._size);

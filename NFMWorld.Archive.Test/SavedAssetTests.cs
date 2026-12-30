@@ -227,7 +227,7 @@ public sealed class SavedAssetTests
     };
 
     private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string path)
-        => [.. (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray()];
+        => (await client.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray().ToArray();
 
     private static string Antiforgery(string html)
         => Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;

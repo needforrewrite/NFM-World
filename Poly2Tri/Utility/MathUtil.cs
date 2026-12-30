@@ -1,4 +1,9 @@
-﻿namespace Poly2Tri
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace Poly2Tri
 {
     public class MathUtil
     {
@@ -26,7 +31,9 @@
         {
             if (min > max)
             {
-                (min, max) = (max, min);
+                double tmp = min;
+                min = max;
+                max = tmp;
             }
 
             if ((val + tolerance) >= min && (val - tolerance) <= max)
@@ -60,7 +67,9 @@
 
         public static void Swap<T>(ref T a, ref T b)
         {
-            (a, b) = (b, a);
+            T tmp = a;
+            a = b;
+            b = tmp;
         }
 
 
@@ -68,7 +77,7 @@
         {
             foreach (byte b in data)
             {
-                nInitialValue += b;
+                nInitialValue += (uint)b;
                 nInitialValue += (nInitialValue << 10);
                 nInitialValue += (nInitialValue >> 6);
             }

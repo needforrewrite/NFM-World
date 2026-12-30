@@ -35,7 +35,7 @@ namespace Poly2Tri
     {
         protected TriangulationContext _tcx;
 
-        protected TriangulationDebugContext(TriangulationContext tcx)
+        public TriangulationDebugContext(TriangulationContext tcx)
         {
             _tcx = tcx;
         }

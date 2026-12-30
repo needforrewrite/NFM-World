@@ -111,7 +111,7 @@ public static partial class SvgStyles
                 result.Add(new Declaration(name, value, important));
         }
 
-        return [.. result];
+        return result.ToArray();
     }
 
     private static bool Matches(XElement element, string selector)

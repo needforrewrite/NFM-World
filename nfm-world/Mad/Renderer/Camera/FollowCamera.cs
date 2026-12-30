@@ -22,7 +22,7 @@ public class FollowCamera
         set => field = Math.Clamp(value, CameraPreset.MinFollowZ, CameraPreset.MaxFollowZ);
     }
 
-    private static int _oldlookback;
+    private static int _oldlookback = 0;
     private readonly FollowCameraCollision _collision = new();
     private BackendStage? _collisionStage;
     private float _collisionScale = 1f;
@@ -208,7 +208,10 @@ public class FollowCamera
 
         var safe = _collision.SafeFactor(pivot, desired, stage);
 
-        _collisionScale = safe < _collisionScale ? safe : MathF.Min(1f, _collisionScale + 0.06f);
+        if (safe < _collisionScale)
+            _collisionScale = safe;
+        else
+            _collisionScale = MathF.Min(1f, _collisionScale + 0.06f);
 
         var factor = MathF.Min(safe, _collisionScale);
         var resolved = Vector3.Lerp(pivot, desired, factor);

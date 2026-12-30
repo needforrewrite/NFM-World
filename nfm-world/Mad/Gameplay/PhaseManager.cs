@@ -251,7 +251,10 @@ public class PhaseManager
         // Guard against double-disposal: if a phase is somehow queued twice,
         // only queue it once.
 
-        _disposalQueue.Add(phase);
+        if (!_disposalQueue.Contains(phase))
+        {
+            _disposalQueue.Add(phase);
+        }
     }
 
     private void ExitPoppedPhase(BasePhase phase, BasePhase destination)

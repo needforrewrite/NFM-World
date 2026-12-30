@@ -581,7 +581,7 @@ public static class StageSelectView
             children:
             [
                 .. Enumerable.Range(0, StageLoader.MaxDescriptionLines)
-                .Select(index => DescriptionLine(state, index, centered))
+                .Select(index => (Node)DescriptionLine(state, index, centered))
             ]
         );
 

@@ -40,7 +40,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
     private bool _fixing;
     private byte _fixTimer;
-    private int _fixTick;
+    private int _fixTick = 0;
 
     /// <summary>Set by a wreck effect that draws its own version of the car.</summary>
     internal bool HideBody { get; set; }
@@ -98,8 +98,9 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         GlassDamage = new GlassDamage(this);
 
         Car = car;
-        _wheels = [.. car.Rad.Wheels
-            .Select(wheel => new WheelMeshBuilder(wheel, car.Rad.Rims).BuildGameObject(this))];
+        _wheels = car.Rad.Wheels
+            .Select(wheel => new WheelMeshBuilder(wheel, car.Rad.Rims).BuildGameObject(this))
+            .ToArray();
 
         // Cars (body + wheels) render after stage pieces so FixFlare sits between them
         RenderBucket = RenderBucket.Cars;

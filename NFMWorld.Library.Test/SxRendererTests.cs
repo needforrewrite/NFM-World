@@ -1,4 +1,5 @@
-﻿using NFMWorld.DriverInterface.DriverInterface;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using SignalsDotnet;
@@ -18,7 +19,7 @@ public class SxRendererTests
         var commits = 0;
 
         var root = Sx.Text(text: () => name.Value);
-        (root).TextContent = null; // detach so the bind's own write is the observable one
+        ((Text)root).TextContent = null; // detach so the bind's own write is the observable one
 
         var mounted = Renderer.Mount(() =>
             {
@@ -134,8 +135,9 @@ public class SxRendererTests
 
         var host = (View)mounted.Root;
 
-        List<string?> Order() => [.. host.VisualChildren.OfType<Text>()
-            .Select(t => t.Children.OfType<TextNode>().FirstOrDefault()?.Text)];
+        List<string?> Order() => host.VisualChildren.OfType<Text>()
+            .Select(t => t.Children.OfType<TextNode>().FirstOrDefault()?.Text)
+            .ToList();
 
         CollectionAssert.AreEqual(new[] { "trials", "challenges", "back" }, Order());
 
@@ -595,7 +597,7 @@ public class SxRendererTests
                 new List<object?>
                 {
                     Sx.Text(text: () => "nested"),
-                    (() => Sx.Text(text: () => value.Value))
+                    (Func<object?>)(() => Sx.Text(text: () => value.Value))
                 }
             };
             yield return "last";
@@ -705,7 +707,7 @@ public class SxRendererTests
         using var mounted = Renderer.Mount(() => Sx.Show(
                 () => menu.Value is not null,
                 () => Sx.View(
-                    children: (() => rows = Sx.View(
+                    children: (Func<object?>)(() => rows = Sx.View(
                         style: () => Sx.Styles(flexDirection: FlexDirection.Column),
                         children: menu.Value switch
                 {
@@ -880,7 +882,7 @@ public class SxRendererTests
                 style: () => Sx.Styles(width: 200, height: 200),
                 children:
             [
-                (() =>
+                (Func<object?>)(() =>
                 {
                     builds++;
 
@@ -953,7 +955,7 @@ public class SxRendererTests
         using var mounted = Renderer.Mount(() => Sx.View(
                 children:
         [
-            (() =>
+            (Func<object?>)(() =>
             {
                 var version = revision.Value;
                 builds++;
@@ -1004,7 +1006,7 @@ public class SxRendererTests
                 () => Sx.View(
                     children:
                     [
-                        (() => controls = Sx.View(children: [.. Options()]))
+                        (Func<object?>)(() => controls = Sx.View(children: [.. Options()]))
                     ]
                 )
             )
@@ -1038,7 +1040,7 @@ public class SxRendererTests
         var mounted = Renderer.Mount(() => Sx.Show(
                 () => shown.Value,
                 () => Sx.For(
-                    each: () => ["a", "b"],
+                    each: () => (IReadOnlyList<string>)["a", "b"],
                     row: (item, _) => Sx.Text(
                         text: () =>
                         {

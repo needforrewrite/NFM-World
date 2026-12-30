@@ -47,11 +47,10 @@ public sealed partial class AccountManager
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "tt/run"));
-            request.Content = JsonContent.Create(
-                new RankedRunRequest(stageKey, carKey),
-                AccountJsonContext.Default.RankedRunRequest
-            );
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "tt/run"))
+            {
+                Content = JsonContent.Create(new RankedRunRequest(stageKey, carKey), AccountJsonContext.Default.RankedRunRequest)
+            };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
 
             if (await AddGuardProofAsync(request, account, ProofPurpose.TimeTrialRun, stageKey, carKey) is { } refused)
@@ -84,11 +83,13 @@ public sealed partial class AccountManager
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, $"tt/run/{runId}/finish"));
-                request.Content = JsonContent.Create(
-                    new RankedRunFinishRequest(ticks, digest),
-                    AccountJsonContext.Default.RankedRunFinishRequest
-                );
+                using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, $"tt/run/{runId}/finish"))
+                {
+                    Content = JsonContent.Create(
+                        new RankedRunFinishRequest(ticks, digest),
+                        AccountJsonContext.Default.RankedRunFinishRequest
+                    )
+                };
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
                 var length = ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

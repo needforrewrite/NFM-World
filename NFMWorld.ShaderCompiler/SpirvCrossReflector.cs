@@ -248,8 +248,9 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             var glsl330 = Compile(glsl330Compiler, context, "GLSL(330)");
 
             Resources* resources = null;
+            StageReflection reflection;
             Check(_cross.CompilerCreateShaderResources(glslCompiler, &resources), context, "shader resources");
-            StageReflection reflection = ReflectStage(glslCompiler, resources, stage, entryPoint);
+            reflection = ReflectStage(glslCompiler, resources, stage, entryPoint);
 
             var mslCompiler = MakeCompiler(
                 context,
@@ -405,7 +406,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
 
             if (uncovered.Count > 0)
                 throw new InvalidOperationException(
-                    "The vertex shader declares semantics at locations "
+                    $"The vertex shader declares semantics at locations "
                     + $"[{string.Join(", ", declaredInputs.Select((d, i) => i))}] but the SPIR-V has "
                     + $"inputs at [{string.Join(", ", uncovered.Select(u => u.Location))}] "
                     + $"({string.Join(", ", uncovered.Select(u => u.Name))}) that no declared parameter "
@@ -493,7 +494,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.ResourcesGetResourceListForType(resources, varyings, &list, &count), null, "varyings");
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             var id = list[i].Id;
 
@@ -540,7 +541,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.CompilerGetCombinedImageSamplers(compiler, &samplers, &count), context, "combined samplers");
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             // Each pair knows the image and sampler it was built from. The image carries the
             // binding the reflection reports as the texture's slot, so naming the pair after the
@@ -565,7 +566,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.StageInput, &list, &count), null, "stage inputs");
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             var id = list[i].Id;
             var type = _cross.CompilerGetTypeHandle(compiler, list[i].TypeId);
@@ -600,7 +601,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.CompilerGetEntryPoints(compiler, &entries, &count), null, "get entry points");
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             var name = Marshal.PtrToStringUTF8((nint)entries[i].Name);
 
@@ -633,7 +634,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
 
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.StageInput, &list, &count), null, "stage inputs");
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             var id = list[i].Id;
             var name = _cross.CompilerGetNameS(compiler, id) ?? $"input{i}";
@@ -652,7 +653,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         var textures = new List<TextureBinding>();
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.SeparateImage, &list, &count), null, "textures");
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             var id = list[i].Id;
             var name = _cross.CompilerGetNameS(compiler, id) ?? $"tex{i}";
@@ -663,7 +664,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         var samplers = new List<SamplerBinding>();
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.SeparateSamplers, &list, &count), null, "samplers");
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             var id = list[i].Id;
             var name = _cross.CompilerGetNameS(compiler, id) ?? $"smp{i}";
@@ -678,7 +679,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             "uniform buffers"
         );
 
-        for (nuint i = 0; i < count; i++)
+        for (nuint i = 0; i < (nuint)count; i++)
         {
             // For a uniform buffer, BaseTypeId is the block's struct type (the thing with
             // the members) and Id is the variable that carries the Binding decoration.

@@ -1,5 +1,6 @@
 ﻿using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
 
 // This duplicates some code from CollisionObject, no workaround
 namespace NFMWorld;
@@ -44,8 +45,9 @@ public class EditorObject : StaticMeshObject, IDisposable
         }
 
         Wheels = rad.Wheels;
-        _wheels = [.. rad.Wheels
-            .Select(wheel => new WheelMeshBuilder(wheel, rad.Rims).BuildGameObject(this))];
+        _wheels = rad.Wheels
+            .Select(wheel => new WheelMeshBuilder(wheel, rad.Rims).BuildGameObject(this))
+            .ToArray();
     }
 
     public EditorObject(Rad3d rad, f64Vector3 position, f64Euler rotation) : this(rad)

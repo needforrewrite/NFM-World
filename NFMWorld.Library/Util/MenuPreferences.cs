@@ -34,11 +34,12 @@ public static class MenuPreferences
             : null;
 
     /// <summary>The stages a player can pick; arenas come with their gamemode.</summary>
-    public static string[] GetStages(VirtualFS fs) => [.. StageFiles(fs)
+    public static string[] GetStages(VirtualFS fs) => StageFiles(fs)
         .Select(StageIdOf)
         .Where(id => !id.StartsWith("arenas/", StringComparison.OrdinalIgnoreCase))
         .Distinct(StringComparer.OrdinalIgnoreCase)
-        .Order(Comparer<string>.Create(NaturalCompare.CompareNatural))];
+        .Order(Comparer<string>.Create(NaturalCompare.CompareNatural))
+        .ToArray();
 
     /// <summary>
     /// The display name each stage declares in its <c>name(...)</c> line, keyed by stage id.
@@ -98,17 +99,19 @@ public static class MenuPreferences
         return null;
     }
 
-    private static string[] StageFiles(VirtualFS fs) => [.. fs.EnumerateFiles("data/stages", "*", SearchOption.AllDirectories)
+    private static string[] StageFiles(VirtualFS fs) => fs.EnumerateFiles("data/stages", "*", SearchOption.AllDirectories)
         .Where(path => path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
                        || path.EndsWith(".radpack", StringComparison.OrdinalIgnoreCase)
-        )];
+        )
+        .ToArray();
 
     private static string StageIdOf(string path) => path["data/stages/".Length..path.LastIndexOf('.')];
 
-    public static string[] GetMusic(VirtualFS fs) => [.. fs.EnumerateFiles(MusicDirectory, "*", SearchOption.AllDirectories)
+    public static string[] GetMusic(VirtualFS fs) => fs.EnumerateFiles(MusicDirectory, "*", SearchOption.AllDirectories)
         .Where(IsMusicFile)
         .Select(path => path[MusicDirectory.Length..])
-        .Order(StringComparer.OrdinalIgnoreCase)];
+        .Order(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
 
     private static bool IsMusicFile(string path) => Path.GetExtension(path).ToLowerInvariant()
         is ".mp3" or ".ogg" or ".opus" or ".wav" or ".flac" or ".mod" or ".xm" or ".s3m" or ".it";

@@ -31,7 +31,7 @@ http.Start();
 var knownKeys = HmacAuth.ParseKnownKeys(Environment.GetEnvironmentVariable("GM_HMAC_KEYS") ?? "");
 if (knownKeys.Count == 0)
     Logging.Warning("[Lobby] WARNING: no HMAC keys configured; /race-ended will reject every request.");
-const int maxBodyBytes = 1 << 20;
+const int MaxBodyBytes = 1 << 20;
 
 // Rejects a captured /race-ended replayed inside its timestamp window, which would otherwise
 // report the same finished race a second time.
@@ -108,9 +108,10 @@ _ = Task.Run(
             try
             {
                 var ctx = await http.GetContextAsync().WaitAsync(cts.Token);
-                _ = ctx.Request.IsWebSocketRequest ? transport.AcceptWebSocketRequest(ctx, cts.Token) : Task.Run(
-                    () => HandleHttpRequest(ctx, knownKeys, maxBodyBytes, orchestrator, seenNonces)
-                );
+                if (ctx.Request.IsWebSocketRequest)
+                    _ = transport.AcceptWebSocketRequest(ctx, cts.Token);
+                else
+                    _ = Task.Run(() => HandleHttpRequest(ctx, knownKeys, MaxBodyBytes, orchestrator, seenNonces));
             }
             catch (OperationCanceledException)
             {

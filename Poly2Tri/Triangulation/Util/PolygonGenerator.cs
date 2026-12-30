@@ -29,20 +29,23 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+using System;
 
 namespace Poly2Tri
 {
     public class PolygonGenerator
     {
-        static readonly Random RNG = new();
+        static readonly Random RNG = new Random();
 
-        private static readonly double PI_2 = 2.0 * Math.PI;
+        private static double PI_2 = 2.0 * Math.PI;
 
         public static Polygon RandomCircleSweep(double scale, int vertexCount)
         {
+            PolygonPoint point;
+            PolygonPoint[] points;
             double radius = scale / 4;
 
-            PolygonPoint[] points = new PolygonPoint[vertexCount];
+            points = new PolygonPoint[vertexCount];
 
             for (int i = 0; i < vertexCount; i++)
             {
@@ -65,7 +68,7 @@ namespace Poly2Tri
                     radius = radius < scale / 10 ? scale / 10 : radius;
                 } while (radius < scale / 10 || radius > scale / 2);
 
-                PolygonPoint point = new PolygonPoint(
+                point = new PolygonPoint(
                     radius * Math.Cos((PI_2 * i) / vertexCount),
                     radius
                     * Math.Sin(
@@ -81,9 +84,11 @@ namespace Poly2Tri
 
         public static Polygon RandomCircleSweep2(double scale, int vertexCount)
         {
+            PolygonPoint point;
+            PolygonPoint[] points;
             double radius = scale / 4;
 
-            PolygonPoint[] points = new PolygonPoint[vertexCount];
+            points = new PolygonPoint[vertexCount];
 
             for (int i = 0; i < vertexCount; i++)
             {
@@ -94,7 +99,7 @@ namespace Poly2Tri
                     radius = radius < scale / 10 ? scale / 10 : radius;
                 } while (radius < scale / 10 || radius > scale / 2);
 
-                PolygonPoint point = new PolygonPoint(
+                point = new PolygonPoint(
                     radius * Math.Cos((PI_2 * i) / vertexCount),
                     radius
                     * Math.Sin(

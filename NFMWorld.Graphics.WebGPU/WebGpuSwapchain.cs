@@ -56,7 +56,7 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
             if (_multisampled is not null)
                 return _multisampled.View;
 
-            return _surfaceView ?? _offscreen?.View;
+            return _surfaceView is not null ? _surfaceView : _offscreen?.View;
         }
     }
 
@@ -68,7 +68,7 @@ internal sealed unsafe class WebGpuSwapchain : ISwapchain
             if (_multisampled is null)
                 return null;
 
-            return _surfaceView ?? _offscreen?.View;
+            return _surfaceView is not null ? _surfaceView : _offscreen?.View;
         }
     }
 

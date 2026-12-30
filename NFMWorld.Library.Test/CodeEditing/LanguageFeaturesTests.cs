@@ -1,6 +1,7 @@
 using System.Numerics;
 using NFMWorld.ClayDom.Events;
 using NFMWorld.DriverInterface;
+using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.Reactor.CodeEditing;
 
@@ -103,7 +104,7 @@ public class LanguageFeaturesTests
         Assert.IsFalse(host.Editor.IsHoverVisible);
         host.Pump(100f);
         Assert.IsFalse(host.Editor.IsHoverVisible);
-        host.Pump();
+        host.Pump(200f);
         Assert.IsTrue(host.Editor.IsHoverVisible);
 
         host.Type("x");
@@ -321,8 +322,9 @@ public class LanguageFeaturesTests
 
             return new CompletionList
             {
-                Items = [.. words
-                    .Select(word => new CompletionItem($"{word}:{line.Length}", CompletionItemKind.Keyword))],
+                Items = words
+                    .Select(word => new CompletionItem($"{word}:{line.Length}", CompletionItemKind.Keyword))
+                    .ToList(),
             };
         }
     }

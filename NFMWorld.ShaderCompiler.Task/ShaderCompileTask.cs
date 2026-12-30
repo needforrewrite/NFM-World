@@ -144,7 +144,7 @@ public sealed class ShaderCompileTask : Microsoft.Build.Utilities.Task
             }
         }
 
-        GeneratedFiles = [.. written];
+        GeneratedFiles = written.ToArray();
 
         // Remove bundles whose shader or technique no longer exists. The target globs this
         // directory into Compile, so a leftover bundle would compile forever (and a

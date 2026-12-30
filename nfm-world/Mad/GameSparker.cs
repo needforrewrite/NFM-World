@@ -20,7 +20,7 @@ namespace NFMWorld;
 public static partial class GameSparker
 {
     public static readonly UnlimitedArray<IRenderTarget?> ShadowRenderTargets = [];
-    public static bool LowLatency;
+    public static bool LowLatency = false;
     public static int NumCascades = 3;
     public static int ShadowResolution = 2048;
 
@@ -42,7 +42,7 @@ public static partial class GameSparker
     /// <summary>
     /// Use remastered music (soundtrackremaster in stage files) where available.
     /// </summary>
-    public static bool UseRemasteredMusic;
+    public static bool UseRemasteredMusic = false;
 
     /// <summary>
     /// Set by the browser head from <c>?attract=1</c> (the archive landing page's hero): the main
@@ -56,7 +56,7 @@ public static partial class GameSparker
 
     public static Mesh error_mesh = null!;
 
-    public static bool devRenderTrackers;
+    public static bool devRenderTrackers = false;
     public static int AiNavSelection = -1;
 
     public static DevConsole devConsole = new();
@@ -126,9 +126,9 @@ public static partial class GameSparker
 
         if (attributes.Length > 0 && attributes[0] is AssemblyInformationalVersionAttribute infoVersion)
         {
-            var version2 = infoVersion.InformationalVersion;
+            var version = infoVersion.InformationalVersion;
             // clip the commit hash
-            var parts = version2.Split('-');
+            var parts = version.Split('-');
 
             if (parts.Length >= 3)
             {
@@ -142,7 +142,7 @@ public static partial class GameSparker
                 }
             }
 
-            return version2;
+            return version;
         }
 
         return "NFM-World dev";

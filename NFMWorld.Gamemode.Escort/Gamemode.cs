@@ -1,5 +1,6 @@
 using JetBrains.Annotations;
 using NFMWorld.Gamemode.Escort;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -187,7 +188,8 @@ public class EscortGamemode(
     public override BotObjective BotObjectiveFor(ClientSidePlayer player)
         => RoleOf(player.Index) == EscortRules.Escort ? BotObjective.Attack : BotObjective.Race;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
+    {
         OwnReadout("YOUR TEAM", () => GamemodeTeams.Name(ClientPlayer?.Info.Team ?? 0).ToUpperInvariant()),
         Readout("YOU ARE", () => ClientPlayer is not { } player ? "WATCHING"
             : RoleOf(player.Index) == EscortRules.Escorted ? "ESCORTED" : "AN ESCORT"),
@@ -198,7 +200,7 @@ public class EscortGamemode(
                 ? $"{state.Racers.Max(racer => racer.HeldSeconds)} s"
                 : "-"
         )
-    ];
+    };
 
     private string BringHome()
     {

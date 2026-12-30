@@ -107,7 +107,7 @@ internal sealed class MyContentController : IDisposable
         _back();
     }
 
-    private static void Move(int delta)
+    private void Move(int delta)
     {
         var state = UiState.MyContent;
         var count = state.Items.Value.Count;
@@ -162,7 +162,7 @@ internal sealed class MyContentController : IDisposable
         }
     }
 
-    private static void BeginEdit(OwnedAsset asset)
+    private void BeginEdit(OwnedAsset asset)
     {
         var state = UiState.MyContent;
         state.Editing.Value = asset;

@@ -7,7 +7,7 @@ var key = new byte[keySize];
 RandomNumberGenerator.Fill(key);
 var keyBase64 = Convert.ToBase64String(key);
 
-Console.WriteLine("── Archive ──");
+Console.WriteLine($"── Archive ──");
 Console.WriteLine($"HMAC_KEY_ID:  {keyId}");
 Console.WriteLine($"ARCHIVE_SECRET_KEY:  {keyBase64}");
 Console.WriteLine();

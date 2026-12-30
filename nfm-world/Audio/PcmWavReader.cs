@@ -17,8 +17,8 @@ public sealed class PcmWavReader : IWaveProvider
     private readonly Stream _stream;
     private readonly WaveFormat _format;
 
-    private readonly long _dataStart;
-    private readonly long _dataLength;
+    private long _dataStart;
+    private long _dataLength;
     private long _position;
 
     public PcmWavReader(Stream stream)

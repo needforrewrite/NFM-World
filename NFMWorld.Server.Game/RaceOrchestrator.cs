@@ -435,7 +435,7 @@ public class RaceOrchestrator : IDisposable
     /// each player slot belongs to, so it composes the report to the archive; the game master
     /// deliberately has no archive key of its own.
     /// </summary>
-    private static void ReportToLobby(RaceSession session, RaceResults results, RaceLiveState? finalState = null)
+    private void ReportToLobby(RaceSession session, RaceResults results, RaceLiveState? finalState = null)
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LOBBY_RESULTS_URL")))
         {
@@ -1032,8 +1032,10 @@ public class RaceOrchestrator : IDisposable
             {
                 try
                 {
-                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-                    request.Content = new ByteArrayContent(body);
+                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                    {
+                        Content = new ByteArrayContent(body)
+                    };
                     request.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(auth);
                     request.Headers.Add(Protocol.HeaderName, Protocol.Version.ToString());
                     request.Headers.Add(SecureHttpBody.NonceHeader, Convert.ToBase64String(bodyNonce));
@@ -1109,7 +1111,7 @@ public class RaceOrchestrator : IDisposable
         }
     }
 
-    private static void AttachLoadedClient(RaceSession session, uint clientIndex, Guid clientId, bool spectator)
+    private void AttachLoadedClient(RaceSession session, uint clientIndex, Guid clientId, bool spectator)
     {
         // Already attached under another connection index: this is a reconnect. Move the
         // mapping rather than counting the player as loaded twice. A loop, not FirstOrDefault:
@@ -1200,10 +1202,10 @@ public class RaceOrchestrator : IDisposable
         var frame = playerState.State.CarFrame;
         var pos = frame.CarPosition;
 
-        if (session.PlayerInfos.Values.All(p => p.Id != reportedId))
+        if (!session.PlayerInfos.Values.Any(p => p.Id == reportedId))
             return;
 
-        ulong streamGeneration;
+        var streamGeneration = 0UL;
 
         lock (session.ChatLock)
         {

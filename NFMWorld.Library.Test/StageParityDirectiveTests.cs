@@ -7,6 +7,8 @@ using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 using TightPack;
+using f64Euler = NFMWorldLibrary.FixedMath.f64Euler;
+using fix64 = FixedMathSharp.Fixed64;
 
 namespace NFMWorld.Library.Test;
 

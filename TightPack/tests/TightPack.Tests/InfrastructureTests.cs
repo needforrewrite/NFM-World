@@ -99,7 +99,9 @@ public sealed class FormatterProviderTests
         }
     }
 
-    private sealed class Unregistered;
+    private sealed class Unregistered
+    {
+    }
 }
 
 [TestClass]

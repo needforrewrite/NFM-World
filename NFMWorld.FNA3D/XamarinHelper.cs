@@ -9,6 +9,9 @@
 
 #endregion
 
+#region Using Statements
+
+#endregion
 
 // This is a dummy namespace needed for Xamarin iOS/tvOS AOT compilation
 namespace NFMWorld.FNA3D

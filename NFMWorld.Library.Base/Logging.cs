@@ -8,6 +8,7 @@ using NFMWorld.Sentry;
 using RayTech.RayLog.MEL;
 using ZLogger;
 
+#pragma warning disable CA2254
 
 namespace NFMWorldLibrary;
 

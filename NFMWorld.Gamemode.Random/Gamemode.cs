@@ -1,9 +1,11 @@
 using JetBrains.Annotations;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Gamemodes.Match;
+using NFMWorldLibrary.Hud;
 
 [assembly: Gamemode(
     Name = "Random Races",
@@ -36,9 +38,9 @@ public class RandomServerGamemode(
     /// <summary>Drawing from the few best matches keeps it a surprise.</summary>
     private const int Choices = 4;
 
-    private RatedCar[] _cars = [];
-    private float[] _ratings = [];
-    private int[] _drawn = [];
+    private RatedCar[] _cars = Array.Empty<RatedCar>();
+    private float[] _ratings = Array.Empty<float>();
+    private int[] _drawn = Array.Empty<int>();
 
     public override bool Racing => true;
     public override int Laps => Option("laps", 0, 1, 20) is > 0 and var laps ? laps : base.Laps;
@@ -99,5 +101,5 @@ public class RandomGamemode(
     public override BotObjective BotObjectiveFor(ClientSidePlayer player) => BotObjective.Race;
 
     public override IEnumerable<GamemodeHudWidget> BuildWidgets()
-        => [Readout("YOUR CAR", () => ClientPlayer?.Car?.Stats.Name ?? "")];
+        => new[] { Readout("YOUR CAR", () => ClientPlayer?.Car?.Stats.Name ?? "") };
 }

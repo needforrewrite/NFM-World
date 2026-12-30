@@ -80,7 +80,7 @@ internal sealed class EditorHost
     public string Text => Editor.Model.Text();
 
     public List<(int Row, int Column)> Heads =>
-        [.. Editor.Selections.Select(selection => (selection.Head.Row + 1, selection.Head.Column + 1))];
+        Editor.Selections.Select(selection => (selection.Head.Row + 1, selection.Head.Column + 1)).ToList();
 
     public void SetSelections(params (int Line, int Column, int EndLine, int EndColumn)[] selections)
     {

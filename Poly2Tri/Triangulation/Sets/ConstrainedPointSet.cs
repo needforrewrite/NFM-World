@@ -29,6 +29,10 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+using System;
+using System.Collections.Generic;
+using System.Text;
+
 
 namespace Poly2Tri
 {
@@ -44,10 +48,13 @@ namespace Poly2Tri
      */
     public class ConstrainedPointSet : PointSet
     {
-        protected Dictionary<uint, TriangulationConstraint> mConstraintMap = new();
-        protected List<Contour> mHoles = [];
+        protected Dictionary<uint, TriangulationConstraint> mConstraintMap = new Dictionary<uint, TriangulationConstraint>();
+        protected List<Contour> mHoles = new List<Contour>();
 
-        public override TriangulationMode TriangulationMode => TriangulationMode.Constrained;
+        public override TriangulationMode TriangulationMode
+        {
+            get { return TriangulationMode.Constrained; }
+        }
 
 
         public ConstrainedPointSet(List<TriangulationPoint> bounds)
@@ -67,7 +74,7 @@ namespace Poly2Tri
             : base(bounds)
         {
             AddBoundaryConstraints();
-            List<TriangulationConstraint> l = [];
+            List<TriangulationConstraint> l = new List<TriangulationConstraint>();
 
             for (int i = 0; i < indices.Length; i += 2)
             {
@@ -81,38 +88,43 @@ namespace Poly2Tri
 
         protected void AddBoundaryConstraints()
         {
-            if (!TryGetPoint(MinX, MinY, out TriangulationPoint ptLl))
+            TriangulationPoint ptLL = null;
+            TriangulationPoint ptLR = null;
+            TriangulationPoint ptUR = null;
+            TriangulationPoint ptUL = null;
+
+            if (!TryGetPoint(MinX, MinY, out ptLL))
             {
-                ptLl = new TriangulationPoint(MinX, MinY);
-                Add(ptLl);
+                ptLL = new TriangulationPoint(MinX, MinY);
+                Add(ptLL);
             }
 
-            if (!TryGetPoint(MaxX, MinY, out TriangulationPoint ptLr))
+            if (!TryGetPoint(MaxX, MinY, out ptLR))
             {
-                ptLr = new TriangulationPoint(MaxX, MinY);
-                Add(ptLr);
+                ptLR = new TriangulationPoint(MaxX, MinY);
+                Add(ptLR);
             }
 
-            if (!TryGetPoint(MaxX, MaxY, out TriangulationPoint ptUr))
+            if (!TryGetPoint(MaxX, MaxY, out ptUR))
             {
-                ptUr = new TriangulationPoint(MaxX, MaxY);
-                Add(ptUr);
+                ptUR = new TriangulationPoint(MaxX, MaxY);
+                Add(ptUR);
             }
 
-            if (!TryGetPoint(MinX, MaxY, out TriangulationPoint ptUl))
+            if (!TryGetPoint(MinX, MaxY, out ptUL))
             {
-                ptUl = new TriangulationPoint(MinX, MaxY);
-                Add(ptUl);
+                ptUL = new TriangulationPoint(MinX, MaxY);
+                Add(ptUL);
             }
 
-            TriangulationConstraint tcLLtoLr = new TriangulationConstraint(ptLl, ptLr);
-            AddConstraint(tcLLtoLr);
-            TriangulationConstraint tcLRtoUr = new TriangulationConstraint(ptLr, ptUr);
-            AddConstraint(tcLRtoUr);
-            TriangulationConstraint tcURtoUl = new TriangulationConstraint(ptUr, ptUl);
-            AddConstraint(tcURtoUl);
-            TriangulationConstraint tcULtoLl = new TriangulationConstraint(ptUl, ptLl);
-            AddConstraint(tcULtoLl);
+            TriangulationConstraint tcLLtoLR = new TriangulationConstraint(ptLL, ptLR);
+            AddConstraint(tcLLtoLR);
+            TriangulationConstraint tcLRtoUR = new TriangulationConstraint(ptLR, ptUR);
+            AddConstraint(tcLRtoUR);
+            TriangulationConstraint tcURtoUL = new TriangulationConstraint(ptUR, ptUL);
+            AddConstraint(tcURtoUL);
+            TriangulationConstraint tcULtoLL = new TriangulationConstraint(ptUL, ptLL);
+            AddConstraint(tcULtoLL);
         }
 
 
@@ -130,14 +142,14 @@ namespace Poly2Tri
 
         public override bool AddRange(List<TriangulationPoint> points)
         {
-            bool bOk = true;
+            bool bOK = true;
 
             foreach (TriangulationPoint p in points)
             {
-                bOk = Add(p, -1, true) && bOk;
+                bOK = Add(p, -1, true) && bOK;
             }
 
-            return bOk;
+            return bOK;
         }
 
 
@@ -152,7 +164,7 @@ namespace Poly2Tri
             }
 
             //// split our self-intersection sections into their own lists
-            List<Contour> pts = [];
+            List<Contour> pts = new List<Contour>();
             int listIdx = 0;
             {
                 Contour c = new Contour(this, points, WindingOrderType.Unknown);
@@ -178,16 +190,16 @@ namespace Poly2Tri
                 // we check the polygon: fast, simple algorithm that eliminate lots of problems
                 // that only more expensive checks will find
                 pts[listIdx].RemoveDuplicateNeighborPoints();
-                pts[listIdx].WindingOrder = WindingOrderType.Default;
+                pts[listIdx].WindingOrder = Point2DList.WindingOrderType.Default;
 
-                bool bListOk = true;
-                PolygonError err = pts[listIdx].CheckPolygon();
+                bool bListOK = true;
+                Point2DList.PolygonError err = pts[listIdx].CheckPolygon();
 
-                while (bListOk && err != PolygonError.None)
+                while (bListOK && err != PolygonError.None)
                 {
                     if ((err & PolygonError.NotEnoughVertices) == PolygonError.NotEnoughVertices)
                     {
-                        bListOk = false;
+                        bListOK = false;
 
                         continue;
                     }
@@ -231,7 +243,9 @@ namespace Poly2Tri
                         || (err & PolygonError.TooThin) == PolygonError.TooThin
                         || (err & PolygonError.Unknown) == PolygonError.Unknown)
                     {
-                        bListOk = false;
+                        bListOK = false;
+
+                        continue;
                     }
                     // non-convex polygons are ok
                     //if ((err & PolygonError.NotConvex) == PolygonError.NotConvex)
@@ -239,7 +253,7 @@ namespace Poly2Tri
                     //}
                 }
 
-                if (!bListOk && pts[listIdx].Count != 2)
+                if (!bListOK && pts[listIdx].Count != 2)
                 {
                     pts.RemoveAt(listIdx);
                 }
@@ -249,7 +263,7 @@ namespace Poly2Tri
                 }
             }
 
-            bool bOk = true;
+            bool bOK = true;
             listIdx = 0;
 
             while (listIdx < pts.Count)
@@ -260,15 +274,16 @@ namespace Poly2Tri
                 {
                     // should not be possible by this point...
                     ++listIdx;
-                    bOk = false;
+                    bOK = false;
 
                     continue;
                 }
                 else if (numPoints == 2)
                 {
                     uint constraintCode = TriangulationConstraint.CalculateContraintCode(pts[listIdx][0], pts[listIdx][1]);
+                    TriangulationConstraint tc = null;
 
-                    if (!mConstraintMap.TryGetValue(constraintCode, out TriangulationConstraint tc))
+                    if (!mConstraintMap.TryGetValue(constraintCode, out tc))
                     {
                         tc = new TriangulationConstraint(pts[listIdx][0], pts[listIdx][1]);
                         AddConstraint(tc);
@@ -276,8 +291,8 @@ namespace Poly2Tri
                 }
                 else
                 {
-                    Contour ph = new Contour(this, pts[listIdx], WindingOrderType.Unknown);
-                    ph.WindingOrder = WindingOrderType.Default;
+                    Contour ph = new Contour(this, pts[listIdx], Point2DList.WindingOrderType.Unknown);
+                    ph.WindingOrder = Point2DList.WindingOrderType.Default;
                     ph.Name = name + ":" + listIdx.ToString();
                     mHoles.Add(ph);
                 }
@@ -285,7 +300,7 @@ namespace Poly2Tri
                 ++listIdx;
             }
 
-            return bOk;
+            return bOK;
         }
 
 
@@ -298,7 +313,7 @@ namespace Poly2Tri
                 return false;
             }
 
-            bool bOk = true;
+            bool bOK = true;
 
             foreach (TriangulationConstraint tc in constraints)
             {
@@ -307,15 +322,16 @@ namespace Poly2Tri
                     tc.CalculateContraintCode();
                 }
 
+                TriangulationConstraint tcTmp = null;
 
-                if (!mConstraintMap.TryGetValue(tc.ConstraintCode, out TriangulationConstraint tcTmp))
+                if (!mConstraintMap.TryGetValue(tc.ConstraintCode, out tcTmp))
                 {
                     tcTmp = tc;
-                    bOk = AddConstraint(tcTmp) && bOk;
+                    bOK = AddConstraint(tcTmp) && bOK;
                 }
             }
 
-            return bOk;
+            return bOK;
         }
 
 
@@ -338,8 +354,9 @@ namespace Poly2Tri
 
             // Make sure the constraint is not using points that are duplicates of ones already stored
             // If it is, replace the Constraint Points with the points already stored.
+            TriangulationPoint p;
 
-            if (TryGetPoint(tc.P.X, tc.P.Y, out TriangulationPoint p))
+            if (TryGetPoint(tc.P.X, tc.P.Y, out p))
             {
                 tc.P = p;
             }
@@ -407,7 +424,7 @@ namespace Poly2Tri
 
         public int GetActualHoles(out List<Contour> holes)
         {
-            holes = [];
+            holes = new List<Contour>();
 
             foreach (Contour c in mHoles)
             {

@@ -251,7 +251,7 @@ internal static class Program
         Report("BUFFER", "dynamic buffer created with initial data", dynamic.Usage == BufferUsage.Dynamic);
 
         var cb = device.AcquireCommandBuffer();
-        cb.UpdateBuffer(dynamic, MemoryMarshal.AsBytes([5f, 6f, 7f, 8f]));
+        cb.UpdateBuffer(dynamic, MemoryMarshal.AsBytes((ReadOnlySpan<float>)[5f, 6f, 7f, 8f]));
         cb.UpdateBuffer(dynamic, [0xAA, 0xAA, 0xAA, 0xAA], offsetBytes: 4);
         device.Submit(cb);
         DrainGlErrors("buffer updates");
@@ -272,7 +272,7 @@ internal static class Program
         var pattern = BitConverter.Int32BitsToSingle(unchecked((int)0xAAAAAAAA));
         Report(
             "BUFFER",
-            "a whole write then a 4-byte sub-range write read back as "
+            $"a whole write then a 4-byte sub-range write read back as "
             + $"{floats[0]}f, {floats[1]}f, {floats[2]}f, {floats[3]}f, "
             + $"expected 5f, {pattern}f, 7f, 8f",
             floats.Length == 4
@@ -285,14 +285,14 @@ internal static class Program
         // The upload is deferred to the frame boundary, so a write that comes after the buffer is
         // bound still has to reach the GPU - that order is what a flush at bind time would lose.
         var cb3 = device.AcquireCommandBuffer();
-        cb3.UpdateBuffer(dynamic, MemoryMarshal.AsBytes([1f, 1f, 1f, 1f]));
+        cb3.UpdateBuffer(dynamic, MemoryMarshal.AsBytes((ReadOnlySpan<float>)[1f, 1f, 1f, 1f]));
         cb3.SetVertexBuffer(0, dynamic, strideBytes: sizeof(float));
-        cb3.UpdateBuffer(dynamic, MemoryMarshal.AsBytes([9f]), offsetBytes: 0);
+        cb3.UpdateBuffer(dynamic, MemoryMarshal.AsBytes((ReadOnlySpan<float>)[9f]), offsetBytes: 0);
         device.Submit(cb3);
         var afterBind = MemoryMarshal.Cast<byte, float>((ReadOnlySpan<byte>)ReadBufferBytes(device, dynamic));
         Report(
             "BUFFER",
-            "sub-range writes before and after the bind both land "
+            $"sub-range writes before and after the bind both land "
             + $"(read back {afterBind[0]}f, {afterBind[3]}f, expected 9f, 1f)",
             afterBind[0] == 9f && afterBind[3] == 1f
         );
@@ -305,12 +305,12 @@ internal static class Program
             new byte[16]
         );
         var cb4 = device.AcquireCommandBuffer();
-        cb4.UpdateBuffer(undrawn, MemoryMarshal.AsBytes([2f, 3f, 4f, 5f]));
+        cb4.UpdateBuffer(undrawn, MemoryMarshal.AsBytes((ReadOnlySpan<float>)[2f, 3f, 4f, 5f]));
         device.Submit(cb4);
         var undrawnFloats = MemoryMarshal.Cast<byte, float>((ReadOnlySpan<byte>)ReadBufferBytes(device, undrawn));
         Report(
             "BUFFER",
-            "a write to a buffer the frame never draws is still uploaded " + $"(read back {undrawnFloats[0]}f, expected 2f)",
+            $"a write to a buffer the frame never draws is still uploaded " + $"(read back {undrawnFloats[0]}f, expected 2f)",
             undrawnFloats[0] == 2f && undrawnFloats[3] == 5f
         );
         DrainGlErrors("buffer readback");
@@ -420,7 +420,7 @@ internal static class Program
         var pixels = new byte[size * size * 4];
         // Asserted non-null rather than compiler-proven: IRenderTarget models ColorTexture as
         // nullable, but GlRenderTarget always creates one.
-        device.ReadTexture(target.ColorTexture, 0, 0, size, size, pixels);
+        device.ReadTexture(target.ColorTexture!, 0, 0, size, size, pixels);
 
         var centre = (size / 2 * size + size / 2) * 4;
         var expected = ((byte)Math.Round(0.1f * 255), (byte)Math.Round(0.7f * 255), (byte)Math.Round(0.3f * 255));
@@ -795,7 +795,7 @@ internal static class Program
         var pixels = new byte[size * size * 4];
         // Asserted non-null rather than compiler-proven: IRenderTarget models ColorTexture as
         // nullable, but GlRenderTarget always creates one.
-        device.ReadTexture(target.ColorTexture, 0, 0, size, size, pixels);
+        device.ReadTexture(target.ColorTexture!, 0, 0, size, size, pixels);
 
         var left = PixelAt(pixels, size, size / 4, size / 2);
         var right = PixelAt(pixels, size, 3 * size / 4, size / 2);
@@ -876,7 +876,7 @@ internal static class Program
         );
         using var indexBuffer = device.CreateBuffer(
             new BufferDesc(BufferKind.Index, BufferUsage.Immutable, 3 * sizeof(ushort), IndexFormat.UInt16),
-            MemoryMarshal.AsBytes([0, 1, 2])
+            MemoryMarshal.AsBytes((ReadOnlySpan<ushort>)[0, 1, 2])
         );
         using var white = device.CreateTexture(
             new TextureDesc(2, 2, TextureFormat.Rgba8),
@@ -1038,7 +1038,7 @@ internal static class Program
         );
         using var indexBuffer = device.CreateBuffer(
             new BufferDesc(BufferKind.Index, BufferUsage.Immutable, 6 * sizeof(ushort), IndexFormat.UInt16),
-            MemoryMarshal.AsBytes([0, 1, 2, 0, 2, 3])
+            MemoryMarshal.AsBytes((ReadOnlySpan<ushort>)[0, 1, 2, 0, 2, 3])
         );
 
         var cb = device.AcquireCommandBuffer();
@@ -1066,7 +1066,7 @@ internal static class Program
         DrainGlErrors("shadow cascade pass");
 
         var bytes = new byte[resolution * resolution * sizeof(float)];
-        device.ReadTexture(cascade.ColorTexture, 0, 0, resolution, resolution, bytes);
+        device.ReadTexture(cascade.ColorTexture!, 0, 0, resolution, resolution, bytes);
         DrainGlErrors("shadow cascade readback");
 
         var depths = MemoryMarshal.Cast<byte, float>(bytes);
@@ -1303,7 +1303,7 @@ internal static class Program
         DrainGlErrors("matrix orientation draw");
 
         var pixels = new byte[size * size * 4];
-        device.ReadTexture(target.ColorTexture, 0, 0, size, size, pixels);
+        device.ReadTexture(target.ColorTexture!, 0, 0, size, size, pixels);
 
         // The rightmost column containing any drawn pixel. The quad covers clip x in [-1, 0] and the
         // matrix translates it by +0.5, so its right edge belongs at clip x = +0.5 - three quarters
@@ -1330,7 +1330,7 @@ internal static class Program
         // tolerance comes from rather than from the geometry alone.
         Report(
             "DRAW",
-            "a translated matrix shifts the quad to mid-screen (rightmost drawn column "
+            $"a translated matrix shifts the quad to mid-screen (rightmost drawn column "
             + $"{lastDrawn}, expected about {3 * size / 4})",
             lastDrawn >= 3 * size / 4 - 3 && lastDrawn <= 3 * size / 4 + 2
         );
@@ -1497,7 +1497,7 @@ internal static class Program
             Report("DRAW", $"{label} reached the driver with {errors} GL error(s)", errors == 0);
 
             var pixels = new byte[size * size * 4];
-            device.ReadTexture(target.ColorTexture, 0, 0, size, size, pixels);
+            device.ReadTexture(target.ColorTexture!, 0, 0, size, size, pixels);
 
             return pixels;
         }
@@ -1703,7 +1703,7 @@ internal static class Program
         DrainGlErrors("pipeline switch");
 
         var pixels = new byte[size * size * 4];
-        device.ReadTexture(target.ColorTexture, 0, 0, size, size, pixels);
+        device.ReadTexture(target.ColorTexture!, 0, 0, size, size, pixels);
         var centre = PixelAt(pixels, size, size / 2, size / 2);
 
         // With B applied, the left quad writes depth 0.5 and the right quad's equal depth fails
@@ -1737,7 +1737,7 @@ internal static class Program
         DrainGlErrors("pipeline switch depth");
 
         var occluded = new byte[size * size * 4];
-        device.ReadTexture(target.ColorTexture, 0, 0, size, size, occluded);
+        device.ReadTexture(target.ColorTexture!, 0, 0, size, size, occluded);
         var covered = 0;
         for (var x = 0; x < size; x++)
         for (var y = 0; y < size; y++)

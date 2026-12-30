@@ -42,7 +42,10 @@ public class ImmediateMesh : Mesh, IRenderable
             RenderBucket.StagePieces,
             Matrix.Identity,
             0,
-            true
+            true,
+            1.0f,
+            false,
+            false
         );
     }
 }

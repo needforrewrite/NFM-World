@@ -32,7 +32,7 @@ public sealed record CameraPreset(string Name, float Fov, int FollowY, int Follo
 
     public static string ValidateCustomName(string name)
     {
-        name = (name).Trim();
+        name = (name ?? "").Trim();
 
         if (name.Length is 0 or > 40 || name.Any(char.IsControl))
             throw new ArgumentException("Use a preset name between 1 and 40 characters.");

@@ -24,6 +24,6 @@ public static class PluginPackage
         var package = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(asset, package);
 
-        return [.. package.WrittenSpan];
+        return package.WrittenSpan.ToArray();
     }
 }

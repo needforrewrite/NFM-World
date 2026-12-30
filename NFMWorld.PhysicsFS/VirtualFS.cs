@@ -222,7 +222,7 @@ public class VirtualFS
     /// that cannot serve one throws instead of blocking, so the caller must use this path for the
     /// files that live in it.
     /// </summary>
-    public async Task<Stream> OpenReadAsync(string path)
+    public async System.Threading.Tasks.Task<Stream> OpenReadAsync(string path)
     {
         if (SavedConfigPath(path) is { } saved)
             return File.OpenRead(saved);

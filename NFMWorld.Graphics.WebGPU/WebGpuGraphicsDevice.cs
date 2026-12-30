@@ -132,7 +132,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
     private Wg.Queue* _queue;
 
     private WgpuSurface* _surface;
-    private readonly Wg.TextureFormat _surfaceFormat = Wg.TextureFormat.Bgra8Unorm;
+    private Wg.TextureFormat _surfaceFormat = Wg.TextureFormat.Bgra8Unorm;
 
     private readonly WebGpuSwapchain _swapchain;
 
@@ -221,6 +221,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         }
     }
 
+    private readonly ErrorRouter? _errorRouter;
 
     /// <summary>The error thunk the descriptor handed over, released with the device.</summary>
     private readonly Wg.PfnUncapturedErrorCallback _errorCallback;
@@ -319,7 +320,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         UniformAlignment = uniformAlignment;
         Float32Filterable = float32Filterable;
         TextureCompressionBc = textureCompressionBc;
-        ErrorRouter? _errorRouter = errorRouter;
+        _errorRouter = errorRouter;
         _errorCallback = errorCallback;
 
         // The callback is installed by the descriptor that created the device, so anything wgpu
@@ -402,7 +403,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         string? adapterError = null;
         var adapterDone = false;
         var adapterCallback = Wg.PfnRequestAdapterCallback.From(
-            ((status, candidate, message, _, _) =>
+            (Wg.RequestAdapterCallback)((status, candidate, message, _, _) =>
             {
                 if (status == Wg.RequestAdapterStatus.Success)
                     adapter = candidate;
@@ -478,7 +479,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
             // device's whole life. SilkMarshal pins the delegate, and the device frees the thunk when
             // it releases the device.
             errorCallback = Wg.PfnUncapturedErrorCallback.From(
-                ((_, type, message, _, _) => errorRouter.Report(type, message))
+                (Wg.UncapturedErrorCallback)((_, type, message, _, _) => errorRouter.Report(type, message))
             );
 
             errorCallbackInfo = new Wg.UncapturedErrorCallbackInfo { Callback = errorCallback };
@@ -496,7 +497,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         string? deviceError = null;
         var deviceDone = false;
         var deviceCallback = Wg.PfnRequestDeviceCallback.From(
-            ((status, created, message, _, _) =>
+            (Wg.RequestDeviceCallback)((status, created, message, _, _) =>
             {
                 if (status == Wg.RequestDeviceStatus.Success)
                     device = created;
@@ -955,7 +956,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         if (length == data.Length)
         {
             fixed (byte* pointer = data)
-                Api.QueueWriteBuffer(_queue, buffer, offset, in pointer, (nuint)length);
+                Api.QueueWriteBuffer(_queue, buffer, offset, pointer, (nuint)length);
 
             return;
         }
@@ -966,7 +967,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         data.CopyTo(_copyPadding);
         _copyPadding.AsSpan(data.Length, length - data.Length).Clear();
         fixed (byte* pointer = _copyPadding)
-            Api.QueueWriteBuffer(_queue, buffer, offset, in pointer, (nuint)length);
+            Api.QueueWriteBuffer(_queue, buffer, offset, pointer, (nuint)length);
     }
 
     /// <summary>
@@ -1003,6 +1004,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
 
         var pitch = WebGpuInterop.Align(rowBytes, rows > 1 ? 256 : 4);
 
+        byte[]? padded = null;
         ReadOnlySpan<byte> source;
 
         if (pitch == rowBytes && data.Length == required)
@@ -1011,7 +1013,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         }
         else
         {
-            byte[] padded = new byte[pitch * rows];
+            padded = new byte[pitch * rows];
             for (var row = 0; row < rows; row++)
                 data.Slice(row * rowBytes, rowBytes).CopyTo(padded.AsSpan(row * pitch, rowBytes));
             source = padded;
@@ -1035,7 +1037,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
         var extent = new Wg.Extent3D { Width = (uint)width, Height = (uint)height, DepthOrArrayLayers = 1 };
 
         fixed (byte* pointer = source)
-            Api.QueueWriteTexture(_queue, &destination, in pointer, (nuint)source.Length, &layout, &extent);
+            Api.QueueWriteTexture(_queue, &destination, pointer, (nuint)source.Length, &layout, &extent);
     }
 
     public void ReadTexture(ITexture texture, int x, int y, int width, int height, Span<byte> destination, int level = 0)
@@ -1158,7 +1160,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
             var status = Wg.MapAsyncStatus.Error;
             var mapped = false;
             var mapCallback = Wg.PfnBufferMapCallback.From(
-                ((result, _, _, _) =>
+                (Wg.BufferMapCallback)((result, _, _, _) =>
                 {
                     status = result;
                     mapped = true;
@@ -1186,7 +1188,7 @@ public sealed unsafe class WebGpuGraphicsDevice : IGraphicsDevice
                 throw new InvalidOperationException("wgpu-native returned no mapped range for the readback buffer.");
 
             for (var row = 0; row < height; row++)
-                new ReadOnlySpan<byte>(mappedRange + row * pitch, rowBytes)
+                new ReadOnlySpan<byte>(mappedRange + row * (int)pitch, rowBytes)
                     .CopyTo(destination.Slice(row * rowBytes, rowBytes));
 
             Api.BufferUnmap(buffer);

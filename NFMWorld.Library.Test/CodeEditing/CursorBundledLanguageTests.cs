@@ -252,7 +252,7 @@ public class CursorBundledLanguageTests
     public void TypescriptQuoteDoesNotAutoCloseInsideAString()
     {
         var config = TypescriptConfig();
-        var ed = CursorTestEditor.Lines("let s = 'ab';");
+        var ed = CursorTestEditor.Lines(["let s = 'ab';"]);
         StandardTokenType String(TextPosition p) =>
             p.Column >= 9 && p.Column <= 12 ? StandardTokenType.String : StandardTokenType.Other;
 
@@ -268,7 +268,7 @@ public class CursorBundledLanguageTests
     [TestMethod]
     public void MatchingBracketFindsAdjacentAndEnclosingPairs()
     {
-        var ed = CursorTestEditor.Lines("fn f(a: [u8; 2]) {", "    g(\")\");", "}");
+        var ed = CursorTestEditor.Lines(["fn f(a: [u8; 2]) {", "    g(\")\");", "}"]);
         var config = RustConfig();
         bool Skip(TextPosition p) => p.Row == 1 && p.Column >= 6 && p.Column <= 8;
         (TextRange Open, TextRange Close)? M(int line, int column) =>
@@ -294,7 +294,7 @@ public class CursorBundledLanguageTests
             ((TextRange Open, TextRange Close)?)(new TextRange(Pos(1, 18), Pos(1, 19)), new TextRange(Pos(3, 1), Pos(3, 2))),
             M(3, 2)
         );
-        var plain = CursorTestEditor.Lines("abc");
+        var plain = CursorTestEditor.Lines(["abc"]);
         Assert.IsNull(Brackets.MatchingBracket(plain.Buffer.Rope, config, Pos(1, 2), Skip));
     }
 }

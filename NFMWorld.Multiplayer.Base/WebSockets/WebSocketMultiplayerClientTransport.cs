@@ -197,7 +197,7 @@ public class WebSocketMultiplayerClientTransport : BaseMultiplayerClientTranspor
         }
     }
 
-    private static async Task SendCoreAsync(ClientWebSocket client, byte[] data)
+    private async Task SendCoreAsync(ClientWebSocket client, byte[] data)
     {
         try
         {

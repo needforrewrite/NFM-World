@@ -61,7 +61,7 @@ public class SxControlsTests
                                 new Dictionary<int, Func<Node>>(),
                                 () => { pages.Add(Name.Current); return Sx.View(); }
                             ),
-                            (() => { _ = tick.Value; slot.Add(Name.Current); return Sx.View(); })
+                            (Func<object?>)(() => { _ = tick.Value; slot.Add(Name.Current); return Sx.View(); })
                         ]
                     )
                 ),
@@ -189,7 +189,7 @@ public class SxControlsTests
     {
         var broken = new Signal<bool>(false);
         using var mounted = Renderer.Mount(() => Sx.View(
-                children: (() => broken.Value ? new object() : Sx.View())
+                children: (Func<object?>)(() => broken.Value ? new object() : Sx.View())
             )
         );
         Assert.IsEmpty(_messages);

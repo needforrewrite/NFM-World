@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace NFMWorld.Audio.Voice;
 
 public interface IVoiceClip : IDisposable

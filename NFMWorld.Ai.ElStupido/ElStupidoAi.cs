@@ -28,7 +28,7 @@ public sealed class ElStupidoAi(ClientSidePlayer player, string aiId, BaseClient
 {
     private fix64 _pan;
 
-    private readonly bool _bouncing = default;
+    private bool _bouncing;
     private int _targetNode = 1;
 
     /// <summary>Sequence of nodes to traverse, or null when not in one.</summary>

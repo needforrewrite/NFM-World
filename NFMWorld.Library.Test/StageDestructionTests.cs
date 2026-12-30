@@ -33,8 +33,8 @@ public class StageDestructionTests
         var explicitRad = RadParser.ParseRad("maxmag(250)");
         var implicitRad = RadParser.ParseRad("");
         Assert.AreEqual(7, implicitRad.Stats.Maxmag);
-        var specified = TightPackSerializer.Deserialize<Rad3d>(TightPackSerializer.Serialize(explicitRad));
-        var unspecified = TightPackSerializer.Deserialize<Rad3d>(TightPackSerializer.Serialize(implicitRad));
+        var specified = TightPackSerializer.Deserialize<Rad3d>(TightPackSerializer.Serialize(explicitRad))!;
+        var unspecified = TightPackSerializer.Deserialize<Rad3d>(TightPackSerializer.Serialize(implicitRad))!;
         Assert.IsTrue(specified.Stats.HasMaxmag);
         Assert.IsFalse(unspecified.Stats.HasMaxmag);
         Assert.AreEqual(250, ((StageObject)CreateStage(specified).Pieces[0]).Durability);

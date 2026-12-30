@@ -99,7 +99,7 @@ public static class OpusTrackEncoder
                 BinaryPrimitives.WriteInt64LittleEndian(page.Slice(6, 8), finalGranule);
                 UpdateChecksum(page);
 
-                return [.. data.AsSpan(0, offset + pageLength)];
+                return data.AsSpan(0, offset + pageLength).ToArray();
             }
 
             offset += pageLength;

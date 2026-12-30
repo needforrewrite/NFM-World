@@ -1,3 +1,4 @@
+using System.Numerics;
 using FixedMathSharp;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;

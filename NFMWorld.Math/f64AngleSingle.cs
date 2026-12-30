@@ -236,12 +236,12 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
     /// <summary>
     /// Gets a Stride.Core.Mathematics.AngleSingle instance that complements this angle (i.e. the two angles add to 90°).
     /// </summary>
-    public readonly f64AngleSingle Complement => new(90 - Degrees);
+    public readonly f64AngleSingle Complement => new f64AngleSingle(90 - Degrees);
 
     /// <summary>
     /// Gets a Stride.Core.Mathematics.AngleSingle instance that supplements this angle (i.e. the two angles add to 180°).
     /// </summary>
-    public readonly f64AngleSingle Supplement => new(180 - Degrees);
+    public readonly f64AngleSingle Supplement => new f64AngleSingle(180 - Degrees);
 
     /// <summary>
     /// Wraps the Stride.Core.Mathematics.AngleSingle given in the value argument to be in the range [π, -π].
@@ -342,22 +342,22 @@ public struct f64AngleSingle : IComparable, IComparable<f64AngleSingle>, IEquata
     /// <summary>
     /// Gets a new Stride.Core.Mathematics.AngleSingle instance that represents the zero angle (i.e. 0°).
     /// </summary>
-    public static f64AngleSingle ZeroAngle => new(fix64.Zero);
+    public static f64AngleSingle ZeroAngle => new f64AngleSingle(fix64.Zero);
 
     /// <summary>
     /// Gets a new Stride.Core.Mathematics.AngleSingle instance that represents the right angle (i.e. 90° or π/2).
     /// </summary>
-    public static f64AngleSingle RightAngle => new(fix64.HalfPi);
+    public static f64AngleSingle RightAngle => new f64AngleSingle(fix64.HalfPi);
 
     /// <summary>
     /// Gets a new Stride.Core.Mathematics.AngleSingle instance that represents the straight angle (i.e. 180° or π).
     /// </summary>
-    public static f64AngleSingle StraightAngle => new(fix64.Pi);
+    public static f64AngleSingle StraightAngle => new f64AngleSingle(fix64.Pi);
 
     /// <summary>
     /// Gets a new Stride.Core.Mathematics.AngleSingle instance that represents the full rotation angle (i.e. 360° or 2π).
     /// </summary>
-    public static f64AngleSingle FullRotationAngle => new(fix64.TwoPi);
+    public static f64AngleSingle FullRotationAngle => new f64AngleSingle(fix64.TwoPi);
 
     /// <summary>
     /// Returns a System.Boolean that indicates whether the values of two Stride.Core.Mathematics.Angle

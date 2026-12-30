@@ -46,12 +46,15 @@ namespace Poly2Tri
         public TriangulationPoint Head { get; set; }
         public TriangulationPoint Tail { get; set; }
 
-        public DTSweepBasin Basin = new();
-        public DTSweepEdgeEvent EdgeEvent = new();
+        public DTSweepBasin Basin = new DTSweepBasin();
+        public DTSweepEdgeEvent EdgeEvent = new DTSweepEdgeEvent();
 
-        private readonly DTSweepPointComparator _comparator = new();
+        private DTSweepPointComparator _comparator = new DTSweepPointComparator();
 
-        public override TriangulationAlgorithm Algorithm => TriangulationAlgorithm.DTSweep;
+        public override TriangulationAlgorithm Algorithm
+        {
+            get { return TriangulationAlgorithm.DTSweep; }
+        }
 
 
         public DTSweepContext()
@@ -62,7 +65,7 @@ namespace Poly2Tri
 
         public override bool IsDebugEnabled
         {
-            get => base.IsDebugEnabled;
+            get { return base.IsDebugEnabled; }
             protected set
             {
                 if (value && DebugContext == null)
@@ -98,7 +101,7 @@ namespace Poly2Tri
 
         private void MeshCleanReq(DelaunayTriangle triangle)
         {
-            if (triangle is { IsInterior: false })
+            if (triangle != null && !triangle.IsInterior)
             {
                 triangle.IsInterior = true;
                 Triangulatable.AddTriangle(triangle);

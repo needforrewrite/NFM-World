@@ -23,7 +23,7 @@ namespace NFMWorld.Reactor;
 public abstract partial class Component : Node, IAnimationCallback
 {
     internal static readonly YogaConfig Config;
-    internal readonly YogaNode NodeInternal = new(Config);
+    internal YogaNode NodeInternal = new(Config);
 
     internal readonly string __INTERNAL_CtorCallerFilePath = "";
     internal readonly int __INTERNAL_CtorCallerLineNumber = 0;
@@ -816,6 +816,7 @@ public abstract partial class Component : Node, IAnimationCallback
         if (float.IsNaN(_lastScale) || Math.Abs(_lastScale - G.Scale) > 0.001f)
         {
             // Re-trigger all size-related onChanged handlers so they re-scale with new G.Scale
+#pragma warning disable CA2245
             NodeInternal.Width = Styles.Width.Scale(G.Scale);
             NodeInternal.Height = Styles.Height.Scale(G.Scale);
             NodeInternal.MinWidth = Styles.MinWidth.Scale(G.Scale);
@@ -841,6 +842,7 @@ public abstract partial class Component : Node, IAnimationCallback
             NodeInternal.SetGap(YogaGutter.Column, Styles.GapColumn.Scale(G.Scale));
             NodeInternal.SetGap(YogaGutter.Row, Styles.GapRow.Scale(G.Scale));
             NodeInternal.FlexBasis = Styles.FlexBasis.Scale(G.Scale);
+#pragma warning restore CA2245
 
             _lastScale = G.Scale;
 
@@ -870,7 +872,12 @@ public abstract partial class Component : Node, IAnimationCallback
 
     internal bool PostLayout()
     {
-        var layoutChanged = OnPostLayout();
+        var layoutChanged = false;
+
+        if (OnPostLayout())
+        {
+            layoutChanged = true;
+        }
 
         foreach (var child in GetChildSnapshot())
         {
@@ -1236,7 +1243,7 @@ public abstract partial class Component : Node, IAnimationCallback
 
             if ((c.Styles.ZIndex ?? 0) != 0)
             {
-                scs ??= [];
+                scs ??= new List<StackEntry>();
                 scs.Add(new StackEntry(c, childOrigin, s.Clip, c.Styles.ZIndex!.Value));
             }
             else
@@ -1819,9 +1826,6 @@ public struct MeasurementMarginPosition : IEquatable<MeasurementMarginPosition>
             $"Cannot convert '{str}' to MeasurementMarginPosition. Expected 'auto', '<number>px', '<number>%', or '<number>'."
         );
     }
-
-    public static bool operator ==(MeasurementMarginPosition left, MeasurementMarginPosition right) => left.Equals(right);
-    public static bool operator !=(MeasurementMarginPosition left, MeasurementMarginPosition right) => !left.Equals(right);
 }
 
 public struct MeasurementMultiMargin : IEquatable<MeasurementMultiMargin>
@@ -1968,9 +1972,6 @@ public struct MeasurementMultiMargin : IEquatable<MeasurementMultiMargin>
             $"Cannot convert '{str}' to MeasurementMultiMargin. Expected 'auto', '<number>px', '<number>%', or '<number>', as 1, 2 or 4 elements, in order top-right-bottom-left, separated by comma or space."
         );
     }
-
-    public static bool operator ==(MeasurementMultiMargin left, MeasurementMultiMargin right) => left.Equals(right);
-    public static bool operator !=(MeasurementMultiMargin left, MeasurementMultiMargin right) => !left.Equals(right);
 }
 
 public struct MeasurementPadding : IEquatable<MeasurementPadding>
@@ -2091,9 +2092,6 @@ public struct MeasurementPadding : IEquatable<MeasurementPadding>
             $"Cannot convert '{str}' to MeasurementPadding. Expected '<number>px', '<number>%', or '<number>'."
         );
     }
-
-    public static bool operator ==(MeasurementPadding left, MeasurementPadding right) => left.Equals(right);
-    public static bool operator !=(MeasurementPadding left, MeasurementPadding right) => !left.Equals(right);
 }
 
 public struct MeasurementMultiPadding : IEquatable<MeasurementMultiPadding>
@@ -2233,9 +2231,6 @@ public struct MeasurementMultiPadding : IEquatable<MeasurementMultiPadding>
             $"Cannot convert '{str}' to MeasurementMultiMargin. Expected '<number>px', '<number>%', or '<number>', as 1, 2 or 4 elements, in order top-right-bottom-left, separated by comma or space."
         );
     }
-
-    public static bool operator ==(MeasurementMultiPadding left, MeasurementMultiPadding right) => left.Equals(right);
-    public static bool operator !=(MeasurementMultiPadding left, MeasurementMultiPadding right) => !left.Equals(right);
 }
 
 public struct MeasurementMultiBorder : IEquatable<MeasurementMultiBorder>
@@ -2367,9 +2362,6 @@ public struct MeasurementMultiBorder : IEquatable<MeasurementMultiBorder>
             $"Cannot convert '{str}' to MeasurementMultiMargin. Expected '<number>px' or '<number>', as 1, 2 or 4 elements, in order top-right-bottom-left, separated by comma or space."
         );
     }
-
-    public static bool operator ==(MeasurementMultiBorder left, MeasurementMultiBorder right) => left.Equals(right);
-    public static bool operator !=(MeasurementMultiBorder left, MeasurementMultiBorder right) => !left.Equals(right);
 }
 
 public struct MeasurementGap : IEquatable<MeasurementGap>
@@ -2542,9 +2534,6 @@ public readonly struct Pixels(float Value) : IEquatable<Pixels>
 
         throw new FormatException($"Cannot convert '{str}' to pixels or undefined.");
     }
-
-    public static bool operator ==(Pixels left, Pixels right) => left.Equals(right);
-    public static bool operator !=(Pixels left, Pixels right) => !left.Equals(right);
 }
 
 public struct MeasurementFlexBasis : IEquatable<MeasurementFlexBasis>
@@ -2717,9 +2706,6 @@ public struct MeasurementFlexBasis : IEquatable<MeasurementFlexBasis>
             $"Cannot convert '{str}' to MeasurementFlexBasis. Expected 'auto', 'max-content', 'stretch', '<number>px', '<number>%', or '<number>'."
         );
     }
-
-    public static bool operator ==(MeasurementFlexBasis left, MeasurementFlexBasis right) => left.Equals(right);
-    public static bool operator !=(MeasurementFlexBasis left, MeasurementFlexBasis right) => !left.Equals(right);
 }
 
 public struct MeasurementWidthHeight : IEquatable<MeasurementWidthHeight>
@@ -2898,7 +2884,4 @@ public struct MeasurementWidthHeight : IEquatable<MeasurementWidthHeight>
             $"Cannot convert {str} to MeasurementWidthHeight. Expected a number, percentage, 'auto', 'stretch', 'fit-content', or 'max-content'."
         );
     }
-
-    public static bool operator ==(MeasurementWidthHeight left, MeasurementWidthHeight right) => left.Equals(right);
-    public static bool operator !=(MeasurementWidthHeight left, MeasurementWidthHeight right) => !left.Equals(right);
 }

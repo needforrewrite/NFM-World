@@ -41,7 +41,7 @@ internal static class CarThumbnails
         new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Queue<(string Id, Rad3d Rad, int Version, long ReadyAfterFrame)> Pending = new();
-    private static readonly List<(IRenderTarget Target, long AfterFrame)> Retired = [];
+    private static readonly List<(IRenderTarget Target, long AfterFrame)> Retired = new();
     private static readonly Dictionary<string, int> Versions = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Queued = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<object> Users = new(ReferenceEqualityComparer.Instance);
@@ -560,8 +560,7 @@ internal static class CarThumbnails
             cb.SetScissorRect(new ScissorRect(0, 0, renderWidth, renderHeight));
             cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
 
-            using var mesh = new Mesh(rad);
-            mesh.Cosmetics = cosmetics;
+            using var mesh = new Mesh(rad) { Cosmetics = cosmetics };
             var body = new MeshedGameObject(mesh) { GetsShadowed = false };
             var wheels = new List<MeshedGameObject>();
             var oldSnap = World.Snap;

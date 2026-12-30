@@ -3,7 +3,7 @@
 public class TimeStep(float targetDeltaTime)
 {
     private double? currentTime;
-    private double accumulator;
+    private double accumulator = 0.0;
 
     // Returns the amount of times to tick game logic this frame.
     public int Update(GameTime gameTime)

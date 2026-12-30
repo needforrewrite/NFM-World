@@ -307,7 +307,7 @@ public partial class TextInput : Component, ITextEditingNode
             return;
         }
 
-        if (segments.All(s => s.Size == default))
+        if (!segments.Any(s => s.Size != default))
         {
             _text.TextContent = display;
 

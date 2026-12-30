@@ -107,7 +107,7 @@ public partial class BackendCar : BackendGameObject
     private bool _fixing;
     [PluginVisible] public bool IsFixing => _fixing;
     private byte _fixTimer;
-    private int _fixTick;
+    private int _fixTick = 0;
 
     [PluginVisible]
     public BackendCar(

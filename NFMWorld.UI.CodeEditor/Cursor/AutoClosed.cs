@@ -51,7 +51,7 @@ internal sealed class AutoClosedAction
 /// <summary>The closing characters the editor auto-inserted and has not given up on yet.</summary>
 public sealed class AutoClosedRanges
 {
-    private readonly List<AutoClosedAction> _actions = [];
+    private List<AutoClosedAction> _actions = [];
 
     /// <summary>The auto-inserted closing characters (Monaco <c>getAutoClosedCharacters</c>).</summary>
     public List<TextRange> ClosingRanges()
@@ -89,8 +89,8 @@ public sealed class AutoClosedRanges
             return;
         _actions.Add(new AutoClosedAction
         {
-            Closing = [.. pairs.Select(p => p.Closing)],
-            Enclosing = [.. pairs.Select(p => p.Enclosing)],
+            Closing = pairs.Select(p => p.Closing).ToList(),
+            Enclosing = pairs.Select(p => p.Enclosing).ToList(),
         });
     }
 

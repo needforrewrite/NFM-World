@@ -86,8 +86,10 @@ public class CosmeticInventoryTests
                 }
             }
         );
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match");
-        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(
             HmacAuth.SignWithNonce(
                 "POST",

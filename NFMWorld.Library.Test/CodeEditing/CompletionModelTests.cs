@@ -45,7 +45,7 @@ public class CompletionModelTests
         });
 
     private static List<string> Labels(CompletionModel model) =>
-        [.. model.Filtered.Select(scored => model.Items[scored.Index].Label)];
+        model.Filtered.Select(scored => model.Items[scored.Index].Label).ToList();
 
     private static void AssertLabels(CompletionModel model, params string[] expected)
     {

@@ -194,10 +194,10 @@ public partial class StageEditorPhase
         // Clear the depth buffer so the UI always draws on top of the 3D scene.
         // Without this, geometry close to the camera writes near-zero depth values and
         // UI pixels (rendered later with DepthRead) fail the depth test at those positions.
-        cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default);
+        cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default, 1f, 0);
     }
 
-    private readonly PositionColorVertex[] _drownBoundaryVertices = new PositionColorVertex[2048];
+    private PositionColorVertex[] _drownBoundaryVertices = new PositionColorVertex[2048];
 
     private static bool TryDrowningBoundaryBounds(StageEditorTab tab, out Vector4 bounds)
     {

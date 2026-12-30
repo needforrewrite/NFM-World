@@ -10,7 +10,7 @@ public class AroundCamera
 
     private bool _rising = true;
 
-    public float CurrentXz;
+    public float CurrentXz = 0f;
     public float Distance = 1000f;
     public float Height = 500f;
 

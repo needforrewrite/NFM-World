@@ -29,6 +29,10 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+using System;
+using System.Collections.Generic;
+using System.Text;
+
 
 namespace Poly2Tri
 {
@@ -37,72 +41,90 @@ namespace Poly2Tri
     /// used for different purposes.   Nonetheless, for all intents and purposes, this should actually be
     /// a polygon (though not a Polygon..)
     /// </summary>
-    public class Contour : Point2DList, ITriangulatable, IList<TriangulationPoint>
+    public class Contour : Point2DList, ITriangulatable, IEnumerable<TriangulationPoint>, IList<TriangulationPoint>
     {
-        private readonly List<Contour> mHoles = [];
-        private ITriangulatable mParent;
+        private List<Contour> mHoles = new List<Contour>();
+        private ITriangulatable mParent = null;
         private string mName = "";
 
         public new TriangulationPoint this[int index]
         {
-            get => mPoints[index] as TriangulationPoint;
-            set => mPoints[index] = value;
+            get { return mPoints[index] as TriangulationPoint; }
+            set { mPoints[index] = value; }
         }
 
         public string Name
         {
-            get => mName;
-            set => mName = value;
+            get { return mName; }
+            set { mName = value; }
         }
 
 
         public IList<DelaunayTriangle> Triangles
         {
-            get => throw new NotImplementedException("PolyHole.Triangles should never get called");
+            get { throw new NotImplementedException("PolyHole.Triangles should never get called"); }
             private set { }
         }
 
-        public TriangulationMode TriangulationMode => mParent.TriangulationMode;
+        public TriangulationMode TriangulationMode
+        {
+            get { return mParent.TriangulationMode; }
+        }
 
         public string FileName
         {
-            get => mParent.FileName;
+            get { return mParent.FileName; }
             set { }
         }
 
         public bool DisplayFlipX
         {
-            get => mParent.DisplayFlipX;
+            get { return mParent.DisplayFlipX; }
             set { }
         }
 
         public bool DisplayFlipY
         {
-            get => mParent.DisplayFlipY;
+            get { return mParent.DisplayFlipY; }
             set { }
         }
 
         public float DisplayRotate
         {
-            get => mParent.DisplayRotate;
+            get { return mParent.DisplayRotate; }
             set { }
         }
 
         public double Precision
         {
-            get => mParent.Precision;
+            get { return mParent.Precision; }
             set { }
         }
 
-        public double MinX => mBoundingBox.MinX;
+        public double MinX
+        {
+            get { return mBoundingBox.MinX; }
+        }
 
-        public double MaxX => mBoundingBox.MaxX;
+        public double MaxX
+        {
+            get { return mBoundingBox.MaxX; }
+        }
 
-        public double MinY => mBoundingBox.MinY;
+        public double MinY
+        {
+            get { return mBoundingBox.MinY; }
+        }
 
-        public double MaxY => mBoundingBox.MaxY;
+        public double MaxY
+        {
+            get { return mBoundingBox.MaxY; }
+        }
 
-        public Rect2D Bounds => mBoundingBox;
+        public Rect2D Bounds
+        {
+            get { return mBoundingBox; }
+        }
 
 
         public Contour(ITriangulatable parent)
@@ -111,7 +133,7 @@ namespace Poly2Tri
         }
 
 
-        public Contour(ITriangulatable parent, IList<TriangulationPoint> points, WindingOrderType windingOrder)
+        public Contour(ITriangulatable parent, IList<TriangulationPoint> points, Point2DList.WindingOrderType windingOrder)
         {
             // Currently assumes that input is pre-checked for validity
             mParent = parent;
@@ -145,11 +167,11 @@ namespace Poly2Tri
 
         protected override void Add(Point2D p, int idx, bool bCalcWindingOrderAndEpsilon)
         {
-            TriangulationPoint pt;
+            TriangulationPoint pt = null;
 
-            if (p is TriangulationPoint triangulationPoint)
+            if (p is TriangulationPoint)
             {
-                pt = triangulationPoint;
+                pt = p as TriangulationPoint;
             }
             else
             {
@@ -194,12 +216,13 @@ namespace Poly2Tri
             bool bReverseReadOrder = (WindingOrder != WindingOrderType.Unknown)
                                      && (windingOrder != WindingOrderType.Unknown)
                                      && (WindingOrder != windingOrder);
+            bool bAddedFirst = true;
             int startCount = mPoints.Count;
             iter.Reset();
 
             while (iter.MoveNext())
             {
-                TriangulationPoint pt;
+                TriangulationPoint pt = null;
 
                 if (iter.Current is TriangulationPoint)
                 {
@@ -210,7 +233,12 @@ namespace Poly2Tri
                     pt = new TriangulationPoint(iter.Current.X, iter.Current.Y);
                 }
 
-                if (bReverseReadOrder)
+                if (!bAddedFirst)
+                {
+                    bAddedFirst = true;
+                    mPoints.Add(pt);
+                }
+                else if (bReverseReadOrder)
                 {
                     mPoints.Insert(startCount, pt);
                 }
@@ -231,14 +259,14 @@ namespace Poly2Tri
         }
 
 
-        public void AddRange(IList<TriangulationPoint> points, WindingOrderType windingOrder)
+        public void AddRange(IList<TriangulationPoint> points, Point2DList.WindingOrderType windingOrder)
         {
             if (points == null || points.Count < 1)
             {
                 return;
             }
 
-            if (mWindingOrder == WindingOrderType.Unknown && Count == 0)
+            if (mWindingOrder == Point2DList.WindingOrderType.Unknown && Count == 0)
             {
                 mWindingOrder = windingOrder;
             }
@@ -495,7 +523,7 @@ namespace Poly2Tri
                                 Contour c = new Contour(parent);
                                 c.AddRange(union);
                                 c.Name = "(" + holes[holeIdx].Name + " UNION " + holes[hole2Idx].Name + ")";
-                                c.WindingOrder = WindingOrderType.Default;
+                                c.WindingOrder = Point2DList.WindingOrderType.Default;
 
                                 // add children from both of the merged contours
                                 int numChildHoles = holes[holeIdx].GetNumHoles();
@@ -516,7 +544,7 @@ namespace Poly2Tri
                                 Contour cInt = new Contour(c);
                                 cInt.AddRange(intersection);
                                 cInt.Name = "(" + holes[holeIdx].Name + " INTERSECT " + holes[hole2Idx].Name + ")";
-                                cInt.WindingOrder = WindingOrderType.Default;
+                                cInt.WindingOrder = Point2DList.WindingOrderType.Default;
                                 c.AddHole(cInt);
 
                                 // replace the current contour with the merged contour
@@ -558,8 +586,9 @@ namespace Poly2Tri
                 {
                     int j = holes[holeIdx].NextIndex(i);
                     uint constraintCode = TriangulationConstraint.CalculateContraintCode(holes[holeIdx][i], holes[holeIdx][j]);
+                    TriangulationConstraint tc = null;
 
-                    if (!cps.TryGetConstraint(constraintCode, out TriangulationConstraint tc))
+                    if (!cps.TryGetConstraint(constraintCode, out tc))
                     {
                         tc = new TriangulationConstraint(holes[holeIdx][i], holes[holeIdx][j]);
                         cps.AddConstraint(tc);

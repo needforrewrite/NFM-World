@@ -44,7 +44,7 @@ namespace NFMWorld.FNA3D
                     return (byte)(this.packedValue >> 16);
                 }
             }
-            set => this.packedValue = (this.packedValue & 0xff00ffff) | ((uint)value << 16);
+            set { this.packedValue = (this.packedValue & 0xff00ffff) | ((uint)value << 16); }
         }
 
         /// <summary>
@@ -59,7 +59,7 @@ namespace NFMWorld.FNA3D
                     return (byte)(this.packedValue >> 8);
                 }
             }
-            set => this.packedValue = (this.packedValue & 0xffff00ff) | ((uint)value << 8);
+            set { this.packedValue = (this.packedValue & 0xffff00ff) | ((uint)value << 8); }
         }
 
         /// <summary>
@@ -74,7 +74,7 @@ namespace NFMWorld.FNA3D
                     return (byte)(this.packedValue);
                 }
             }
-            set => this.packedValue = (this.packedValue & 0xffffff00) | value;
+            set { this.packedValue = (this.packedValue & 0xffffff00) | value; }
         }
 
         /// <summary>
@@ -89,7 +89,7 @@ namespace NFMWorld.FNA3D
                     return (byte)(this.packedValue >> 24);
                 }
             }
-            set => this.packedValue = (this.packedValue & 0x00ffffff) | ((uint)value << 24);
+            set { this.packedValue = (this.packedValue & 0x00ffffff) | ((uint)value << 24); }
         }
 
         /// <summary>
@@ -98,8 +98,8 @@ namespace NFMWorld.FNA3D
         [CLSCompliant(false)]
         public UInt32 PackedValue
         {
-            get => packedValue;
-            set => packedValue = value;
+            get { return packedValue; }
+            set { packedValue = value; }
         }
 
         #endregion
@@ -815,15 +815,21 @@ namespace NFMWorld.FNA3D
 
         #region Internal Properties
 
-        internal string DebugDisplayString => string.Concat(
-            R.ToString(),
-            " ",
-            G.ToString(),
-            " ",
-            B.ToString(),
-            " ",
-            A.ToString()
-        );
+        internal string DebugDisplayString
+        {
+            get
+            {
+                return string.Concat(
+                    R.ToString(),
+                    " ",
+                    G.ToString(),
+                    " ",
+                    B.ToString(),
+                    " ",
+                    A.ToString()
+                );
+            }
+        }
 
         #endregion
 
@@ -1041,7 +1047,7 @@ namespace NFMWorld.FNA3D
             R = (byte)int.Clamp(r, Byte.MinValue, Byte.MaxValue);
             G = (byte)int.Clamp(g, Byte.MinValue, Byte.MaxValue);
             B = (byte)int.Clamp(b, Byte.MinValue, Byte.MaxValue);
-            A = 255;
+            A = (byte)255;
         }
 
         /// <summary>
@@ -1275,7 +1281,7 @@ namespace NFMWorld.FNA3D
             sb.Append(B);
             sb.Append(" A:");
             sb.Append(A);
-            sb.Append('}');
+            sb.Append("}");
 
             return sb.ToString();
         }

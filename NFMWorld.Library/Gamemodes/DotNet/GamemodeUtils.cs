@@ -9,7 +9,7 @@ public static class GamemodeUtils
     /// Ticks in one countdown second on the client, which runs at <see cref="Physics.TargetTps"/>.
     /// </summary>
     [PluginVisible]
-    public static int CountdownInterval => (int)(10 * (1 / Physics.PHYSICS_MULTIPLIER));
+    public static int CountdownInterval => (int)(10 * (1 / NFMWorldLibrary.Physics.PHYSICS_MULTIPLIER));
 
     /// <summary>The Game Master's server-gamemode tick rate.</summary>
     [PluginVisible] public const int ServerTps = 20;
@@ -21,5 +21,5 @@ public static class GamemodeUtils
     /// </summary>
     [PluginVisible]
     public static int ServerCountdownInterval =>
-        (int)Math.Round(10f / Physics.OriginalTps * ServerTps);
+        (int)Math.Round(10f / NFMWorldLibrary.Physics.OriginalTps * ServerTps);
 }

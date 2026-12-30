@@ -6,11 +6,18 @@ namespace NFMWorldLibrary.Util;
 
 public class GameThreadContext : SynchronizationContext
 {
-    private sealed class SynchronizationContextTaskScheduler(GameThreadContext context) : TaskScheduler
+    private sealed class SynchronizationContextTaskScheduler : TaskScheduler
     {
+        private readonly GameThreadContext _synchronizationContext;
+
+        internal SynchronizationContextTaskScheduler(GameThreadContext context)
+        {
+            _synchronizationContext = context;
+        }
+
         protected override void QueueTask(Task task)
         {
-            context.Post(SendOrPostCallback, task);
+            _synchronizationContext.Post(SendOrPostCallback, task);
         }
 
         private void SendOrPostCallback(object? task)
@@ -20,7 +27,7 @@ public class GameThreadContext : SynchronizationContext
 
         protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued)
         {
-            if (SynchronizationContext.Current == context)
+            if (SynchronizationContext.Current == _synchronizationContext)
             {
                 return TryExecuteTask(task);
             }
@@ -44,7 +51,7 @@ public class GameThreadContext : SynchronizationContext
 
     private SynchronizationContextTaskScheduler Scheduler { get; }
 
-    public static new GameThreadContext Current
+    public new static GameThreadContext Current
     {
         get
         {
@@ -155,7 +162,7 @@ public class GameThreadContext : SynchronizationContext
         AssertOnGameThread();
 
         var stopwatch = Stopwatch.StartNew();
-        var hasTasks = !_tasks.IsEmpty;
+        var hasTasks = _tasks.Count > 0;
         // The profiler's platform detection does not know wasm and throws on the first touch, which
         // is every task batch, so it is desktop-only.
         var profile = hasTasks && !OperatingSystem.IsBrowser();

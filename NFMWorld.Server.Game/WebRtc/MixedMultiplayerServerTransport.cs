@@ -128,8 +128,8 @@ public sealed class MixedMultiplayerServerTransport : IMultiplayerServerTranspor
 
         lock (_gate)
         {
-            enetIds = [];
-            webrtcIds = [];
+            enetIds = new List<uint>();
+            webrtcIds = new List<uint>();
 
             foreach (var clientIndex in clientIndices)
             {

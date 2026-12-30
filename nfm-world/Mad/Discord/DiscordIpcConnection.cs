@@ -162,7 +162,7 @@ internal static class DiscordIpcTransport
         // Flatpak and snap builds put the socket in a folder of their own.
         string[] folders = ["", "app/com.discordapp.Discord", "app/com.discordapp.DiscordCanary", "snap.discord"];
 
-        return new[] { "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP" }.Select(Environment.GetEnvironmentVariable)
+        return new[] { "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP" }.Select(System.Environment.GetEnvironmentVariable)
             .Append("/tmp")
             .Where(root => !string.IsNullOrWhiteSpace(root))
             .Distinct()

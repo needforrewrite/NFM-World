@@ -113,15 +113,15 @@ public sealed class RaceReplayRecorder
                 RecordedAtUnixMs = _startedAt,
                 // Ends on a sample.
                 Ticks = (_tick - 1) / RaceReplay.SampleTicks * RaceReplay.SampleTicks + 1,
-                Racers = [.. cars.Where(track => !track.IsFake).Select(track => track.Player)]
+                Racers = cars.Where(track => !track.IsFake).Select(track => track.Player).ToArray()
             },
             new RaceReplayBody
             {
                 Stage = RadpackReader.IsArchiveId(_stageId) ? null : _stage.StageLoader,
-                Cars = [.. cars.Select(track => track.ToCar())],
-                Damage = [.. _damage],
-                Crashes = [.. _crashes],
-                Pieces = [.. _pieces],
+                Cars = cars.Select(track => track.ToCar()).ToArray(),
+                Damage = _damage.ToArray(),
+                Crashes = _crashes.ToArray(),
+                Pieces = _pieces.ToArray(),
                 WallMinutes = _stage.Walls.MinutesToGo,
                 WallClock = _stage.Walls.MinutesToGo is null ? [] : _wallClock.ToArray()
             }

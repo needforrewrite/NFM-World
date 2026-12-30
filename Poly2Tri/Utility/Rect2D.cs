@@ -29,6 +29,8 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+using System;
+
 
 namespace Poly2Tri
 {
@@ -41,57 +43,66 @@ namespace Poly2Tri
 
         public double MinX
         {
-            get => mMinX;
-            set => mMinX = value;
+            get { return mMinX; }
+            set { mMinX = value; }
         }
 
         public double MaxX
         {
-            get => mMaxX;
-            set => mMaxX = value;
+            get { return mMaxX; }
+            set { mMaxX = value; }
         }
 
         public double MinY
         {
-            get => mMinY;
-            set => mMinY = value;
+            get { return mMinY; }
+            set { mMinY = value; }
         }
 
         public double MaxY
         {
-            get => mMaxY;
-            set => mMaxY = value;
+            get { return mMaxY; }
+            set { mMaxY = value; }
         }
 
         public double Left
         {
-            get => mMinX;
-            set => mMinX = value;
+            get { return mMinX; }
+            set { mMinX = value; }
         }
 
         public double Right
         {
-            get => mMaxX;
-            set => mMaxX = value;
+            get { return mMaxX; }
+            set { mMaxX = value; }
         }
 
         public double Top
         {
-            get => mMaxY;
-            set => mMaxY = value;
+            get { return mMaxY; }
+            set { mMaxY = value; }
         }
 
         public double Bottom
         {
-            get => mMinY;
-            set => mMinY = value;
+            get { return mMinY; }
+            set { mMinY = value; }
         }
 
-        public double Width => (Right - Left);
+        public double Width
+        {
+            get { return (Right - Left); }
+        }
 
-        public double Height => (Top - Bottom);
+        public double Height
+        {
+            get { return (Top - Bottom); }
+        }
 
-        public bool Empty => (Left == Right) || (Top == Bottom);
+        public bool Empty
+        {
+            get { return (Left == Right) || (Top == Bottom); }
+        }
 
 
         public Rect2D()
@@ -108,7 +119,9 @@ namespace Poly2Tri
 
         public override bool Equals(Object obj)
         {
-            if (obj is Rect2D r)
+            Rect2D r = obj as Rect2D;
+
+            if (r != null)
             {
                 return Equals(r);
             }
@@ -273,12 +286,12 @@ namespace Poly2Tri
         {
             if (Left > Right)
             {
-                MathUtil.Swap(ref mMinX, ref mMaxX);
+                MathUtil.Swap<double>(ref mMinX, ref mMaxX);
             }
 
             if (Bottom < Top)
             {
-                MathUtil.Swap(ref mMinY, ref mMaxY);
+                MathUtil.Swap<double>(ref mMinY, ref mMaxY);
             }
         }
 

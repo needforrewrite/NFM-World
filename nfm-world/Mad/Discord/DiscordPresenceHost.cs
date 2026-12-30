@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NFMWorld.Gameplay;
+using NFMWorldLibrary;
 
 namespace NFMWorld.Discord;
 
@@ -79,8 +80,7 @@ public sealed class DiscordPresenceHost : IDisposable
         if (DiscordPresenceService.IsValidClientId(configured))
             return configured;
 
-        using var http = new HttpClient();
-        http.Timeout = TimeSpan.FromSeconds(10);
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         using var document = JsonDocument.Parse(
             await http.GetStringAsync($"{ArchiveEndpoint.Url.TrimEnd('/')}/auth/discord/client-id", ct)
         );

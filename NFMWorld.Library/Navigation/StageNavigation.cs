@@ -1,9 +1,11 @@
+using FixedMathSharp;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Collision;
 using NFMWorldLibrary.Util;
+using TightPack;
 
 namespace NFMWorldLibrary.Navigation;
 
@@ -71,7 +73,7 @@ public sealed class StageNavigation
     private NavigationRegions? _regions;
     internal NavigationRegions Regions => _regions ??= new NavigationRegions(this);
     public bool PrepareStarted { get; private set; }
-    public bool PreparationComplete => !PrepareStarted || _pending.IsEmpty;
+    public bool PreparationComplete => !PrepareStarted || _pending.Count == 0;
     internal List<(fix64 X, fix64 Y, fix64 Z)>[]? GateRoutes { get; private set; }
 
     /// <summary>Per gate, the authored segments kept as straight lines because the ground search could not link them (jumps).</summary>
@@ -314,7 +316,7 @@ public sealed class StageNavigation
         return ok;
     }
 
-    private readonly ConcurrentDictionary<(long, long, int, int), bool> _faceCache = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(long, long, int, int), bool> _faceCache = new();
     private long _faceCacheRevision = -1;
 
     // Neighbouring cells can differ in height because of a slope or because of the side of a ramp. Only a slope has
@@ -965,7 +967,7 @@ public sealed class StageNavigation
         _stage.RetrieveStaticCollidables(_probeScratch, x, z);
 
         foreach (var c in _probeScratch)
-            if (c.Owner is { } so && so.FileName.EndsWith("/slider", StringComparison.OrdinalIgnoreCase))
+            if (c.Owner is StageObject so && so.FileName.EndsWith("/slider", StringComparison.OrdinalIgnoreCase))
                 return IsBlockedAt(x, y, z);
 
         return false;
@@ -1130,7 +1132,7 @@ public sealed class StageNavigation
     {
         if (LaunchCandidates is not null && LaunchRevision == Revision)
             return true;
-        _launchScanList ??= [];
+        _launchScanList ??= new List<NavigationDriver.LaunchCandidate>();
         var list = _launchScanList;
         if (_launchScanIndex < 0)
             _launchScanIndex = 0;
@@ -1251,6 +1253,7 @@ public sealed class StageNavigation
                 (fix64 X, fix64 Y, fix64 Z) landPt = default;
                 var landOwner = -1;
                 var hasLand = false;
+                (fix64 X, fix64 Y, fix64 Z) groundPt = default;
                 var hasGround = false;
                 (fix64 X, fix64 Y, fix64 Z) firstForeign = default;
                 var firstForeignOwner = -1;
@@ -1284,7 +1287,7 @@ public sealed class StageNavigation
                         }
                         else if (!hasGround)
                         {
-                            (fix64 X, fix64 Y, fix64 Z) groundPt = (x, s.Y, z);
+                            groundPt = (x, s.Y, z);
                             hasGround = true;
                         }
                     }
@@ -1456,10 +1459,10 @@ public sealed class StageNavigation
 
             if (data.GateRoutes.Count > 0 && data.GateRoutes.Count == _stage.Checkpoints.Count)
             {
-                GateRoutes = [.. data.GateRoutes.ConvertAll(r => r.Points.ConvertAll(p => (p.X, p.Y, p.Z)))];
-                GateRouteGaps = [.. data.GateRoutes.ConvertAll(
+                GateRoutes = data.GateRoutes.ConvertAll(r => r.Points.ConvertAll(p => (p.X, p.Y, p.Z))).ToArray();
+                GateRouteGaps = data.GateRoutes.ConvertAll(
                     r => r.Gaps.ConvertAll(x => new GateRouteGap((AiNodeKind)x.From, (AiNodeKind)x.To, x.Ax, x.Az, x.Bx, x.Bz))
-                )];
+                ).ToArray();
             }
 
             if (data.Launches.Count > 0)

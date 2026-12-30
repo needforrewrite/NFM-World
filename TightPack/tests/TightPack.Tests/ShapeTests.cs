@@ -45,7 +45,7 @@ public partial class WithIgnored
 
     [TightPackIgnore] public int Dropped { get; set; }
 
-    [TightPackInclude] private int _hidden;
+    [TightPackInclude] private int _hidden = 0;
 
     public void SetHidden(int value) => _hidden = value;
 

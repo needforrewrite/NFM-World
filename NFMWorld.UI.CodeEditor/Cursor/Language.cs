@@ -39,13 +39,22 @@ public sealed class LanguageContext(LanguageConfiguration config, Func<TextPosit
 }
 
 /// <summary>Monaco <c>StandardAutoClosingPairConditional</c>.</summary>
-internal sealed class ResolvedAutoClosingPair(string open, string close, IReadOnlyList<NotIn> notIn)
+internal sealed class ResolvedAutoClosingPair
 {
-    public string Open { get; } = open;
-    public string Close { get; } = close;
-    private readonly bool _inString = !notIn.Contains(NotIn.String);
-    private readonly bool _inComment = !notIn.Contains(NotIn.Comment);
-    private readonly bool _inRegex = !notIn.Contains(NotIn.Regex);
+    public string Open { get; }
+    public string Close { get; }
+    private readonly bool _inString;
+    private readonly bool _inComment;
+    private readonly bool _inRegex;
+
+    public ResolvedAutoClosingPair(string open, string close, IReadOnlyList<NotIn> notIn)
+    {
+        Open = open;
+        Close = close;
+        _inString = !notIn.Contains(NotIn.String);
+        _inComment = !notIn.Contains(NotIn.Comment);
+        _inRegex = !notIn.Contains(NotIn.Regex);
+    }
 
     public int OpenLen => Open.Length;
     public int CloseLen => Close.Length;
@@ -203,7 +212,7 @@ internal sealed class LanguageSupport
     };
 
     public string? SurroundingClose(string open) =>
-        SurroundingPairs.Where(p => p.Open == open).Select(p => p.Close).FirstOrDefault();
+        SurroundingPairs.Where(p => p.Open == open).Select(p => (string?)p.Close).FirstOrDefault();
 
     /// <summary>The token type of the character at UTF-16 <paramref name="index"/> of <paramref name="row"/>.</summary>
     public StandardTokenType CharType(int row, int index) =>

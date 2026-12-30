@@ -332,12 +332,12 @@ public partial class LobbyPhase
             : [];
 
     private static CarColorSlot[] EffectiveColors(CarDetails details, IReadOnlyList<Color3?>? overrides)
-        => [.. details.Colors.Select(slot => new CarColorSlot(
+        => details.Colors.Select(slot => new CarColorSlot(
                 slot.Slot,
                 overrides is not null && slot.Slot < overrides.Count && overrides[slot.Slot] is { } color
                     ? CarPaint.ClampBodyColor(color) : slot.Color
             )
-        )];
+        ).ToArray();
 
     private IEnumerable<string> LobbyCarIdentities()
         => _players.Select(player => player.CarName)
@@ -450,7 +450,7 @@ public partial class LobbyPhase
         var loaded = BackendGameSparker.FindLoadedCar(identity);
 
         return loaded is not null
-            ? Task.FromResult(loaded)
+            ? Task.FromResult<Rad3d?>(loaded)
             : Task.Run(() => ReadCarAsync(identity, cancellation), cancellation);
     }
 

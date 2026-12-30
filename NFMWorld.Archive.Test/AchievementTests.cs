@@ -145,8 +145,10 @@ public class AchievementTests
                 new { accountId = bob, finishPosition = 1, isBot = false }
             }
         });
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match");
-        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match")
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(
             NFMWorldLibrary.Multiplayer.HmacAuth.SignWithNonce(
                 "POST",

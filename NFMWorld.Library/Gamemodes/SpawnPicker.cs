@@ -12,7 +12,7 @@ public static class SpawnPicker
     public static StartTransform Pick(BackendStage stage, IReadOnlyList<ClientSidePlayer> players, BackendCar respawning)
     {
         var slots = Math.Max(1, players.Count);
-        var offset = Random.Shared.Next(slots);
+        var offset = System.Random.Shared.Next(slots);
         var fallback = stage.GetStartTransform(offset, slots);
         var fallbackDistance = -1d;
 

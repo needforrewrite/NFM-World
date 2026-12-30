@@ -105,7 +105,7 @@ public static class CampaignLineup
         if (boss is not null)
             lineup.Add((boss, ai.BossName));
 
-        return [.. lineup];
+        return lineup.ToArray();
     }
 
     private static int IndexOf(IReadOnlyList<string> roster, string car)

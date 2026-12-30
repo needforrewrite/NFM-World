@@ -40,7 +40,7 @@ internal static class PackageStaging
 
             response.EnsureSuccessStatusCode();
 
-            if (response.Content.Headers.ContentLength is { } length && length != candidate.Size)
+            if (response.Content.Headers.ContentLength is long length && length != candidate.Size)
                 throw new InvalidDataException("Download size does not match the release.");
             await using var input = await response.Content.ReadAsStreamAsync(ct);
             await using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true);

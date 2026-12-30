@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -186,11 +187,13 @@ public sealed partial class AccountManager
 
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(_baseUri, $"assets/{id}"));
-            request.Content = JsonContent.Create(
-                new AssetUpdateRequest(name, description, isPublic),
-                AccountJsonContext.Default.AssetUpdateRequest
-            );
+            using var request = new HttpRequestMessage(HttpMethod.Patch, new Uri(_baseUri, $"assets/{id}"))
+            {
+                Content = JsonContent.Create(
+                    new AssetUpdateRequest(name, description, isPublic),
+                    AccountJsonContext.Default.AssetUpdateRequest
+                )
+            };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
 
             using var response = await _http.SendAsync(request);
@@ -234,8 +237,10 @@ public sealed partial class AccountManager
             form.Add(new StringContent(description), "description");
             form.Add(new StringContent(isPublic.ToString()), "isPublic");
 
-            using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(_baseUri, $"assets/{id}/publication"));
-            request.Content = form;
+            using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(_baseUri, $"assets/{id}/publication"))
+            {
+                Content = form
+            };
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.Token);
 
             using var response = await _http.SendAsync(request);
@@ -267,7 +272,7 @@ public sealed partial class AccountManager
     }
 
     private static bool IsPublicationRouteUnavailable(HttpResponseMessage response)
-        => response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed;
+        => response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.MethodNotAllowed;
 
     /// <summary>Deletes one upload. The archive stops serving it and unranks replays that used it.</summary>
     public async Task<RequestResult> DeleteAssetAsync(int id)

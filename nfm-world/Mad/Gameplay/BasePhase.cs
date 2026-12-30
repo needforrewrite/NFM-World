@@ -265,7 +265,7 @@ public abstract class BasePhase : IDisposable
     {
     }
 
-    private static void ReleaseUnmanagedResources()
+    private void ReleaseUnmanagedResources()
     {
     }
 

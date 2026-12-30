@@ -1,4 +1,5 @@
 using JetBrains.Annotations;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -123,9 +124,10 @@ public class BombGamemode(
     public override BotObjective BotObjectiveFor(ClientSidePlayer player)
         => State?.Focus == player.Index ? BotObjective.Attack : BotObjective.Race;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
+    {
         Readout("BOMB", () => State is not { Focus: >= 0 } state ? "-"
             : state.Focus == ClientPlayer?.Index ? "YOU!" : NameOf(state.Focus)),
         Readout("GOES OFF IN", () => State is { FuseSeconds: >= 0 } state ? $"{state.FuseSeconds} s" : "-")
-    ];
+    };
 }

@@ -11,7 +11,7 @@ namespace NFMWorld.Reactor;
 [PluginVisible]
 public partial class InlineImageNode : Node, IReceivesTextInvalidation, IRichTextLeaf
 {
-    [PluginVisible] public override IReadOnlyList<Node> VisualChildren => [];
+    [PluginVisible] public override IReadOnlyList<Node> VisualChildren => Array.Empty<Node>();
 
     public string? Text
     {

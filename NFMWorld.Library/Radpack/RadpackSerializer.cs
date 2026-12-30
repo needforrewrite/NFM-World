@@ -2,6 +2,7 @@
 using TightPack;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
+using NFMWorldLibrary.Navigation;
 
 namespace NFMWorldLibrary.Radpack;
 

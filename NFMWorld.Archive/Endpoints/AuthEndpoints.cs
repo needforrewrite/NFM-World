@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
@@ -355,8 +356,8 @@ public static class AuthEndpoints
     {
         AccountId = user.Id,
         user.Username,
-        user.Role,
-        user.ModerationRevision,
+        Role = user.Role,
+        ModerationRevision = user.ModerationRevision,
         Banned = user.IsBanned(DateTimeOffset.UtcNow),
         user.BannedUntil,
         user.BanReason,

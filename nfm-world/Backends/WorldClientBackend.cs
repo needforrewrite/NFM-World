@@ -128,7 +128,7 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
 
         public float Scale { get; set; } = 1;
 
-        private Color _alpha = new(1f, 1f, 1f, 1f);
+        private Color _alpha = new Color(1f, 1f, 1f, 1f);
 
         public float Alpha
         {
@@ -177,13 +177,13 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
         private const string PerFrameChars =
             "0123456789.-+%,:()/ " + "FpsElapsedTimTickGTCFrme(CPU)UsUpdatLua callsTabstr-inshoicnrswzdm";
 
-        private readonly Dictionary<FontFamily, ShapeFont> _fonts = new();
+        private Dictionary<FontFamily, ShapeFont> _fonts = new();
 
         // Fonts that hold only symbols, stood behind every text font so an arrow or a triangle
         // draws instead of the missing glyph box. Loaded once and shared by all of them, so
         // they are deliberately left out of _fonts and out of the disposal pass.
-        private readonly List<ShapeFont> _symbols = [];
-        private readonly ConcurrentDictionary<string, IImage> _imageCache = new();
+        private readonly List<ShapeFont> _symbols = new();
+        private ConcurrentDictionary<string, IImage> _imageCache = new();
 
         private Gradient _colorOrig;
         private Gradient _color;
@@ -265,10 +265,11 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
         // started, rather than the whole UI failing to load over a decorative character.
         private void LoadSymbolFonts()
         {
-            foreach (string file in [
-                "./data/fonts/NotoSansSymbols-Regular.ttf",
-                "./data/fonts/NotoSansSymbols2-Regular.ttf"
-            ])
+            foreach (string file in (ReadOnlySpan<string>)
+                     [
+                         "./data/fonts/NotoSansSymbols-Regular.ttf",
+                         "./data/fonts/NotoSansSymbols2-Regular.ttf"
+                     ])
             {
                 if (VFS.FileExists(file))
                 {
@@ -677,7 +678,7 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
             _cap = state.Cap;
             _join = state.Join;
             _sb.AAStyle = state.Style;
-            _sb.SetClipRect(_clipRect, _clipRounding);
+            _sb.SetClipRect(_clipRect, _clipRounding, 0f, 1.5f);
         }
 
         public void Scissor(float x, float y, float w, float h)
@@ -698,7 +699,7 @@ internal sealed class WorldClientBackend(ShapeBatch sb, ImmediateBatch3D batch3D
                                || requested.Bottom > outer.Bottom);
             _clipRect = RectangleF.Intersect(_clipRect ?? new RectangleF(0, 0, float.MaxValue, float.MaxValue), requested);
             _clipRounding = narrowed ? 0f : cornerRadius;
-            _sb.SetClipRect(_clipRect, _clipRounding);
+            _sb.SetClipRect(_clipRect, _clipRounding, 0f, 1.5f);
         }
 
         public void ResetScissor()

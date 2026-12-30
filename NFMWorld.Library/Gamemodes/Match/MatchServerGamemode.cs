@@ -1,4 +1,5 @@
 using NFMWorld.PluginSystem;
+using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Hud;
@@ -278,7 +279,7 @@ public abstract class MatchServerGamemode(
     {
         var candidates = Racers.Where(from).ToArray();
 
-        return candidates.Length == 0 ? null : candidates[Random.Shared.Next(candidates.Length)];
+        return candidates.Length == 0 ? null : candidates[System.Random.Shared.Next(candidates.Length)];
     }
 
     public MatchRacer[] StillIn() => [.. Racers.Where(racer => !racer.Out)];

@@ -75,11 +75,11 @@ public sealed class CompletionModel
         CompletionModelOptions options
     )
     {
-        _items = [.. items];
-        _prepared = [.. _items.Select(item => Prepare(item, position, wordStartColumn))];
+        _items = items.ToArray();
+        _prepared = _items.Select(item => Prepare(item, position, wordStartColumn)).ToArray();
         _lineContext = lineContext;
         _options = options;
-        _providerOrder = [.. Enumerable.Range(0, _items.Length)];
+        _providerOrder = Enumerable.Range(0, _items.Length).ToList();
         _providerOrder.Sort((a, b) =>
             {
                 var comparison = ProviderCompare(_items[a], _prepared[a], _items[b], _prepared[b], options.SnippetSortOrder);
@@ -172,7 +172,7 @@ public sealed class CompletionModel
             if (wordLen == 0)
             {
                 score = FuzzyScore.DefaultScore();
-                highlights = [];
+                highlights = Array.Empty<OffsetRange>();
             }
             else
             {
@@ -190,7 +190,7 @@ public sealed class CompletionModel
                 {
                     // Only whitespace: same as having no word.
                     score = FuzzyScore.DefaultScore();
-                    highlights = [];
+                    highlights = Array.Empty<OffsetRange>();
                 }
                 else if (prepared.FilterText is { } filterText)
                 {
@@ -241,7 +241,7 @@ public sealed class CompletionModel
                 return a.SourcePosition.CompareTo(b.SourcePosition);
             }
         );
-        _filtered = [.. target.Select(entry => entry.Scored)];
+        _filtered = target.Select(entry => entry.Scored).ToArray();
     }
 
     private static PreparedItem Prepare(CompletionItem item, TextPosition position, int wordStartColumn)

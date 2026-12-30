@@ -45,6 +45,10 @@
 /// Future possibilities
 ///   Comments!
 
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 
 namespace Poly2Tri
 {
@@ -98,11 +102,13 @@ namespace Poly2Tri
         private static void Sweep(DTSweepContext tcx)
         {
             var points = tcx.Points;
+            TriangulationPoint point;
+            AdvancingFrontNode node;
 
             for (int i = 1; i < points.Count; i++)
             {
-                TriangulationPoint point = points[i];
-                AdvancingFrontNode node = PointEvent(tcx, point);
+                point = points[i];
+                node = PointEvent(tcx, point);
 
                 if (node != null && point.HasEdges)
                 {
@@ -390,11 +396,14 @@ namespace Poly2Tri
         /// </summary>
         private static AdvancingFrontNode NewFrontTriangle(DTSweepContext tcx, TriangulationPoint point, AdvancingFrontNode node)
         {
-            DelaunayTriangle triangle = new DelaunayTriangle(point, node.Point, node.Next.Point);
+            AdvancingFrontNode newNode;
+            DelaunayTriangle triangle;
+
+            triangle = new DelaunayTriangle(point, node.Point, node.Next.Point);
             triangle.MarkNeighbor(node.Triangle);
             tcx.Triangles.Add(triangle);
 
-            AdvancingFrontNode newNode = new AdvancingFrontNode(point);
+            newNode = new AdvancingFrontNode(point);
             newNode.Next = node.Next;
             newNode.Prev = node;
             node.Next.Prev = newNode;
@@ -764,7 +773,14 @@ namespace Poly2Tri
                 // Need to decide if we are rotating CW or CCW to get to a triangle
                 // that will cross edge
 
-                triangle = o1 == Orientation.CW ? triangle.NeighborCCWFrom(point) : triangle.NeighborCWFrom(point);
+                if (o1 == Orientation.CW)
+                {
+                    triangle = triangle.NeighborCCWFrom(point);
+                }
+                else
+                {
+                    triangle = triangle.NeighborCWFrom(point);
+                }
 
                 EdgeEvent(tcx, ep, eq, triangle, point);
             }
@@ -846,7 +862,9 @@ namespace Poly2Tri
             }
             else
             {
-                if (NextFlipPoint(ep, eq, ot, op, out TriangulationPoint newP))
+                TriangulationPoint newP = null;
+
+                if (NextFlipPoint(ep, eq, ot, op, out newP))
                 {
                     FlipScanEdgeEvent(tcx, ep, eq, t, ot, newP);
                     EdgeEvent(tcx, ep, eq, t, p);
@@ -869,9 +887,9 @@ namespace Poly2Tri
         )
         {
             newP = null;
-            Orientation o2D = TriangulationUtil.Orient2d(eq, op, ep);
+            Orientation o2d = TriangulationUtil.Orient2d(eq, op, ep);
 
-            switch (o2D)
+            switch (o2d)
             {
                 case Orientation.CW:
                     newP = ot.PointCCWFrom(op);
@@ -957,9 +975,11 @@ namespace Poly2Tri
             TriangulationPoint p
         )
         {
+            DelaunayTriangle ot;
             TriangulationPoint op, newP;
+            bool inScanArea;
 
-            DelaunayTriangle ot = t.NeighborAcrossFrom(p);
+            ot = t.NeighborAcrossFrom(p);
             op = ot.OppositePoint(t, p);
 
             if (ot == null)
@@ -976,7 +996,7 @@ namespace Poly2Tri
                 tcx.DTDebugContext.SecondaryTriangle = ot;
             }
 
-            bool inScanArea = TriangulationUtil.InScanArea(eq, flipTriangle.PointCCWFrom(eq), flipTriangle.PointCWFrom(eq), op);
+            inScanArea = TriangulationUtil.InScanArea(eq, flipTriangle.PointCCWFrom(eq), flipTriangle.PointCWFrom(eq), op);
 
             if (inScanArea)
             {
@@ -1006,10 +1026,11 @@ namespace Poly2Tri
         /// </summary>
         private static void FillAdvancingFront(DTSweepContext tcx, AdvancingFrontNode n)
         {
+            AdvancingFrontNode node;
             double angle;
 
             // Fill right holes
-            AdvancingFrontNode node = n.Next;
+            node = n.Next;
 
             while (node.HasNext)
             {
@@ -1148,7 +1169,14 @@ namespace Poly2Tri
             {
                 // Continue with the neighbor node with lowest Y value
 
-                node = node.Prev.Point.Y < node.Next.Point.Y ? node.Prev : node.Next;
+                if (node.Prev.Point.Y < node.Next.Point.Y)
+                {
+                    node = node.Prev;
+                }
+                else
+                {
+                    node = node.Next;
+                }
             }
 
             FillBasinReq(tcx, node);

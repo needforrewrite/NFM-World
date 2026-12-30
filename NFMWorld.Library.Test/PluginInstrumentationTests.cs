@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Security;
 using DouglasDwyer.CasCore;
 using Mono.Cecil;
 using NFMWorldLibrary.Plugins;

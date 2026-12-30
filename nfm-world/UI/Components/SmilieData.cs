@@ -5,7 +5,7 @@ namespace NFMWorld.UI.Components;
 
 internal static class SmilieData
 {
-    public static readonly Dictionary<string, string> CodeToFile = new()
+    public static readonly System.Collections.Generic.Dictionary<string, string> CodeToFile = new()
     {
         [":D"] = "icon_biggrin_2m3k.png",
         [":)"] = "icon_smile_2m3k.gif",

@@ -74,12 +74,7 @@ public sealed partial class AccountManager : IDisposable
 
             var account = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.AccountResponse);
             if (account is { Username.Length: > 0 })
-                SetActive(
-                    ActiveAccount with
-                    {
-                        Username = account.Username, Role = account.Role, DeletionPendingUntil = account.DeletionPendingUntil
-                    }
-                );
+                SetActive(new Account(ActiveAccount.Token, account.Username, account.Role, account.DeletionPendingUntil));
 
             return true;
         }

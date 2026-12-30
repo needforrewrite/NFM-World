@@ -11,17 +11,17 @@ public class VoiceChatTests
     [TestMethod]
     public void VoiceFramePackets_RoundTrip_PreservesFields()
     {
-        var c2S = new C2S_VoiceFrame { Sequence = 7, Opus = [1, 2, 3, 4] };
-        var c2SBack = TightPackSerializer.Deserialize<C2S_VoiceFrame>(TightPackSerializer.Serialize(c2S));
-        Assert.AreEqual((ushort)7, c2SBack.Sequence);
-        CollectionAssert.AreEqual(c2S.Opus, c2SBack.Opus);
+        var c2s = new C2S_VoiceFrame { Sequence = 7, Opus = [1, 2, 3, 4] };
+        var c2sBack = TightPackSerializer.Deserialize<C2S_VoiceFrame>(TightPackSerializer.Serialize(c2s));
+        Assert.AreEqual((ushort)7, c2sBack.Sequence);
+        CollectionAssert.AreEqual(c2s.Opus, c2sBack.Opus);
 
         var speaker = Guid.NewGuid();
-        var s2C = new S2C_VoiceFrame { SpeakerId = speaker, Sequence = 9, Opus = [9, 8, 7] };
-        var s2CBack = TightPackSerializer.Deserialize<S2C_VoiceFrame>(TightPackSerializer.Serialize(s2C));
-        Assert.AreEqual(speaker, s2CBack.SpeakerId);
-        Assert.AreEqual((ushort)9, s2CBack.Sequence);
-        CollectionAssert.AreEqual(s2C.Opus, s2CBack.Opus);
+        var s2c = new S2C_VoiceFrame { SpeakerId = speaker, Sequence = 9, Opus = [9, 8, 7] };
+        var s2cBack = TightPackSerializer.Deserialize<S2C_VoiceFrame>(TightPackSerializer.Serialize(s2c));
+        Assert.AreEqual(speaker, s2cBack.SpeakerId);
+        Assert.AreEqual((ushort)9, s2cBack.Sequence);
+        CollectionAssert.AreEqual(s2c.Opus, s2cBack.Opus);
 
         var mute = new S2C_VoiceServerMute { Muted = true };
         var muteBack = TightPackSerializer.Deserialize<S2C_VoiceServerMute>(TightPackSerializer.Serialize(mute));

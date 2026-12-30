@@ -8,7 +8,7 @@ namespace NFMWorld;
 /// Sharp foam rings and spray droplets for cars entering or moving through water.
 /// Rendered as flat, bright polygon shards to match the rest of the NFM effects.
 /// </summary>
-internal sealed class WaterRipples(IGraphicsDevice graphicsDevice) : IImmediateRenderElement, IDisposable
+internal sealed class WaterRipples : IImmediateRenderElement, IDisposable
 {
     private const int RippleSegments = 20;
     private const int RippleCapacity = 64;
@@ -39,6 +39,7 @@ internal sealed class WaterRipples(IGraphicsDevice graphicsDevice) : IImmediateR
         byte Kind
     );
 
+    private readonly IGraphicsDevice _graphicsDevice;
     private readonly Ripple[] _ripples = new Ripple[RippleCapacity];
     private readonly Drop[] _drops = new Drop[DropCapacity];
     private readonly PositionColorVertex[] _vertices =
@@ -48,6 +49,11 @@ internal sealed class WaterRipples(IGraphicsDevice graphicsDevice) : IImmediateR
     private int _tick;
     private int _nextRipple;
     private int _nextDrop;
+
+    public WaterRipples(IGraphicsDevice graphicsDevice)
+    {
+        _graphicsDevice = graphicsDevice;
+    }
 
     public bool HasRipples
     {
@@ -302,7 +308,7 @@ internal sealed class WaterRipples(IGraphicsDevice graphicsDevice) : IImmediateR
             if (age < 0 || age >= drop.Duration)
                 continue;
 
-            var t = age / Physics.TargetTps;
+            var t = age / (float)Physics.TargetTps;
             var world = drop.Origin + drop.Velocity * t + new Vector3(0f, 0.5f * Gravity * t * t, 0f);
 
             if (world.Y >= drop.SurfaceY)
@@ -340,7 +346,7 @@ internal sealed class WaterRipples(IGraphicsDevice graphicsDevice) : IImmediateR
         if (vertexCount == 0)
             return;
 
-        _vertexBuffer ??= graphicsDevice.CreateBuffer(
+        _vertexBuffer ??= _graphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Dynamic, _vertices.Length * PositionColorVertex.Stride)
         );
         cb.UpdateBuffer(_vertexBuffer, MemoryMarshal.AsBytes(_vertices.AsSpan(0, vertexCount)));

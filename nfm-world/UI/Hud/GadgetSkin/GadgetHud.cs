@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Numerics;
+using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorld.Reactor;
+using NFMWorld.UI;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Hud;
 
@@ -185,7 +188,7 @@ internal abstract class GadgetHud(IHudData race) : Component
     }
 
     /// <summary>The team colour along the left edge of the slanted opponent rows.</summary>
-    protected void TeamStripe(in HudRacer racer, float y)
+    protected void TeamStripe(in NFMWorldLibrary.Hud.HudRacer racer, float y)
     {
         if (racer.Team is { } team)
             Polygon((Color)team.Color, [676, 682, 676, 670], [y, y, y + 25, y + 25]);

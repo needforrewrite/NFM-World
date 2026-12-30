@@ -24,7 +24,7 @@ public class ProtocolVersionTests
         writer.Write(packet.Opcode);
         packet.Write(writer);
 
-        return [.. writer.WrittenSpan];
+        return writer.WrittenSpan.ToArray();
     }
 
     private sealed class TestServer : BaseMultiplayerServerTransport

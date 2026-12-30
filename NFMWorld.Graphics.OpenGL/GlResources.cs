@@ -297,6 +297,7 @@ internal sealed class GlTexture : ITexture
 /// </summary>
 internal sealed class GlSampler : ISampler
 {
+    private readonly GL _gl;
     private readonly GlDeletionQueue _deletions;
 
     internal uint Handle { get; }
@@ -305,7 +306,7 @@ internal sealed class GlSampler : ISampler
 
     internal GlSampler(GL gl, GlDeletionQueue deletions, SamplerDesc desc, bool mipMapped)
     {
-        GL _gl = gl;
+        _gl = gl;
         _deletions = deletions;
         Desc = desc;
 
@@ -328,6 +329,7 @@ internal sealed class GlSampler : ISampler
 /// </summary>
 internal sealed class GlRenderTarget : IRenderTarget
 {
+    private readonly GL _gl;
     private readonly GlDeletionQueue _deletions;
 
     internal uint Handle { get; }
@@ -340,7 +342,7 @@ internal sealed class GlRenderTarget : IRenderTarget
 
     internal GlRenderTarget(GL gl, GlDeletionQueue deletions, RenderTargetDesc desc)
     {
-        GL _gl = gl;
+        _gl = gl;
         _deletions = deletions;
         ColorTexture = new GlTexture(
             gl,

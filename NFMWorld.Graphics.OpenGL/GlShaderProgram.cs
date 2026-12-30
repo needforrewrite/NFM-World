@@ -19,20 +19,27 @@ namespace NFMWorld.Graphics.OpenGL;
 /// The GL uniform-block binding a shader program's <c>_Global</c> block was given, plus the
 /// sizes and offsets the driver actually chose.
 /// </summary>
-internal sealed class GlUniformBlock(uint binding, int dataSize, IReadOnlyDictionary<string, int> memberOffsets)
+internal sealed class GlUniformBlock
 {
     /// <summary>The block's binding point, as passed to <c>glUniformBlockBinding</c>.</summary>
-    internal uint Binding { get; } = binding;
+    internal uint Binding { get; }
 
     /// <summary>The size in bytes the driver gave the block, which is what a UBO has to be.</summary>
-    internal int DataSize { get; } = dataSize;
+    internal int DataSize { get; }
 
     /// <summary>
     /// The block's members as the driver reports them, keyed by name. Recorded so the smoke test
     /// can check the driver's layout against the reflection rather than trusting that std140 and
     /// packoffset agree.
     /// </summary>
-    internal IReadOnlyDictionary<string, int> MemberOffsets { get; } = memberOffsets;
+    internal IReadOnlyDictionary<string, int> MemberOffsets { get; }
+
+    internal GlUniformBlock(uint binding, int dataSize, IReadOnlyDictionary<string, int> memberOffsets)
+    {
+        Binding = binding;
+        DataSize = dataSize;
+        MemberOffsets = memberOffsets;
+    }
 }
 
 /// <summary>

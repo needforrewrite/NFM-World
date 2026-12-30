@@ -85,7 +85,7 @@ public sealed class ExtendedMemberTests
     [TestMethod]
     public void ImmutableArray_RoundTrips()
     {
-        var value = new ExtendedMembers { Indices = [1u, 2u, 3u] };
+        var value = new ExtendedMembers { Indices = ImmutableArray.Create(1u, 2u, 3u) };
 
         ExtendedMembers result = RoundTrip(value);
 

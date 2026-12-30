@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace NFMWorld.UI;
 
 internal static class IslandGizmo

@@ -74,8 +74,8 @@ public class CarPhysicsRampTests
     public void DownhillTerrainKeepsWheelContact(int drop)
     {
         var loader = new StageLoader();
-        loader.TerrainData = [.. Enumerable.Range(1, 32).SelectMany(z =>
-            Enumerable.Range(-4, 9).SelectMany(x => new[] { x, z, -z * drop }))];
+        loader.TerrainData = Enumerable.Range(1, 32).SelectMany(z =>
+            Enumerable.Range(-4, 9).SelectMany(x => new[] { x, z, -z * drop })).ToArray();
         var stage = new BackendStage("slope", loader, throwOnError: true);
         var rad = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/2000tornados.rad"), "2000tornados");
         var car = new BackendCar(rad, 0, 0, -1800, false);

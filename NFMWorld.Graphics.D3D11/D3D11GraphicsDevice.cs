@@ -61,7 +61,7 @@ public readonly record struct D3D11DeviceDescription(
 /// <summary>
 /// A Direct3D 11 rendering device over a single <c>HWND</c>-owned swapchain.
 /// </summary>
-public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
+public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice, IDisposable
 {
     /// <summary>
     /// The device. Accessed as a field rather than through a property by the resource types, which
@@ -293,7 +293,7 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
     /// </summary>
     public void Submit(ICommandBuffer commandBuffer)
     {
-        if (commandBuffer is not D3D11CommandBuffer d3DCommandBuffer)
+        if (commandBuffer is not D3D11CommandBuffer d3dCommandBuffer)
         {
             throw new ArgumentException(
                 $"{nameof(Submit)} needs a command buffer this backend created.",
@@ -301,14 +301,14 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
             );
         }
 
-        if (!ReferenceEquals(d3DCommandBuffer, _activeCommandBuffer))
+        if (!ReferenceEquals(d3dCommandBuffer, _activeCommandBuffer))
         {
             throw new InvalidOperationException(
                 "This command buffer is not the live one - it was either already submitted or never acquired."
             );
         }
 
-        d3DCommandBuffer.Reset();
+        d3dCommandBuffer.Reset();
         _activeCommandBuffer = null;
     }
 
@@ -381,7 +381,7 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
 
     private static D3D11ShaderModule RequireModule(IShaderModule module, string name)
     {
-        if (module is not D3D11ShaderModule d3DModule)
+        if (module is not D3D11ShaderModule d3dModule)
         {
             throw new ArgumentException(
                 $"{name} must be a shader module this backend created - see {nameof(LoadShaderModule)}.",
@@ -389,7 +389,7 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
             );
         }
 
-        return d3DModule;
+        return d3dModule;
     }
 
     /// <inheritdoc cref="IGraphicsDevice.CreateShaderModule"/>
@@ -453,26 +453,26 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
     {
         ArgumentNullException.ThrowIfNull(texture);
 
-        if (texture is not D3D11Texture d3DTexture)
+        if (texture is not D3D11Texture d3dTexture)
             throw new ArgumentException($"{nameof(ReadTexture)} needs a texture this backend created.", nameof(texture));
 
-        if (d3DTexture.Format.IsDepthFormat())
+        if (d3dTexture.Format.IsDepthFormat())
         {
             throw new NotSupportedException(
-                $"{d3DTexture.Format} has no colour storage to read back. Read the render target's "
+                $"{d3dTexture.Format} has no colour storage to read back. Read the render target's "
                 + $"{nameof(IRenderTarget.ColorTexture)} instead - that is what the abstraction documents."
             );
         }
 
-        if (d3DTexture.SampleCount > 1)
+        if (d3dTexture.SampleCount > 1)
         {
             throw new NotSupportedException(
-                $"A {d3DTexture.SampleCount}x multisampled texture cannot be copied into a single-sampled "
+                $"A {d3dTexture.SampleCount}x multisampled texture cannot be copied into a single-sampled "
                 + "staging resource. Resolve it into a single-sampled target first."
             );
         }
 
-        if (d3DTexture.MipMapped)
+        if (d3dTexture.MipMapped)
         {
             throw new NotSupportedException(
                 "This backend allocates its mip chain but only ever reads level 0, and the staging "
@@ -483,22 +483,22 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
         if (level != 0)
             throw new ArgumentOutOfRangeException(nameof(level), level, "Only level 0 is readable through this backend.");
 
-        if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > d3DTexture.Width || y + height > d3DTexture.Height)
+        if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > d3dTexture.Width || y + height > d3dTexture.Height)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(x),
-                $"The {width}x{height} region at ({x}, {y}) does not fit the {d3DTexture.Width}x{d3DTexture.Height} texture."
+                $"The {width}x{height} region at ({x}, {y}) does not fit the {d3dTexture.Width}x{d3dTexture.Height} texture."
             );
         }
 
-        var rowBytes = width * BytesPerPixel(d3DTexture.Format);
+        var rowBytes = width * BytesPerPixel(d3dTexture.Format);
         var required = rowBytes * height;
 
         if (destination.Length < required)
         {
             throw new ArgumentException(
                 $"Destination holds {destination.Length} bytes; {required} are required for {width}x{height} "
-                + $"of {d3DTexture.Format}.",
+                + $"of {d3dTexture.Format}.",
                 nameof(destination)
             );
         }
@@ -509,7 +509,7 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
             Height = (uint)height,
             MipLevels = 1,
             ArraySize = 1,
-            Format = d3DTexture.Format.ToDxgiFormat(),
+            Format = d3dTexture.Format.ToDxgiFormat(),
             SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
             Usage = D3D11_USAGE.D3D11_USAGE_STAGING,
             BindFlags = 0,
@@ -520,7 +520,7 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
         ID3D11Texture2D* staging = null;
         D3D11Interop.Check(
             Device->CreateTexture2D(&stagingDesc, null, &staging),
-            $"CreateTexture2D (staging, {width}x{height} {d3DTexture.Format})"
+            $"CreateTexture2D (staging, {width}x{height} {d3dTexture.Format})"
         );
 
         try
@@ -543,7 +543,7 @@ public sealed unsafe class D3D11GraphicsDevice : IGraphicsDevice
                 0,
                 0,
                 0,
-                (ID3D11Resource*)d3DTexture.Texture,
+                (ID3D11Resource*)d3dTexture.Texture,
                 0,
                 &box
             );

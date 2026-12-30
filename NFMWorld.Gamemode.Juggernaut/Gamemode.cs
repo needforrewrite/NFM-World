@@ -1,5 +1,6 @@
 using JetBrains.Annotations;
 using NFMWorld.Gamemode.Juggernaut;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -40,7 +41,7 @@ public class JuggernautServerGamemode(
     Dictionary<string, object>? config = null
 ) : MatchServerGamemode(parameters, context, gamemodeId, config)
 {
-    private int[] _reign = [];
+    private int[] _reign = Array.Empty<int>();
 
     public override int DurationSeconds => Option("minutes", 5, 1, 30) * 60;
 
@@ -162,9 +163,10 @@ public class JuggernautGamemode(
     public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
         => State?.Focus == player.Index || State?.Focus == target.Index;
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
+    {
         Readout("JUGGERNAUT", () => State is not { Focus: >= 0 } state ? "-"
             : state.Focus == ClientPlayer?.Index ? "YOU!" : NameOf(state.Focus), () => JuggernautRules.Gold),
         Readout("YOUR REIGN", () => Clock(Own?.Score ?? 0))
-    ];
+    };
 }

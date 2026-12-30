@@ -12,10 +12,10 @@ public delegate int InterceptCallback(ref Event? @event, ref Address address, Re
 /// <summary>Managed <c>ENetEvent</c>.</summary>
 public struct Event
 {
-    private readonly EventType _type;
+    private EventType _type;
     private Peer _peer;
-    private readonly byte _channelId;
-    private readonly uint _data;
+    private byte _channelId;
+    private uint _data;
     private Packet _packet;
 
     internal Event(EventType type, PeerImpl peer, uint data = 0, byte channelId = 0, Packet packet = default)
@@ -45,7 +45,7 @@ public struct Event
 /// </summary>
 public sealed class Host : IDisposable
 {
-    private PeerImpl[] _peers = [];
+    private PeerImpl[] _peers;
     private Socket? _socket;
     private bool _dualMode;
     private bool _created;
@@ -72,6 +72,10 @@ public sealed class Host : IDisposable
     internal byte[] ReceivedData = [];
     internal int ReceivedDataLength;
 
+    public Host()
+    {
+        _peers = [];
+    }
 
     internal PeerImpl[] Peers => _peers;
 
@@ -659,7 +663,7 @@ public sealed class Host : IDisposable
             return 0;
         }
 
-        var micros = (int)Math.Min(timeoutMs * 1000, int.MaxValue);
+        var micros = (int)Math.Min((long)timeoutMs * 1000, int.MaxValue);
 
         try
         {
@@ -838,6 +842,10 @@ public sealed class Host : IDisposable
 
                     return 1;
                 }
+
+                default:
+
+                    break;
             }
         }
 
@@ -1198,14 +1206,14 @@ public sealed class Host : IDisposable
             return -1;
 
         var unsequencedGroup = (uint)command.UnsequencedGroup;
-        var index = unsequencedGroup % PeerConstants.UnsequencedWindowSize;
+        var index = unsequencedGroup % (uint)PeerConstants.UnsequencedWindowSize;
 
         if (unsequencedGroup < peer.IncomingUnsequencedGroup)
             unsequencedGroup += 0x10000;
 
         if (unsequencedGroup
-            >= peer.IncomingUnsequencedGroup
-            + (PeerConstants.FreeUnsequencedWindows * PeerConstants.UnsequencedWindowSize))
+            >= (uint)peer.IncomingUnsequencedGroup
+            + (uint)(PeerConstants.FreeUnsequencedWindows * PeerConstants.UnsequencedWindowSize))
             return 0;
 
         unsequencedGroup &= 0xFFFF;
@@ -2041,7 +2049,7 @@ public sealed class Host : IDisposable
         {
             if (CommandCount >= MaximumPacketCommands
                 || BufferCount >= BufferMaximum
-                || peer.Mtu - PacketSize < Protocol.CommandSizes[(int)CommandType.Acknowledge])
+                || (long)peer.Mtu - PacketSize < Protocol.CommandSizes[(int)CommandType.Acknowledge])
             {
                 peer.ContinueSending = true;
 
@@ -2131,6 +2139,7 @@ public sealed class Host : IDisposable
         OutgoingCommand? outgoingCommand = null;
         Channel? channel = null;
         ushort reliableWindow = 0;
+        int commandSize;
         var windowWrap = false;
         var canPing = true;
 
@@ -2218,13 +2227,13 @@ public sealed class Host : IDisposable
                 canPing = false;
             }
 
-            int commandSize = Protocol.CommandSize(outgoingCommand.Command.Command);
+            commandSize = Protocol.CommandSize(outgoingCommand.Command.Command);
 
             if (CommandCount >= MaximumPacketCommands
                 || BufferCount + 1 >= BufferMaximum
-                || peer.Mtu - PacketSize < commandSize
+                || (long)peer.Mtu - PacketSize < commandSize
                 || (outgoingCommand.Packet is not null
-                    && unchecked((ushort)(peer.Mtu - PacketSize))
+                    && unchecked((ushort)((long)peer.Mtu - PacketSize))
                     < unchecked((ushort)(commandSize + outgoingCommand.FragmentLength))))
             {
                 peer.ContinueSending = true;
@@ -2376,7 +2385,7 @@ public sealed class Host : IDisposable
                      || CheckOutgoingCommands(peer) != 0)
                     && peer.SentReliableCommands.IsEmpty
                     && TimeDifference(ServiceTime, peer.LastReceiveTime) >= peer.PingIntervalValue
-                    && peer.Mtu - PacketSize >= Protocol.CommandSizes[(int)CommandType.Ping])
+                    && (long)peer.Mtu - PacketSize >= Protocol.CommandSizes[(int)CommandType.Ping])
                 {
                     peer.Ping();
                     CheckOutgoingCommands(peer);
@@ -2451,7 +2460,7 @@ public sealed class Host : IDisposable
         var peersRemaining = (uint)ConnectedPeers;
         var dataTotal = ~0u;
         var bandwidth = ~0u;
-        uint throttle;
+        uint throttle = 0;
         uint bandwidthLimit = 0;
         var needsAdjustment = BandwidthLimitedPeers > 0;
 

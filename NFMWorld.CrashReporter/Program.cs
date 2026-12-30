@@ -141,7 +141,7 @@ namespace NFMWorld.CrashReporter
             return result;
         }
 
-        private static string CreateWindowsInputDialogScript(string errorMessage2, string errorDetails2)
+        private static string CreateWindowsInputDialogScript(string errorMessage, string errorDetails)
         {
             return
                 """

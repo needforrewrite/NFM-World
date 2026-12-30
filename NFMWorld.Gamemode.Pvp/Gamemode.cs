@@ -7,6 +7,7 @@ using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Hud;
+using f64Vector3 = FixedMathSharp.Vector3d;
 
 [assembly: Gamemode(
     Name = "PvP",
@@ -164,7 +165,7 @@ public class PvpGamemode : PluginGamemode
     private ConvergingWalls _walls = ConvergingWalls.Off;
     private bool _wallsBegun;
 
-    private readonly PhysicsController _physics;
+    private PhysicsController _physics;
 
     public PvpGamemode(
         ClientGamemodeParameters clientGamemodeParameters,
@@ -423,7 +424,7 @@ public class PvpGamemode : PluginGamemode
                 HudState.RespawnSeconds = -1;
 
                 if (respawns
-                    && ClientPlayer is { Car.Wasted: true } respawning
+                    && ClientPlayer is { Car: { Wasted: true } } respawning
                     && (uint)respawning.Index < (uint)_respawnTicks.Length)
                 {
                     var required = (int)Math.Ceiling(3 * Physics.TargetTps);

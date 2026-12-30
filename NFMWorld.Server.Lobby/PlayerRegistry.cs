@@ -114,11 +114,11 @@ public class PlayerRegistry
         public string Vehicle { get; set; } = "nfmm/radicalone";
         public Color3 Color { get; set; }
         public Color3?[]? CarColors { get; set; }
-        public WheelAppearance? Wheels { get; set; }
+        public NFMWorldLibrary.Util.WheelAppearance? Wheels { get; set; }
 
         /// <summary>What may be relayed: <see cref="RequestedCosmetics"/> restricted to <see cref="Entitlements"/>.</summary>
-        public CarCosmetics? Cosmetics { get; set; }
-        public CarCosmetics? RequestedCosmetics { get; set; }
+        public NFMWorldLibrary.Util.CarCosmetics? Cosmetics { get; set; }
+        public NFMWorldLibrary.Util.CarCosmetics? RequestedCosmetics { get; set; }
         public NFMWorldLibrary.Cosmetics.CosmeticItem[] Entitlements { get; set; } = [];
         public long EntitlementsExpireAt { get; set; }
         public Task? EntitlementsFetch { get; set; }

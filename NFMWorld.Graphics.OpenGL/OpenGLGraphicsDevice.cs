@@ -4,8 +4,11 @@ namespace NFMWorld.Graphics.OpenGL;
 
 public class OpenGLGraphicsDevice : IGraphicsDevice
 {
+    private readonly GL _gl;
+
     private OpenGLGraphicsDevice(GL gl, int backBufferWidth, int backBufferHeight)
     {
+        _gl = gl;
     }
 
     public ISwapchain Swapchain { get; }

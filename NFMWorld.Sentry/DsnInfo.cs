@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace NFMWorld.Sentry;
 
 /// <summary>
@@ -23,7 +25,7 @@ public readonly struct DsnInfo
     /// <summary>
     /// Parse a Sentry DSN string.
     /// </summary>
-    public static bool TryParse(string? dsn, out DsnInfo result)
+    public static bool TryParse(string? dsn, [NotNullWhen(true)] out DsnInfo result)
     {
         result = default;
 

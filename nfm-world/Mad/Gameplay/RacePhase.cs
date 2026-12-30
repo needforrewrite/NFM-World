@@ -308,7 +308,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     {
         // Initialize once after loading; overlays keep the same gamemode alive.
         GamemodeInstance = ReloadGamemode();
-        if (GamemodeInstance is BaseClientGamemode predictionGamemode
+        if (GamemodeInstance is BaseClientGamemode { } predictionGamemode
             && host is NetworkRaceHost { LagPredictionEnabled: true })
             predictionGamemode.SuppressRemoteSimulation = true;
         GamemodeInstance?.Begin();
@@ -382,7 +382,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             RaceState = RaceState.Finished;
 
             if (_host is NetworkRaceHost)
-                _ = CosmeticInventory.CheckAfterRaceAsync(GameSparker.AccountManager);
+                _ = Accounts.CosmeticInventory.CheckAfterRaceAsync(GameSparker.AccountManager);
 
             if (_finishRequested)
             {
@@ -511,7 +511,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     private void UpdateHudPresentation(BaseClientGamemode gm)
     {
         var hud = UiState.Race;
-        hud.IsPreview = SettingsView.HudPreviewActive;
+        hud.IsPreview = NFMWorld.UI.Components.SettingsView.HudPreviewActive;
         hud.Skin.Value = SettingsMenu.HudSkin;
         hud.Wasted = 0;
         hud.Opponents = 0;
@@ -597,7 +597,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
         hud.MusicTrack = playing is not null
                          && System.Environment.TickCount64 < _musicAnnounceUntilTick
                          && GetMusicTrack() is { } musicTrack
-            ? Path.GetFileNameWithoutExtension(musicTrack.Path)
+            ? System.IO.Path.GetFileNameWithoutExtension(musicTrack.Path)
             : null;
 
         if (WatchingPlayers)
@@ -865,15 +865,16 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     /// over an unordered roster would otherwise pick a different order each frame.
     /// </summary>
     private ClientSidePlayer[] OrderedPlayers(BaseClientGamemode gm)
-        => _orderedPlayers ??= [.. gm.Players
+        => _orderedPlayers ??= gm.Players
             .Where(p => !p.IsFake && p.Car is not null)
             .OrderByDescending(p => p.Info.IsClientPlayer)
             .ThenBy(p => p.Car!.Placement)
-            .ThenBy(p => p.Index)];
+            .ThenBy(p => p.Index)
+            .ToArray();
 
     /// <summary>The opponents in sidebar order: everyone in <see cref="OrderedPlayers"/> but the client.</summary>
     private ClientSidePlayer[] OrderedOpponents(BaseClientGamemode gm)
-        => _orderedOpponents ??= [.. OrderedPlayers(gm).Where(p => !p.Info.IsClientPlayer)];
+        => _orderedOpponents ??= OrderedPlayers(gm).Where(p => !p.Info.IsClientPlayer).ToArray();
 
     /// <summary>
     /// The car the arrow targets: the car locked by <see cref="Control.ArrowLock"/> when it is
@@ -963,7 +964,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
     {
         var stage = CurrentStage.Backend;
 
-        return (stage.Sx + (float)stage.Ncx / 2, stage.Sz + (float)stage.Ncz / 2);
+        return ((float)stage.Sx + (float)stage.Ncx / 2, (float)stage.Sz + (float)stage.Ncz / 2);
     }
 
     private static (float X, float Z) AverageCheckpoint(IReadOnlyList<StageObject> checkpoints)
@@ -1721,7 +1722,7 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             }
 
             if (ClientCar is { } previewCar)
-                _settingsCamera.Update(Camera, previewCar, SettingsView.CameraPreviewActive);
+                _settingsCamera.Update(Camera, previewCar, NFMWorld.UI.Components.SettingsView.CameraPreviewActive);
 
             return;
         }

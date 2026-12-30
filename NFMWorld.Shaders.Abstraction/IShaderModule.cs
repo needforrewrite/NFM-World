@@ -73,7 +73,7 @@ public sealed class ShaderReflection
     /// semantic they are given; WGSL has no semantics at all, only <c>@location</c> numbers, and the
     /// caller's layout says <c>TEXCOORD4</c>. This is the table that bridges the two.
     /// </summary>
-    public IReadOnlyList<ShaderVertexInput> VertexInputs { get; init; } = [];
+    public IReadOnlyList<ShaderVertexInput> VertexInputs { get; init; } = Array.Empty<ShaderVertexInput>();
 }
 
 /// <summary>

@@ -246,13 +246,13 @@ public partial class StageLoader
     public UnlimitedArray<Rad3dBoxDef> walls = new();
 
     [TightPackOrder(31), PluginVisible, AffectsGameplay]
-    public int maxr;
+    public int maxr = 0;
 
     [TightPackOrder(32), PluginVisible, AffectsGameplay]
     public int maxl = 100;
 
     [TightPackOrder(33), PluginVisible, AffectsGameplay]
-    public int maxt;
+    public int maxt = 0;
 
     [TightPackOrder(34), PluginVisible, AffectsGameplay]
     public int maxb = 100;
@@ -348,7 +348,7 @@ public partial class StageLoader
 
     /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
     [TightPackOrder(39), PluginVisible, AffectsGameplay]
-    public StagePhysics Physics { get; set; } = new();
+    public StagePhysics Physics { get; set; } = new StagePhysics();
 
     // Fields are stored by position, not number: a new one must take the highest order.
     [TightPackOrder(69), PluginVisible, NoGameplayEffect]
@@ -811,7 +811,8 @@ public partial class StageLoader
                 if (rest.Length >= length && RadpackReader.IsArchiveId(rest[..length].ToString()))
                 {
                     var reference = rest[..length].ToString().ToLowerInvariant();
-                    references.Add(reference);
+                    if (!references.Contains(reference))
+                        references.Add(reference);
                 }
 
                 rest = rest[RadpackReader.ArchivePrefix.Length..];
@@ -1733,7 +1734,7 @@ public partial class StageLoader
                     string folder = Utility.GetString("soundtrack", line, 0);
                     string fileName = Utility.GetString("soundtrack", line, 1);
 
-                    if (folder.Contains('.') || folder.Contains('/') || fileName.Contains("..") || fileName.Contains('/'))
+                    if (folder.Contains(".") || folder.Contains("/") || fileName.Contains("..") || fileName.Contains("/"))
                     {
                         Logging.Error("Invalid folder or file name in soundtrack() directive");
                     }
@@ -1770,7 +1771,7 @@ public partial class StageLoader
                     string folder = Utility.GetString("soundtrackremaster", line, 0);
                     string fileName = Utility.GetString("soundtrackremaster", line, 1);
 
-                    if (folder.Contains('.') || folder.Contains('/') || fileName.Contains("..") || fileName.Contains('/'))
+                    if (folder.Contains(".") || folder.Contains("/") || fileName.Contains("..") || fileName.Contains("/"))
                     {
                         Logging.Error("Invalid folder or file name in soundtrackremaster() directive");
                     }

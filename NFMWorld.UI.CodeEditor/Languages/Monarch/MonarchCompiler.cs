@@ -522,7 +522,7 @@ internal sealed class MonarchCompiler
 
     private TokenAction FullAction(string ruleName, string token, JsonElement action, JsonElement? nextElement)
     {
-        if (GetString(action, "bracket") is { } and not ("@open" or "@close"))
+        if (GetString(action, "bracket") is { } bracket and not ("@open" or "@close"))
             throw Error($"a 'bracket' attribute must be either '@open' or '@close', in rule: {ruleName}");
 
         string? next = null;
@@ -751,7 +751,7 @@ internal sealed class MonarchCompiler
             start ??= state.Name;
             var compiled = new List<MonarchRule>();
             compiler.AddRules($"tokenizer.{state.Name}", compiled, state.Value, 0);
-            tokenizer[state.Name] = [.. compiled];
+            tokenizer[state.Name] = compiled.ToArray();
         }
 
         return new MonarchLexer
@@ -818,6 +818,6 @@ internal sealed class MonarchCompiler
                 FixCase(ignoreCase, close.GetString()!)));
         }
 
-        return [.. result];
+        return result.ToArray();
     }
 }

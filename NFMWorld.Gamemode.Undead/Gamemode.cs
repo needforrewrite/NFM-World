@@ -1,4 +1,5 @@
 using JetBrains.Annotations;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -96,12 +97,13 @@ public class UndeadGamemode(
     public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
         => IsUndead(player.Index) && !IsUndead(target.Index);
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
+    {
         OwnReadout(
             "YOU ARE",
             () => ClientPlayer is not { } player ? "WATCHING" : IsUndead(player.Index) ? "UNDEAD" : "LIVING"
         ),
         CountReadout(Living),
         CountReadout(Undead)
-    ];
+    };
 }

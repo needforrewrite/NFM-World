@@ -2,7 +2,7 @@ namespace NFMWorldLibrary.Util;
 
 public static class ArrayExt
 {
-    private static readonly Random Rng = Random.Shared;
+    private static readonly System.Random Rng = System.Random.Shared;
 
     public static T[] CloneArray<T>(this T[] arr)
     {

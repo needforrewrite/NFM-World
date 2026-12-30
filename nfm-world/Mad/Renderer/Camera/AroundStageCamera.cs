@@ -10,16 +10,16 @@ public class AroundStageCamera
     private float _focus = 1f;
     private float _gofocus = 0.33f;
     private float _pitch = 67f;
-    private float _yaw;
-    private float _fallen;
-    private float _startX;
-    private float _startZ;
-    private float _targetX;
-    private float _targetY;
-    private float _targetZ;
+    private float _yaw = 0f;
+    private float _fallen = 0f;
+    private float _startX = 0f;
+    private float _startZ = 0f;
+    private float _targetX = 0f;
+    private float _targetY = 0f;
+    private float _targetZ = 0f;
 
-    private int _pointCount;
-    private int _point;
+    private int _pointCount = 0;
+    private int _point = 0;
 
     public void Reset()
     {
@@ -106,6 +106,8 @@ public class AroundStageCamera
         {
             _yaw -= 360;
         }
+
+        ;
     }
 
     private void FallIntoPlace(BackendStage stage)

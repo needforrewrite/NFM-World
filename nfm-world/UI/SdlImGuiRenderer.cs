@@ -34,7 +34,7 @@ public sealed class SdlImGuiRenderer : IDisposable
 
     // See WorldGame.AllKeys's identical Distinct() call for why - Key has aliased members
     // sharing one underlying value (e.g. Oem3 == Oemtilde).
-    private static readonly Key[] AllKeys = [.. Enum.GetValues<Key>().Where(k => (uint)k <= 0xFE).Distinct()];
+    private static readonly Key[] AllKeys = Enum.GetValues<Key>().Where(k => (uint)k <= 0xFE).Distinct().ToArray();
 
     private sealed class TextureInfo
     {
@@ -45,6 +45,7 @@ public sealed class SdlImGuiRenderer : IDisposable
     private readonly IGraphicsDevice _graphicsDevice;
     private readonly SdlWindow _window;
 
+    private readonly IShaderModule _module;
     private readonly IPipelineState _pipeline;
     private readonly ImGuiFullbrightParameters _parameters;
     private readonly ISampler _sampler;
@@ -71,16 +72,16 @@ public sealed class SdlImGuiRenderer : IDisposable
         var io = ImGui.GetIO();
         io.BackendFlags |= ImGuiBackendFlags.RendererHasTextures;
 
-        var platformIo = ImGui.GetPlatformIO();
-        platformIo.RendererTextureMaxWidth = 4096;
-        platformIo.RendererTextureMaxHeight = 4096;
+        var platformIO = ImGui.GetPlatformIO();
+        platformIO.RendererTextureMaxWidth = 4096;
+        platformIO.RendererTextureMaxHeight = 4096;
 
         var program = ImGuiFullbright.Create();
-        IShaderModule module = graphicsDevice.CreateShaderModule(program.Vertex, program.Pixel, program.Reflection);
+        _module = graphicsDevice.CreateShaderModule(program.Vertex, program.Pixel, program.Reflection);
         _pipeline = graphicsDevice.CreatePipeline(
             new PipelineDesc(
-                VertexShader: module,
-                PixelShader: module,
+                VertexShader: _module,
+                PixelShader: _module,
                 VertexLayouts: [VertexLayout],
                 BlendState: BlendStateDesc.NonPremultiplied,
                 // Depth test must stay off so ImGui always paints on top of 3D/Yoga UI content.

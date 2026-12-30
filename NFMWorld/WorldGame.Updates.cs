@@ -519,8 +519,7 @@ public partial class WorldGame
                 start.ArgumentList.Add("--");
                 foreach (var arg in args)
                     start.ArgumentList.Add(arg);
-                using var process = new Process();
-                process.StartInfo = start;
+                using var process = new Process { StartInfo = start };
 
                 lock (_pipeLock)
                 {

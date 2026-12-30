@@ -1,3 +1,4 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
@@ -138,7 +139,7 @@ public partial class AiPluginTests
 
                     if (car.TotalCheckpoint != crossings[i].Count)
                     {
-                        Assert.AreEqual(crossings[i].Count + 1, car.TotalCheckpoint, models[i]);
+                        Assert.AreEqual(crossings[i].Count + 1, (int)car.TotalCheckpoint, models[i]);
                         crossings[i].Add(tick);
                         lastProgressTick = tick;
                         if (winner < 0 && car.CurrentLap >= stage.Nlaps)
@@ -249,7 +250,7 @@ public partial class AiPluginTests
             // Gate crossings 6 and 7 in file order (idx 5 and idx 6) are the two airchecks; a launch counts as an
             // attempt when the bot leaves the ground while its next gate is one of them.
             var elevated = Enumerable.Range(0, stage.Checkpoints.Count)
-                .Where(g => Math.Abs((double)stage.Checkpoints[g].Position.Y - World.Ground) > 1200).ToArray();
+                .Where(g => Math.Abs((double)stage.Checkpoints[g].Position.Y - (double)World.Ground) > 1200).ToArray();
             // Per car and aircheck: the cleaner measure is "how many separate times did it fly with that gate next
             // before crossing it". A flight is separate when it lands on the ground for at least half a second.
             var flights = new Dictionary<(int Car, int Gate, int Lap), int>();
@@ -319,7 +320,7 @@ public partial class AiPluginTests
 
                     if (inFlight[i] && groundTicks[i] >= 30)
                         inFlight[i] = false;
-                    lastTotal[i] = car.TotalCheckpoint;
+                    lastTotal[i] = (int)car.TotalCheckpoint;
                 }
             }
 
@@ -1109,7 +1110,7 @@ public partial class AiPluginTests
             var previousTotals = new int[gamemode.Players.Count];
             var gateTicks = new string[gamemode.Players.Count];
             var lastProgressTick = new int[gamemode.Players.Count];
-            Array.Fill(lastProgressTick, -1);
+            System.Array.Fill(lastProgressTick, -1);
 
             foreach (var slot in botSlots)
             {
@@ -1120,7 +1121,7 @@ public partial class AiPluginTests
 
             var completed = new bool[gamemode.Players.Count];
             var finishTick = new int[gamemode.Players.Count];
-            Array.Fill(finishTick, -1);
+            System.Array.Fill(finishTick, -1);
             var completionCount = 0;
             var doneLap = false;
             var winningSlot = -1;

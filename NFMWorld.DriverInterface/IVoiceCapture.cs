@@ -10,12 +10,17 @@ public interface IVoiceCapture
 }
 
 /// <summary>Thread-safe PCM ring for capture callbacks; drop-oldest on overflow.</summary>
-public sealed class PcmRingBuffer(int capacitySamples = 48000)
+public sealed class PcmRingBuffer
 {
-    private readonly short[] _buffer = new short[capacitySamples];
+    private readonly short[] _buffer;
     private readonly Lock _lock = new();
     private int _head;
     private int _count;
+
+    public PcmRingBuffer(int capacitySamples = 48000)
+    {
+        _buffer = new short[capacitySamples];
+    }
 
     public void Write(ReadOnlySpan<short> samples)
     {

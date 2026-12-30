@@ -112,16 +112,15 @@ public class EditorControlsTests
     {
         var selected = 0;
         using var mounted = Renderer.Mount(() => Sx.View(
-                style: () => Sx.Styles(width: 240, height: 200, flexDirection: FlexDirection.Column),
-                children: Controls.Dropdown(
-                    () => ["First", "Second", "Third"],
-                    () => selected,
-                    index => selected = index,
-                    compact: compact,
-                    compactOptions: compact
-                )
+            style: () => Sx.Styles(width: 240, height: 200, flexDirection: FlexDirection.Column),
+            children: Controls.Dropdown(
+                () => ["First", "Second", "Third"],
+                () => selected,
+                index => selected = index,
+                compact: compact,
+                compactOptions: compact
             )
-        );
+        ));
         var root = (View)mounted.Root;
         var size = new Vector2(240, 200);
         root.LayoutAndRender(size);
@@ -149,31 +148,28 @@ public class EditorControlsTests
         var tabs = new Signal<int[]>([0]);
         ScrollView strip = null!;
         using var mounted = Renderer.Mount(() => Sx.View(
-                style: () => Sx.Styles(width: 400, height: 30, flexDirection: FlexDirection.Row),
-                children:
+            style: () => Sx.Styles(width: 400, height: 30, flexDirection: FlexDirection.Row),
+            children:
             [
-                strip = EditorControls.ScrollableDocumentTabs(
-                    Sx.For(
-                        each: () => tabs.Value,
-                        row: (tab, _) => EditorControls.DocumentTab(
-                            () => $"Stage {tab}",
-                            () => selected == tab,
-                            () => selected = tab,
-                            () => closes++
-                        )
+                strip = EditorControls.ScrollableDocumentTabs(Sx.For(
+                    each: () => tabs.Value,
+                    row: (tab, _) => EditorControls.DocumentTab(
+                        () => $"Stage {tab}",
+                        () => selected == tab,
+                        () => selected = tab,
+                        () => closes++
                     )
-                ),
+                )),
                 Sx.View(style: () => Sx.Styles(width: 26, flexShrink: 0))
             ]
-            )
-        );
+        ));
         var root = (View)mounted.Root;
         var size = new Vector2(400, 30) * scale;
         root.LayoutAndRender(size);
         Assert.AreEqual(0f, strip.ScrollableWidth);
         Assert.AreEqual(strip.LayoutPaddingSize.Y, strip.LayoutContentSize.Y, 0.01f);
 
-        tabs.Value = [.. Enumerable.Range(0, 8)];
+        tabs.Value = Enumerable.Range(0, 8).ToArray();
         Renderer.Flush();
         root.LayoutAndRender(size);
         Assert.IsTrue(strip.ScrollableWidth > 120);
@@ -197,31 +193,29 @@ public class EditorControlsTests
         var bottom = strip.LayoutPaddingPosition.Y + strip.LayoutPaddingSize.Y;
         var start = new Vector2(25, bottom - 3);
         root.DispatchMousePressed(new BaseMouseEvent(start, MouseButton.Primary, MouseButtons.Primary, false, false, false));
-        root.DispatchMouseDragged(
-            new BaseMouseDragEvent(
-                start,
-                new Vector2(size.X - 1, bottom + 15),
-                (byte)MouseButton.Primary,
-                MouseButtons.Primary,
-                false,
-                false,
-                false
-            )
+        root.DispatchMouseDragged(new BaseMouseDragEvent(
+            start,
+            new Vector2(size.X - 1, bottom + 15),
+            (byte)MouseButton.Primary,
+            MouseButtons.Primary,
+            false,
+            false,
+            false
+        )
         );
         Assert.AreEqual(strip.ScrollableWidth, strip.ScrollLeft, 0.01f);
         Assert.AreEqual(-1, selected);
         Assert.AreEqual(0, closes);
 
         root.LayoutAndRender(size);
-        root.DispatchMousePressed(
-            new BaseMouseEvent(
-                new Vector2(30, 8),
-                MouseButton.Primary,
-                MouseButtons.Primary,
-                false,
-                false,
-                false
-            )
+        root.DispatchMousePressed(new BaseMouseEvent(
+            new Vector2(30, 8),
+            MouseButton.Primary,
+            MouseButtons.Primary,
+            false,
+            false,
+            false
+        )
         );
         Assert.IsTrue(selected > 0);
 

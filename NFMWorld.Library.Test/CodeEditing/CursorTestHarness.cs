@@ -31,7 +31,7 @@ public sealed class CursorTokenizer
     public List<List<StandardTokenType>> Tokenize(IReadOnlyList<string> lines)
     {
         if (_kind == Kind.None)
-            return [.. lines.Select(l => Enumerable.Repeat(StandardTokenType.Other, l.Length).ToList())];
+            return lines.Select(l => Enumerable.Repeat(StandardTokenType.Other, l.Length).ToList()).ToList();
 
         if (_kind == Kind.AutoClosing)
         {
@@ -358,9 +358,9 @@ public sealed class CursorTestEditor
     }
 
     public void SetPosition(int line, int column) =>
-        SetSelections(Selection.Collapsed(CursorPositions.Pos(line, column)));
+        SetSelections(new[] { Selection.Collapsed(CursorPositions.Pos(line, column)) });
 
-    public void SetSelection(Selection selection) => SetSelections(selection);
+    public void SetSelection(Selection selection) => SetSelections(new[] { selection });
 
     public TextPosition Position => Cursors.Primary.Position;
 
@@ -373,7 +373,7 @@ public sealed class CursorTestEditor
     {
         var actual = string.Join(";", Selections.Select(CursorPositions.FmtSel));
         var wanted = string.Join(";", expected.Select(CursorPositions.FmtSel));
-        Assert.AreEqual(wanted, actual);
+        Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual(wanted, actual);
     }
 
     // Navigation

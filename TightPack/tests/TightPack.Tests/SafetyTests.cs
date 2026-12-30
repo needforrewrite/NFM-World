@@ -127,7 +127,7 @@ public sealed class SafetyTests
     /// <summary>A writer that never provides more than it was told to.</summary>
     private sealed class TinyBufferWriter(int capacity) : IBufferWriter<byte>
     {
-        private readonly byte[] _buffer = new byte[capacity];
+        private byte[] _buffer = new byte[capacity];
 
         public void Advance(int count)
         {

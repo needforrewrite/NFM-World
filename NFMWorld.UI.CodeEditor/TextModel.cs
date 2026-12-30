@@ -187,7 +187,7 @@ public sealed class TextModel
     }
 
     /// <summary>Applies edits as one undo step; null when the ranges overlap.</summary>
-    public Patch? Edit(IEnumerable<(OffsetRange Range, string Text)> edits) => EditFrom(edits);
+    public Patch? Edit(IEnumerable<(OffsetRange Range, string Text)> edits) => EditFrom(edits, null, null);
 
     /// <summary>
     /// Applies edits on behalf of <paramref name="source"/>. With a <paramref name="group"/>,

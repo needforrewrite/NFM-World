@@ -33,29 +33,41 @@ namespace NFMWorld.FNA3D
         /// <summary>
         /// Returns the x coordinate of the left edge of this <see cref="Rectangle"/>.
         /// </summary>
-        public int Left => X;
+        public int Left
+        {
+            get { return X; }
+        }
 
         /// <summary>
         /// Returns the x coordinate of the right edge of this <see cref="Rectangle"/>.
         /// </summary>
-        public int Right => (X + Width);
+        public int Right
+        {
+            get { return (X + Width); }
+        }
 
         /// <summary>
         /// Returns the y coordinate of the top edge of this <see cref="Rectangle"/>.
         /// </summary>
-        public int Top => Y;
+        public int Top
+        {
+            get { return Y; }
+        }
 
         /// <summary>
         /// Returns the y coordinate of the bottom edge of this <see cref="Rectangle"/>.
         /// </summary>
-        public int Bottom => (Y + Height);
+        public int Bottom
+        {
+            get { return (Y + Height); }
+        }
 
         /// <summary>
         /// The top-left coordinates of this <see cref="Rectangle"/>.
         /// </summary>
         public Point Location
         {
-            get => new Point(X, Y);
+            get { return new Point(X, Y); }
             set
             {
                 X = value.X;
@@ -70,16 +82,25 @@ namespace NFMWorld.FNA3D
         /// If <see cref="Width"/> or <see cref="Height"/> is an odd number,
         /// the center point will be rounded down.
         /// </remarks>
-        public Point Center => new(
-            X + (Width / 2),
-            Y + (Height / 2)
-        );
+        public Point Center
+        {
+            get
+            {
+                return new Point(
+                    X + (Width / 2),
+                    Y + (Height / 2)
+                );
+            }
+        }
 
         /// <summary>
         /// Whether or not this <see cref="Rectangle"/> has a width and
         /// height of 0, and a position of (0, 0).
         /// </summary>
-        public bool IsEmpty => ((Width == 0) && (Height == 0) && (X == 0) && (Y == 0));
+        public bool IsEmpty
+        {
+            get { return ((Width == 0) && (Height == 0) && (X == 0) && (Y == 0)); }
+        }
 
         #endregion
 
@@ -88,21 +109,30 @@ namespace NFMWorld.FNA3D
         /// <summary>
         /// Returns a <see cref="Rectangle"/> with X=0, Y=0, Width=0, and Height=0.
         /// </summary>
-        public static Rectangle Empty => emptyRectangle;
+        public static Rectangle Empty
+        {
+            get { return emptyRectangle; }
+        }
 
         #endregion
 
         #region Internal Properties
 
-        internal string DebugDisplayString => string.Concat(
-            X.ToString(),
-            " ",
-            Y.ToString(),
-            " ",
-            Width.ToString(),
-            " ",
-            Height.ToString()
-        );
+        internal string DebugDisplayString
+        {
+            get
+            {
+                return string.Concat(
+                    X.ToString(),
+                    " ",
+                    Y.ToString(),
+                    " ",
+                    Width.ToString(),
+                    " ",
+                    Height.ToString()
+                );
+            }
+        }
 
         #endregion
 
@@ -132,7 +162,7 @@ namespace NFMWorld.FNA3D
 
         #region Private Static Fields
 
-        private static Rectangle emptyRectangle = new();
+        private static Rectangle emptyRectangle = new Rectangle();
 
         #endregion
 
@@ -319,7 +349,8 @@ namespace NFMWorld.FNA3D
 
         public static Rectangle Intersect(Rectangle value1, Rectangle value2)
         {
-            Intersect(ref value1, ref value2, out Rectangle rectangle);
+            Rectangle rectangle;
+            Intersect(ref value1, ref value2, out rectangle);
 
             return rectangle;
         }
@@ -332,21 +363,21 @@ namespace NFMWorld.FNA3D
         {
             if (value1.Intersects(value2))
             {
-                int rightSide = Math.Min(
+                int right_side = Math.Min(
                     value1.X + value1.Width,
                     value2.X + value2.Width
                 );
-                int leftSide = Math.Max(value1.X, value2.X);
-                int topSide = Math.Max(value1.Y, value2.Y);
-                int bottomSide = Math.Min(
+                int left_side = Math.Max(value1.X, value2.X);
+                int top_side = Math.Max(value1.Y, value2.Y);
+                int bottom_side = Math.Min(
                     value1.Y + value1.Height,
                     value2.Y + value2.Height
                 );
                 result = new Rectangle(
-                    leftSide,
-                    topSide,
-                    rightSide - leftSide,
-                    bottomSide - topSide
+                    left_side,
+                    top_side,
+                    right_side - left_side,
+                    bottom_side - top_side
                 );
             }
             else

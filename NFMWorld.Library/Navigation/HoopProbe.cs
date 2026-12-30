@@ -1,7 +1,9 @@
+using FixedMathSharp;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Helpers;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Navigation;
 
@@ -86,7 +88,7 @@ internal struct HoopFlight(StageObject hoop)
 }
 
 /// <summary>Finds the takeoff speeds at which one car model flies through a hoop from one ramp.</summary>
-internal sealed class HoopProbe(BackendStage stage, BackendCar template, HoopRamp lane)
+internal sealed class HoopProbe
 {
     private const int SlowestTrial = 100;
     private const int TrialStep = 20;
@@ -94,7 +96,9 @@ internal sealed class HoopProbe(BackendStage stage, BackendCar template, HoopRam
     private const int TicksPerTrial = 400;
     private const double RunUp = 2500;
 
-    private readonly Rad3d _model = template.Rad;
+    private readonly BackendStage _stage;
+    private readonly Rad3d _model;
+    private readonly HoopRamp _lane;
     private readonly bool[] _hits = new bool[Trials];
     private BackendCar? _car;
     private HoopFlight _flight;
@@ -102,6 +106,13 @@ internal sealed class HoopProbe(BackendStage stage, BackendCar template, HoopRam
     private int _trial;
     private int _tick;
     private bool _flying;
+
+    public HoopProbe(BackendStage stage, BackendCar template, HoopRamp lane)
+    {
+        _stage = stage;
+        _model = template.Rad;
+        _lane = lane;
+    }
 
     public bool Done => _trial >= Trials;
 
@@ -128,13 +139,13 @@ internal sealed class HoopProbe(BackendStage stage, BackendCar template, HoopRam
     private void Step()
     {
         var car = _car ??= StartTrial();
-        double dx = (double)lane.Ramp.DX, dz = (double)lane.Ramp.DZ;
+        double dx = (double)_lane.Ramp.DX, dz = (double)_lane.Ramp.DZ;
         double want = SlowestTrial + _trial * TrialStep;
         var physics = car.CarPhysics;
         var step = car.Position - _last;
         _last = car.Position;
         var grounded = physics.Mtouch || physics.Wtouch || physics.OnGroundPlane;
-        var along = (double)(car.Position.X - lane.Ramp.Lip.X) * dx + (double)(car.Position.Z - lane.Ramp.Lip.Z) * dz;
+        var along = (double)(car.Position.X - _lane.Ramp.Lip.X) * dx + (double)(car.Position.Z - _lane.Ramp.Lip.Z) * dz;
 
         if (_flying && grounded || car.Wasted || ++_tick > TicksPerTrial)
         {
@@ -165,7 +176,7 @@ internal sealed class HoopProbe(BackendStage stage, BackendCar template, HoopRam
             control.Left = control.Right = control.Handb = false;
         }
 
-        car.Drive(stage);
+        car.Drive(_stage);
 
         if (!FixHoopHelper.IsInRange(_flight.Hoop, car.Position, StageTriggerBounds.FixHalfDepth))
             return;
@@ -175,13 +186,13 @@ internal sealed class HoopProbe(BackendStage stage, BackendCar template, HoopRam
 
     private BackendCar StartTrial()
     {
-        var ramp = lane.Ramp;
+        var ramp = _lane.Ramp;
         var x = ramp.Lip.X - ramp.DX * (fix64)RunUp;
         var z = ramp.Lip.Z - ramp.DZ * (fix64)RunUp;
         // Start on the surface that leads up to the lip.
         fix64 y = World.Ground;
 
-        foreach (var support in stage.Navigation.ProbeSupportsAt(x, z))
+        foreach (var support in _stage.Navigation.ProbeSupportsAt(x, z))
             if (!support.Blocked && support.Y > ramp.Lip.Y && support.Y < y)
                 y = support.Y;
         var car = new BackendCar(_model, 99, 0, 0, false) { DamagesStageObjects = false };
@@ -196,7 +207,7 @@ internal sealed class HoopProbe(BackendStage stage, BackendCar template, HoopRam
             )
         );
         car.CarPhysics.Speed = (fix64)(SlowestTrial + _trial * TrialStep);
-        _flight = new HoopFlight(stage.FixHoops[lane.Hoop]);
+        _flight = new HoopFlight(_stage.FixHoops[_lane.Hoop]);
         _last = car.Position;
         _tick = 0;
         _flying = false;

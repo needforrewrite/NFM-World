@@ -179,7 +179,7 @@ public sealed class SentryUploader : IDisposable
             waitTask.Wait(ct);
 
             if (!reader.TryRead(out first))
-                return [.. _emptyBatch]; // Channel completed
+                return _emptyBatch.ToList(); // Channel completed
         }
 
         batch.Add(first);

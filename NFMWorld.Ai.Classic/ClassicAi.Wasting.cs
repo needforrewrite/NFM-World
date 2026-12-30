@@ -1,3 +1,5 @@
+using FixedMathSharp;
+using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Gamemodes;
 
 namespace NFMWorld.Ai.Classic;

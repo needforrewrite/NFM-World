@@ -1,3 +1,4 @@
+using System.Numerics;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 

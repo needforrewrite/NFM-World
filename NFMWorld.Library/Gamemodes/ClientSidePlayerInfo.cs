@@ -14,7 +14,7 @@ public partial class ClientSidePlayerInfo
 {
     [PluginVisible] public required string PlayerName { get; init; } = "Player";
     [PluginVisible] public required string CarName { get; init; } = "nfmm/radicalone";
-    [PluginVisible] public required Color3 Color { get; init; } = new(255, 0, 0);
+    [PluginVisible] public required Color3 Color { get; init; } = new Color3(255, 0, 0);
     [PluginVisible] public Color3?[]? CarColors { get; init; }
     [PluginVisible] public NFMWorldLibrary.Util.WheelAppearance? Wheels { get; init; }
     [PluginVisible] public NFMWorldLibrary.Util.CarCosmetics? Cosmetics { get; init; }

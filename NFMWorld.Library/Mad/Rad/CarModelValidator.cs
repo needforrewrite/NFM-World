@@ -1,3 +1,5 @@
+using NFMWorldLibrary.FixedMath;
+
 namespace NFMWorldLibrary.Rad;
 
 /// <summary>

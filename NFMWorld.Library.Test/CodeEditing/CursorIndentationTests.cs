@@ -14,7 +14,7 @@ public class CursorIndentationTests
     }
 
     private static CursorTestEditor Ts(string[] text) =>
-        Editor(text, TypescriptTestLanguage(), AutoIndent.Full);
+        Editor(text, TypescriptTestLanguage(), NFMWorld.Reactor.CodeEditing.AutoIndent.Full);
 
     [TestMethod]
     public void Issue208215IndentAfterArrowFunction()
@@ -84,7 +84,7 @@ public class CursorIndentationTests
             "            });",
             "    }",
             "}",
-        ], TypescriptTestLanguage(), AutoIndent.Advanced);
+        ], TypescriptTestLanguage(), NFMWorld.Reactor.CodeEditing.AutoIndent.Advanced);
         ed.SetSelection(Sel(7, 6, 7, 6));
         ed.TypeKeyboard("\n");
         Assert.AreEqual(
@@ -105,7 +105,7 @@ public class CursorIndentationTests
     [TestMethod]
     public void Issue115304IndentBlockCommentOnEnter()
     {
-        var ed = Editor(["/** */", "function f() {}"], TypescriptTestLanguage(), AutoIndent.Advanced);
+        var ed = Editor(["/** */", "function f() {}"], TypescriptTestLanguage(), NFMWorld.Reactor.CodeEditing.AutoIndent.Advanced);
         ed.SetSelection(Sel(1, 4, 1, 4));
         ed.TypeKeyboard("\n");
         Assert.AreEqual(string.Join("\n", "/**", " * ", " */", "function f() {}"), ed.Value);
@@ -188,7 +188,7 @@ public class CursorIndentationTests
     [TestMethod]
     public void Issue198350InOrWhenIncorrectlyMatchNonKeywordsForRuby()
     {
-        var ed = Editor([""], RubyTestLanguage(), AutoIndent.Full);
+        var ed = Editor([""], RubyTestLanguage(), NFMWorld.Reactor.CodeEditing.AutoIndent.Full);
         ed.TypeRaw("def foo\n        i");
         ed.TypeKeyboard("n");
         Assert.AreEqual("def foo\n        in", ed.Value);
@@ -205,7 +205,7 @@ public class CursorIndentationTests
     [TestMethod]
     public void Issue199050ShouldNotIndentAfterBraceDetectedInAString()
     {
-        var ed = Editor(["preg_replace('{');"], PhpTestLanguage(), AutoIndent.Full)
+        var ed = Editor(["preg_replace('{');"], PhpTestLanguage(), NFMWorld.Reactor.CodeEditing.AutoIndent.Full)
             .WithTokenizer(CursorTokenizer.Fixed(
             [
                 new List<(int Start, StandardTokenType Type)>
@@ -227,7 +227,7 @@ public class CursorIndentationTests
         string keyboard,
         string[] expected)
     {
-        var ed = Editor(text, VbTestLanguage(), AutoIndent.Full);
+        var ed = Editor(text, VbTestLanguage(), NFMWorld.Reactor.CodeEditing.AutoIndent.Full);
         if (cursor is { } c) ed.SetSelection(Sel(c.Line, c.Column, c.Line, c.Column));
         if (typed.Length > 0) ed.TypeRaw(typed);
         ed.TypeKeyboard(keyboard);
@@ -399,7 +399,7 @@ public class CursorIndentationTests
     [TestMethod]
     public void Issue118932FullProgramIndentationFlow()
     {
-        var ed = Editor([""], VbTestLanguage(), AutoIndent.Full);
+        var ed = Editor([""], VbTestLanguage(), NFMWorld.Reactor.CodeEditing.AutoIndent.Full);
         ed.TypeRaw("Module Test");
         ed.TypeKeyboard("\n");
         Assert.AreEqual(string.Join("\n", "Module Test", "    "), ed.Value, "After Module Test");

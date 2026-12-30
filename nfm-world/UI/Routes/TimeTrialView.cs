@@ -325,7 +325,7 @@ public static class TimeTrialView
                       && state.CarName.Value.Length > 0
                       && !state.BoardBusy.Value
                       && state.BoardStatus.Value.Length == 0
-                      && state.Ghosts.Value.All(row => row.Local),
+                      && !state.Ghosts.Value.Any(row => !row.Local),
                 () => Note(() => "No posted times yet.")
             )
         );

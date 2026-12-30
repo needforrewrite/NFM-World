@@ -16,12 +16,20 @@ namespace TightPack;
 /// used to size an allocation. Nothing here reinterprets memory except <see cref="ReadBlittable{T}"/>,
 /// which is generated only for structs with a proven padding-free layout.
 /// </remarks>
-public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderState? state = null)
+public ref struct TightPackReader
 {
-    private readonly ReadOnlySpan<byte> _buffer = buffer;
-    private int _position = 0;
-    private int _depth = 0;
-    private TightPackReaderState? _state = state;
+    private readonly ReadOnlySpan<byte> _buffer;
+    private int _position;
+    private int _depth;
+    private TightPackReaderState? _state;
+
+    public TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderState? state = null)
+    {
+        _buffer = buffer;
+        _position = 0;
+        _depth = 0;
+        _state = state;
+    }
 
     public int Consumed => _position;
 
@@ -344,7 +352,7 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
             return null;
         }
 
-        return [.. GetSpan(byteLength)];
+        return GetSpan(byteLength).ToArray();
     }
 
     /// <summary>Reads a length-prefixed byte payload.</summary>
@@ -360,7 +368,7 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
             return [];
         }
 
-        return [.. GetSpan(byteLength)];
+        return GetSpan(byteLength).ToArray();
     }
 
     /// <summary>Reads a length-prefixed byte payload into <paramref name="destination"/>.</summary>

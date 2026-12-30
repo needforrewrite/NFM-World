@@ -159,7 +159,7 @@ public class RocketFxTests
                     continue;
                 var dx = xs[i] - cx;
                 var dz = zs[i] - cz;
-                farthest = MathF.Max(farthest, MathF.Sqrt(dx * dx + dz * dz));
+                farthest = System.MathF.Max(farthest, System.MathF.Sqrt(dx * dx + dz * dz));
             }
         }
 

@@ -322,6 +322,7 @@ public static class LineBreaks
                 }
             }
 
+            prevCode = code;
             prevClass = cls;
             i += 1;
         }

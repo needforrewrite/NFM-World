@@ -13,7 +13,7 @@ namespace NFMWorld.Archive.Test;
 /// <summary>Same app, but with a trusted-server key configured so results can be signed.</summary>
 public sealed class TrustedArchiveAppFactory : ArchiveAppFactory
 {
-    public static readonly byte[] Secret = [.. "test-secret-key"u8];
+    public static readonly byte[] Secret = Encoding.UTF8.GetBytes("test-secret-key");
     public const string KeyId = "lobby";
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)

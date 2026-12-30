@@ -41,7 +41,7 @@ internal static class StageRouteOrder
     {
         var repair = RepairIds(pieces);
 
-        return [.. pieces.Where(piece => IsNode(piece.Placement) && !repair.Contains(piece.Id)).Select(piece => piece.Id)];
+        return pieces.Where(piece => IsNode(piece.Placement) && !repair.Contains(piece.Id)).Select(piece => piece.Id).ToList();
     }
 
     internal static AiNodeKind InferKind(string partName)

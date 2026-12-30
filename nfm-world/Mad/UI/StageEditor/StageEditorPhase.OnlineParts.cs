@@ -1,4 +1,6 @@
+using System.Net.Http;
 using Maxine.Extensions;
+using NFMWorld.Accounts;
 using NFMWorld.Gameplay;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
@@ -36,11 +38,9 @@ public partial class StageEditorPhase
             if (generation != _onlinePartSearchGeneration || _editorDisposed)
                 return;
 
-            _onlinePartResults = [.. saved.Select(entry => entry.Asset).Where(
-                asset => ContentHashes.IsCanonical(asset.ContentHash)
-            )
+            _onlinePartResults = saved.Select(entry => entry.Asset).Where(asset => ContentHashes.IsCanonical(asset.ContentHash))
                 .DistinctBy(asset => asset.ContentHash, StringComparer.OrdinalIgnoreCase)
-                .OrderBy(asset => asset.Name, StringComparer.OrdinalIgnoreCase)];
+                .OrderBy(asset => asset.Name, StringComparer.OrdinalIgnoreCase).ToList();
             _onlinePartStatus = !GameSparker.AccountManager.LoggedIn ? "Sign in to see your saved parts."
                 : _onlinePartResults.Count == 0 ? "Save stage parts from the Archive to see them here." : "";
             foreach (var item in _onlinePartResults)

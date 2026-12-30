@@ -19,8 +19,9 @@ public class Chips : IDisposable, IImmediateRenderElement
     }
 
     private readonly CarVisual _car;
+    private readonly IGraphicsDevice _graphicsDevice;
 
-    private readonly Chip[] _chips;
+    private Chip[] _chips;
     private readonly PositionColorVertex[] _triangles;
     private int _triangleCount;
 
@@ -31,6 +32,7 @@ public class Chips : IDisposable, IImmediateRenderElement
     public Chips(CarVisual car, IGraphicsDevice graphicsDevice, int polyCapacity = 0)
     {
         _car = car;
+        _graphicsDevice = graphicsDevice;
 
         var capacity = Math.Max(_car.Mesh.Polys.Length, polyCapacity);
         _chips = new Chip[capacity];

@@ -8,13 +8,14 @@ public class SteamMultiplayerClientTransport : BaseMultiplayerClientTransport, I
 {
     private readonly ConnectionManager _client;
     private bool _isRunning = true;
+    private readonly Thread _receiveThread;
 
     public SteamMultiplayerClientTransport(SteamId serverId, int virtualport = 1)
     {
         _client = SteamNetworkingSockets.ConnectRelay<ConnectionManager>(serverId, virtualport);
         _client.Interface = this;
-        Thread receiveThread = new Thread(ReceiveLoop) { IsBackground = true };
-        receiveThread.Start();
+        _receiveThread = new Thread(ReceiveLoop) { IsBackground = true };
+        _receiveThread.Start();
     }
 
     private void ReceiveLoop()

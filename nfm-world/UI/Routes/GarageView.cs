@@ -925,7 +925,7 @@ public static partial class GarageView
                                     borderColor: SignPalette.Ink,
                                     backgroundColor: SignPalette.QuietTop
                                 ),
-                                children: [(() => CarThumbnail(UiState.Garage.CurrentCar.Value!.FileName))]
+                                children: [(Func<Node>)(() => CarThumbnail(UiState.Garage.CurrentCar.Value!.FileName))]
                             ),
                             SelectedCarHeading()
                         ]

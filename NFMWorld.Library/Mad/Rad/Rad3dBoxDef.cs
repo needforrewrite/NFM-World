@@ -23,6 +23,7 @@ public readonly partial record struct Rad3dBoxDef(
     bool NotWall,
     [property: JsonPropertyName("c"), TightPackOrder(7), PluginVisible, NoGameplayEffect]
     Color3 Color,
+    // ReSharper disable once InconsistentNaming
     [property: JsonIgnore, TightPackOrder(8), AffectsGameplay]
     float _deprecated_TractionMultiplier = 1f,
     [property: JsonPropertyName("gripmul"), TightPackOrder(9), PluginVisible, AffectsGameplay]

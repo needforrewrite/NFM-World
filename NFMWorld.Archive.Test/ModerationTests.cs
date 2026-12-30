@@ -92,7 +92,7 @@ public class ModerationTests
         using var factory = new ArchiveAppFactory();
         var (_, modToken) = await SignedInClientAsync(factory, "mod");
         await PromoteAsync(factory, "mod", UserRole.Moderator);
-        var (_, _) = await SignedInClientAsync(factory, "chief");
+        var (_, adminToken) = await SignedInClientAsync(factory, "chief");
         await PromoteAsync(factory, "chief", UserRole.Admin);
 
         var before = BannedUntil(factory, "chief");
@@ -239,7 +239,7 @@ public class ModerationTests
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+        var storage = scope.ServiceProvider.GetRequiredService<NFMWorld.Archive.FileStorage>();
         var logger = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("test");
 
         var target = await db.Users.SingleAsync(u => u.Id == id);
@@ -258,7 +258,7 @@ public class ModerationTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-            var storage = scope.ServiceProvider.GetRequiredService<FileStorage>();
+            var storage = scope.ServiceProvider.GetRequiredService<NFMWorld.Archive.FileStorage>();
             var logger = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>()
                 .CreateLogger("test");
             var target = await db.Users.SingleAsync(u => u.Id == id);

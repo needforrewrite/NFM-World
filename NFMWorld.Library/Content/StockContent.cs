@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary;
 
 namespace NFMWorldLibrary.Content;
 
@@ -114,7 +115,7 @@ public static class StockCatalog
             writer
         );
 
-        return [.. writer.WrittenSpan];
+        return writer.WrittenSpan.ToArray();
     }
 
     /// <summary>The canonical bytes for a stage, so a recording pins the exact course it ran.</summary>
@@ -247,7 +248,7 @@ public static class StockCatalog
         var writer = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(package, writer);
 
-        return [.. writer.WrittenSpan];
+        return writer.WrittenSpan.ToArray();
     }
 
     public static string HashOf(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

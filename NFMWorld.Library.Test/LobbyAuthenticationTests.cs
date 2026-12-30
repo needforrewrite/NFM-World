@@ -263,16 +263,16 @@ public class LobbyAuthenticationTests
         var lobby = new GameOrchestrator(transport, Archive(archive));
         transport.Connect(1);
         transport.Receive(1, new C2S_Authenticate { Token = "first-token" });
-        Assert.IsTrue(Reply(transport).Accepted);
+        Assert.IsTrue(Reply(transport, 1).Accepted);
 
         transport.Connect(2);
         transport.Receive(2, new C2S_Authenticate { Token = "second-token" });
 
         Assert.IsTrue(Reply(transport, 2).Accepted);
         Assert.AreEqual(42, Reply(transport, 2).AccountId);
-        Assert.IsFalse(Reply(transport).Accepted, "the older connection has to lose the account");
-        Assert.IsFalse(Reply(transport).SessionRejected, "an eviction must not invalidate the token");
-        Assert.IsNotEmpty(Reply(transport).Error);
+        Assert.IsFalse(Reply(transport, 1).Accepted, "the older connection has to lose the account");
+        Assert.IsFalse(Reply(transport, 1).SessionRejected, "an eviction must not invalidate the token");
+        Assert.IsNotEmpty(Reply(transport, 1).Error);
         CollectionAssert.AreEqual(new uint[] { 1 }, transport.Disconnected.ToArray());
 
         // One seat, held by the surviving connection.
@@ -292,7 +292,7 @@ public class LobbyAuthenticationTests
         var lobby = new GameOrchestrator(transport, Archive(new StubArchive(() => Task.FromResult(Account()))));
         transport.Connect(1);
         transport.Receive(1, new C2S_Authenticate { Token = "saved-token" });
-        Assert.IsTrue(Reply(transport).Accepted);
+        Assert.IsTrue(Reply(transport, 1).Accepted);
 
         transport.Connect(2);
         transport.Receive(2, new C2S_Authenticate { Token = "saved-token" });

@@ -1,3 +1,4 @@
+using Concentus.Enums;
 using Concentus.Structs;
 using OpusApplicationManaged = Concentus.Enums.OpusApplication;
 

@@ -116,7 +116,7 @@ public static class MultiplayerContentPolicy
                 required.Add(new PreparedContent { Id = car, Kind = (byte)AssetKind.Car });
         }
 
-        return [.. required];
+        return required.ToArray();
     }
 
     /// <summary>

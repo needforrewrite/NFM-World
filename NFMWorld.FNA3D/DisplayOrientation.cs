@@ -9,6 +9,9 @@
 
 #endregion
 
+#region Using Statements
+
+#endregion
 
 namespace NFMWorld.FNA3D
 {

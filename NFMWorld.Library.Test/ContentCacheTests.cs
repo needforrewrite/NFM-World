@@ -152,7 +152,7 @@ public class ContentCacheTests
         );
         Assert.IsEmpty(TheVFS.VFS.EnumerateFiles("archive", "*.timetrial", SearchOption.AllDirectories));
         CollectionAssert.Contains(
-            TheVFS.VFS.EnumerateFiles("archive", "*").ToArray(),
+            TheVFS.VFS.EnumerateFiles("archive", "*", SearchOption.TopDirectoryOnly).ToArray(),
             ContentCache.PathForHash(hash)
         );
         CollectionAssert.Contains(

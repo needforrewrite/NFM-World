@@ -1,3 +1,5 @@
+using System.Numerics;
+using NFMWorld.PhysicsFS;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
@@ -111,7 +113,7 @@ public class WheelSwapTests
             [new(5, -7, 0), new(5, 0, 7), new(5, 0, -7)]
         ];
 
-        return [.. faces.Select(face => new Rad3dPoly(
+        return faces.Select(face => new Rad3dPoly(
                 new Color3(10, 20, 30),
                 null,
                 PolyType.Flat,
@@ -120,7 +122,8 @@ public class WheelSwapTests
                 map is null ? face : face.Select(map).ToArray(),
                 [0, 1, 2]
             )
-        )];
+        )
+            .ToArray();
     }
 
     private static string Publish(Rad3dPoly[] polys)

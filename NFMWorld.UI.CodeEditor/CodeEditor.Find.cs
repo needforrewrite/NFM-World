@@ -1,4 +1,6 @@
 using System.Numerics;
+using Maxine.Extensions.Mathematics;
+using NFMWorld.ClayDom.Events;
 
 namespace NFMWorld.Reactor.CodeEditing;
 
@@ -259,7 +261,10 @@ public sealed partial class CodeEditor
 
             foreach (var ch in replacement)
             {
-                afterEnd = ch == '\n' ? new TextPosition(afterEnd.Row + 1, 0) : afterEnd with { Column = afterEnd.Column + 1 };
+                if (ch == '\n')
+                    afterEnd = new TextPosition(afterEnd.Row + 1, 0);
+                else
+                    afterEnd = afterEnd with { Column = afterEnd.Column + 1 };
             }
 
             var startPoint = rope.OffsetToPosition(selection.Start);
@@ -619,6 +624,13 @@ public sealed partial class CodeEditor
         ClearDefinitionLink();
     }
 
+    partial void OnOptionsChangedExtension()
+    {
+    }
+
+    partial void OnCursorMovedExtension(bool autoscroll)
+    {
+    }
 
     partial void OnModelSetExtension()
     {

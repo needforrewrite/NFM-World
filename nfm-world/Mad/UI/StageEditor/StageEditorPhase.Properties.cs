@@ -1755,7 +1755,7 @@ public partial class StageEditorPhase
 
         var draft = new Signal<string?>(null);
         TextInput? input = null;
-        input = EditorControls.NumberField(
+        input = NFMWorld.UI.Components.EditorControls.NumberField(
             Observe(() => input is { IsFocused: true } && draft.Value is { } typed
                 ? typed
                 : Read().ToString(CultureInfo.InvariantCulture)),

@@ -6,6 +6,8 @@ using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Util;
+using NFMWorldLibrary.FixedMath;
 using f64Euler = NFMWorldLibrary.FixedMath.f64Euler;
 using f64Vector3 = FixedMathSharp.Vector3d;
 using fix64 = FixedMathSharp.Fixed64;
@@ -62,7 +64,7 @@ public class RocketCompletionTests
         params Guid[] players
     )
     {
-        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         var factory = GamemodeFactory.Create("nfmm/rocket");
         var context = new ServerContext(CreateStage(laps, checkpoints));
         var server = factory.CreateServerGamemode(

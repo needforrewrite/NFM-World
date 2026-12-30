@@ -244,9 +244,9 @@ internal static class InstallLayout
 
     internal static string StatePrefix(string root)
     {
-        var local = Environment.GetFolderPath(
-            Environment.SpecialFolder.LocalApplicationData,
-            Environment.SpecialFolderOption.DoNotVerify
+        var local = System.Environment.GetFolderPath(
+            System.Environment.SpecialFolder.LocalApplicationData,
+            System.Environment.SpecialFolderOption.DoNotVerify
         );
 
         if (string.IsNullOrEmpty(local))

@@ -9,7 +9,7 @@ public static class YogaDebugger
     public static IEnumerable<Node> YogaRootsThisFrame => NodeDebugger.YogaRoot is { } root ? [root] : [];
 
     private static Vector2 _mousePosition;
-    private static readonly string slnDir = ProjectUtils.TryGetSolutionDirectory() ?? Directory.GetCurrentDirectory();
+    private static string slnDir = ProjectUtils.TryGetSolutionDirectory() ?? Directory.GetCurrentDirectory();
 
     public const int MaxPages = 2;
 
@@ -62,13 +62,13 @@ public static class YogaDebugger
 
         foreach (var root in YogaRootsThisFrame)
         {
-            DrawElementAndChildren(root, y);
+            DrawElementAndChildren(root, y, 0);
             y += 24 * (1 + (root is View box ? GetChildCount(box) : 0));
         }
 
         return;
 
-        void DrawElementAndChildren(Node visual, int y2 = 15, int depth = 0)
+        void DrawElementAndChildren(Node visual, int y = 15, int depth = 0)
         {
             if (visual is Component node)
             {
@@ -87,14 +87,14 @@ public static class YogaDebugger
                 G.SetFont(new Font(FontFamily.RobotoMono, FontStyle.Plain, 24));
                 var indent = new string(' ', depth * 2);
                 G.SetColor(color);
-                G.DrawStringOutlined(indent + layoutInfo, 12, y2, Color.White, 1f);
-                y2 += 24;
+                G.DrawStringOutlined(indent + layoutInfo, 12, y, Color.White, 1f);
+                y += 24;
             }
 
             foreach (var child in visual.VisualChildren)
             {
-                DrawElementAndChildren(child, y2, depth + 1);
-                y2 += 24 * (1 + (child is View childBox ? GetChildCount(childBox) : 0));
+                DrawElementAndChildren(child, y, depth + 1);
+                y += 24 * (1 + (child is View childBox ? GetChildCount(childBox) : 0));
             }
         }
 

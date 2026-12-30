@@ -225,7 +225,7 @@ public static class CSharpBundleEmitter
             {
                 var member = MemberName(stage.Stage);
                 var sources = sourcesByStage.TryGetValue(stage.Stage, out var s) ? s : null;
-                sb.Line("new ShaderStageSources(");
+                sb.Line($"new ShaderStageSources(");
 
                 using (sb.Indent())
                 {

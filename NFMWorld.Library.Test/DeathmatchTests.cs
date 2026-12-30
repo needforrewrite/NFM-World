@@ -86,7 +86,7 @@ public class DeathmatchTests
     [TestMethod]
     public void OwnerDeathReport_CreditsTheExistingKillerIndex()
     {
-        var (factory, server, _) = CreateServer();
+        var (factory, server, context) = CreateServer();
 
         try
         {

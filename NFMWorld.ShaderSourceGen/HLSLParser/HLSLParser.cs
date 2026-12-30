@@ -44,7 +44,7 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
 
     // ── Intrinsics ──────────────────────────────────────────────────────────
 
-    private readonly struct Intrinsic
+    private struct Intrinsic
     {
         public readonly HLSLFunction Function;
         public readonly HLSLArgument[] Arguments;
@@ -196,7 +196,7 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
 
         Float1("exp2");
 
-        return [.. list];
+        return list.ToArray();
     }
 
     private static readonly Intrinsic[] _intrinsics = BuildIntrinsics();
@@ -464,7 +464,7 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
     private readonly List<HLSLFunction> _functions = [];
     private int _numGlobals;
     private HLSLTree _tree;
-    private readonly bool _allowUndeclaredIdentifiers = default;
+    private bool _allowUndeclaredIdentifiers;
 
     private struct Variable
     {
@@ -975,7 +975,7 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
                     return true;
                 }
 
-                if (Accept(':') && !ExpectIdentifier(out var _))
+                if (Accept(':') && !ExpectIdentifier(out var sem))
                     return false;
                 else if (_tokenizer.Token != '{')
                     function.Semantic = string.FromSpan(_tokenizer.Identifier);
@@ -1270,7 +1270,8 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
 
             if (!ParseDeclarationAssignment(decl))
                 return false;
-            first ??= decl;
+            if (first == null)
+                first = decl;
             if (last != null)
                 last.NextDeclaration = decl;
             last = decl;
@@ -2020,7 +2021,7 @@ public ref struct HLSLParser(ReadOnlySpan<char> fileName, ReadOnlySpan<char> buf
         var line = LineNumber;
         stateAssignment = HLSLTree.AddNode<HLSLStateAssignment>(fileName, line);
 
-        if (!ParseStateName(isSamplerState, isPipeline, out var _, out var state))
+        if (!ParseStateName(isSamplerState, isPipeline, out var stateName, out var state))
             return false;
         stateAssignment.StateName = state.Name;
         stateAssignment.D3dRenderState = state.D3drs;

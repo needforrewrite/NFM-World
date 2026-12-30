@@ -8,14 +8,24 @@ namespace NFMWorldLibrary;
 /// A visual pose in CarFrame field order and units: position X/Y/Z, then rotation
 /// Xz, Pxy, Pzy in degrees (stored verbatim, interpolated shortest-arc per axis).
 /// This is render-only state; physics/gameplay state stays with the caller.
-public readonly struct RemotePose(fix64 x, fix64 y, fix64 z, fix64 xz, fix64 pxy, fix64 pzy)
+public readonly struct RemotePose
 {
-    public readonly fix64 X = x;
-    public readonly fix64 Y = y;
-    public readonly fix64 Z = z;
-    public readonly fix64 Xz = xz;
-    public readonly fix64 Pxy = pxy;
-    public readonly fix64 Pzy = pzy;
+    public readonly fix64 X;
+    public readonly fix64 Y;
+    public readonly fix64 Z;
+    public readonly fix64 Xz;
+    public readonly fix64 Pxy;
+    public readonly fix64 Pzy;
+
+    public RemotePose(fix64 x, fix64 y, fix64 z, fix64 xz, fix64 pxy, fix64 pzy)
+    {
+        X = x;
+        Y = y;
+        Z = z;
+        Xz = xz;
+        Pxy = pxy;
+        Pzy = pzy;
+    }
 
     public static RemotePose FromCarFrame(in CarFrame frame)
         => new(

@@ -354,7 +354,9 @@ public sealed partial class ClassicAi
         {
             if (mad.BadLanding && Sim() > _driver.LandingSloppiness)
             {
-                (_driver.StraightenPitch, _driver.StraightenRoll) = (_driver.StraightenRoll, _driver.StraightenPitch);
+                var pitch = _driver.StraightenPitch;
+                _driver.StraightenPitch = _driver.StraightenRoll;
+                _driver.StraightenRoll = pitch;
             }
 
             _driver.LandingStep = 3;

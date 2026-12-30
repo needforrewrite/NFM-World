@@ -320,8 +320,7 @@ public class SocialFeaturesTests
     [TestMethod]
     public async Task Votes_AreOnePerAccount_AndStarsAppearAtFiveVotes()
     {
-        using var factory = new ArchiveAppFactory();
-        factory.GamePreviewUrl = "https://game.example";
+        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example" };
         using var owner = Browser(factory);
         using var first = Browser(factory);
         using var second = Browser(factory);
@@ -609,7 +608,7 @@ public class SocialFeaturesTests
             new() { ["CommentBody"] = "Blocked." }
         );
         var blockedPage = await visitor.GetStringAsync($"/asset/{assetId}");
-        Assert.AreEqual(1, Regex.Count(blockedPage, "Comments are disabled\\."));
+        Assert.AreEqual(1, Regex.Matches(blockedPage, "Comments are disabled\\.").Count);
         Assert.IsFalse(blockedPage.Contains("Blocked.", StringComparison.Ordinal));
 
         // Staff may turn comments back on.
@@ -780,11 +779,13 @@ public class SocialFeaturesTests
         StringAssert.Contains(resolvedQueue, "Handled");
         StringAssert.Contains(await moderator.GetStringAsync("/moderation/reports?status=open"), "No reports in this view.");
 
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        var report = db.Reports.Single();
-        Assert.AreEqual(ReportStatus.Resolved, report.Status);
-        Assert.AreEqual("Handled", report.ResolutionNote);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+            var report = db.Reports.Single();
+            Assert.AreEqual(ReportStatus.Resolved, report.Status);
+            Assert.AreEqual("Handled", report.ResolutionNote);
+        }
     }
 
     [TestMethod]
@@ -837,7 +838,7 @@ public class SocialFeaturesTests
             var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
             CollectionAssert.AreEquivalent(
                 new[] { ReportTargetKind.Comment, ReportTargetKind.Profile },
-                db.Reports.Select(report => report.TargetKind).AsEnumerable().ToArray()
+                db.Reports.Select(report => report.TargetKind).ToArray()
             );
         }
 
@@ -878,8 +879,8 @@ public class SocialFeaturesTests
             await db.SaveChangesAsync();
         }
 
-        static int[] CardIds(string html) => [.. Regex.Matches(html, "href=\"/asset/(\\d+)\"")
-            .Select(match => int.Parse(match.Groups[1].Value))];
+        static int[] CardIds(string html) => Regex.Matches(html, "href=\"/asset/(\\d+)\"")
+            .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
 
         CollectionAssert.AreEqual(
             new[] { oldest, middle, newest },

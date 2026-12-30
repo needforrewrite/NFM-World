@@ -1,4 +1,5 @@
-﻿using NFMWorld.Accounts;
+﻿using System.Net.Http;
+using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.UI.Components;
@@ -775,8 +776,8 @@ internal sealed partial class GarageController
                 && UiState.Garage.CurrentCar.Value is { } selected
                 && AllowsCar(selected.FileName)
                 && !RadpackReader.IsArchiveId(selected.FileName)
-                && UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars)
-                .All(car => car.FileName != selected.FileName))
+                && !UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars)
+                .Any(car => car.FileName == selected.FileName))
                 AppendCarToAll(selected);
 
             foreach (var car in BackendGameSparker.cars.Values.SelectMany(cars => cars).Where(IsBrowsableCar))
@@ -870,7 +871,7 @@ internal sealed partial class GarageController
     private bool IsBrowsableCar(Rad3d car) => BackendCar.IsDrivable(car) && AllowsCar(car.FileName);
 
     private CarStatsViewModel[] DrivableViews(IEnumerable<Rad3d> cars, string collection)
-        => [.. cars
+        => cars
             .Where(car => IsBrowsableCar(car) && IsShown(car.FileName))
             .Select(car => new CarStatsViewModel(
                     car.FileName,
@@ -886,7 +887,8 @@ internal sealed partial class GarageController
                     0,
                     0
                 )
-            )];
+            )
+            .ToArray();
 
     /// <summary>Moves the highlighted car through the list the view is showing.</summary>
     private void MoveSelection(int delta)
@@ -1512,7 +1514,7 @@ internal sealed partial class GarageController
     }
 
     private static CarCollectionViewModel[] GroupSavedCars(IEnumerable<CarStatsViewModel> cars)
-        => [.. cars.GroupBy(
+        => cars.GroupBy(
             car => string.IsNullOrEmpty(car.SavedCategory) ? "Uncategorized" : car.SavedCategory,
             StringComparer.OrdinalIgnoreCase
         )
@@ -1521,7 +1523,8 @@ internal sealed partial class GarageController
                     group.Key!,
                     group.OrderBy(car => car.Name, StringComparer.OrdinalIgnoreCase).ToArray()
                 )
-            )];
+            )
+            .ToArray();
 
     private async Task<string?> UpdateSavedCarAsync(int assetId, string? category)
     {
@@ -1580,7 +1583,7 @@ internal sealed partial class GarageController
         => new(
             identity,
             asset.Name,
-            MultiplayerContentPolicy.IsStockCar(identity) ? nameof(Collection.NFMM) : GarageView.SavedCategory,
+            MultiplayerContentPolicy.IsStockCar(identity) ? Collection.NFMM.ToString() : GarageView.SavedCategory,
             0,
             0,
             0,
@@ -1736,7 +1739,7 @@ internal sealed partial class GarageController
         );
 
         if ((UiState.Garage.Category.Value == GarageView.SavedCategory || ShowsAll(UiState.Garage.Category.Value))
-            && UiState.Garage.Collections.Value.SelectMany(group => group.Cars).All(car => car.FileName != identity))
+            && !UiState.Garage.Collections.Value.SelectMany(group => group.Cars).Any(car => car.FileName == identity))
             return;
         var (_, rad) = BackendGameSparker.GetCar(identity);
 

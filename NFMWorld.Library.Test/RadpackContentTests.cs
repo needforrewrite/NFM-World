@@ -15,7 +15,7 @@ public class RadpackContentTests
         var writer = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(asset, writer);
 
-        return [.. writer.WrittenSpan];
+        return writer.WrittenSpan.ToArray();
     }
 
     private static RadpackMetadata Metadata(string name, RadpackType type)

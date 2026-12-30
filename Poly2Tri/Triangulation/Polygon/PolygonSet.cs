@@ -35,12 +35,13 @@
 ///   Replace Add(Polygon) with exposed container?
 ///   Replace entire class with HashSet<Polygon> ?
 
+using System.Collections.Generic;
 
 namespace Poly2Tri
 {
     public class PolygonSet
     {
-        protected List<Polygon> _polygons = [];
+        protected List<Polygon> _polygons = new List<Polygon>();
 
         public PolygonSet()
         {
@@ -56,6 +57,9 @@ namespace Poly2Tri
             _polygons.Add(p);
         }
 
-        public IEnumerable<Polygon> Polygons => _polygons;
+        public IEnumerable<Polygon> Polygons
+        {
+            get { return _polygons; }
+        }
     }
 }

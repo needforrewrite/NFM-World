@@ -877,7 +877,8 @@ public static class SettingsView
                     onSelect,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Row(
@@ -913,7 +914,8 @@ public static class SettingsView
                             onSelect1,
                             "",
                             220,
-                            compact: true
+                            compact: true,
+                            null
                         );
                     }
                 )
@@ -926,12 +928,13 @@ public static class SettingsView
                     onSelect2,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "VSync",
-                Controls.Checkbox(() => config.Value?.Vsync ?? false, onToggle)
+                Controls.Checkbox(() => config.Value?.Vsync ?? false, onToggle, null)
             ),
             Row(
                 "FPS Limit",
@@ -948,7 +951,8 @@ public static class SettingsView
                     onSelect3,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Sx.Show(
@@ -968,7 +972,8 @@ public static class SettingsView
                     onSelect4,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Row(
@@ -979,7 +984,8 @@ public static class SettingsView
                     onSelect5,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Row(
@@ -990,18 +996,19 @@ public static class SettingsView
                     onSelect6,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Weather Effects",
-                Controls.Checkbox(() => config.Value?.WeatherEffects ?? true, onToggle1)
+                Controls.Checkbox(() => config.Value?.WeatherEffects ?? true, onToggle1, null)
             ),
             Divider(),
             Section("Advanced"),
             Row(
                 "Low Latency",
-                Controls.Checkbox(() => config.Value?.LowLatency ?? false, onToggle2)
+                Controls.Checkbox(() => config.Value?.LowLatency ?? false, onToggle2, null)
             ),
             Row(
                 "Outline Width",
@@ -1010,21 +1017,22 @@ public static class SettingsView
             ),
             Row(
                 "Transparent Glass",
-                Controls.Checkbox(() => config.Value?.TransparentGlass ?? true, onToggle3)
+                Controls.Checkbox(() => config.Value?.TransparentGlass ?? true, onToggle3, null)
             ),
             Row(
                 "Pixel Outlines",
-                Controls.Checkbox(() => config.Value?.PixelOutlines ?? false, onToggle4)
+                Controls.Checkbox(() => config.Value?.PixelOutlines ?? false, onToggle4, null)
             ),
             Row(
                 "Distant Outlines",
                 Controls.Dropdown(
-                    (() => DistantOutlineBehaviours),
+                    (Func<IReadOnlyList<string>>)(() => DistantOutlineBehaviours),
                     value7,
                     onSelect7,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             )
         );
@@ -1081,7 +1089,7 @@ public static class SettingsView
             Section("Volume"),
             Row(
                 "Mute All",
-                Controls.Checkbox(() => config.Value?.MuteAll ?? false, onToggle)
+                Controls.Checkbox(() => config.Value?.MuteAll ?? false, onToggle, null)
             ),
             Row(
                 "Master Volume",
@@ -1095,68 +1103,70 @@ public static class SettingsView
             ),
             Row(
                 "Effects Volume",
-                Controls.Slider((() => config.Value?.EffectsVolume ?? 0), onValue2, 0, 1, 0.01, compact: true),
+                Controls.Slider((Func<double>)(() => config.Value?.EffectsVolume ?? 0), onValue2, 0, 1, 0.01, compact: true),
                 Value(() => $"{Math.Floor((config.Value?.EffectsVolume ?? 0) * 100 + 0.5)}%")
             ),
             Divider(),
             Row(
                 "Remastered Music",
-                Controls.Checkbox(() => config.Value?.RemasteredMusic ?? false, onToggle1)
+                Controls.Checkbox(() => config.Value?.RemasteredMusic ?? false, onToggle1, null)
             )
 ,
             Divider(),
             Section("Voice"),
             Row(
                 "Enable Voice",
-                Controls.Checkbox(() => config.Value?.VoiceEnabled ?? true, onToggle2)
+                Controls.Checkbox(() => config.Value?.VoiceEnabled ?? true, onToggle2, null)
             ),
             Row(
                 "Activation Mode",
                 Controls.Dropdown(
-                    (() => new[] { "Push to Talk", "Voice Activity", "Open Mic" }),
+                    (Func<IReadOnlyList<string>>)(() => new[] { "Push to Talk", "Voice Activity", "Open Mic" }),
                     value,
                     onSelect,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Input Device",
                 Controls.Dropdown(
-                    (() => SettingsMenu.GetVoiceDevices()),
+                    (Func<IReadOnlyList<string>>)(() => SettingsMenu.GetVoiceDevices()),
                     value1,
                     onSelect1,
                     "",
                     220,
-                    compact: true
+                    compact: true,
+                    null
                 )
             ),
             Row(
                 "Microphone Gain",
-                Controls.Slider((() => config.Value?.VoiceGain ?? 1), onValue3, 0.25, 4, 0.01, compact: true),
-                Value(() => $"{(config.Value?.VoiceGain ?? 1) * 100:0}%")
+                Controls.Slider((Func<double>)(() => config.Value?.VoiceGain ?? 1), onValue3, 0.25, 4, 0.01, compact: true),
+                Value(() => string.Format("{0:0}%", (config.Value?.VoiceGain ?? 1) * 100))
             ),
             Row(
                 "Voice Volume",
-                Controls.Slider((() => config.Value?.VoiceVolume ?? 1), onValue4, 0, 1, 0.01, compact: true),
-                Value(() => $"{(config.Value?.VoiceVolume ?? 1) * 100:0}%")
+                Controls.Slider((Func<double>)(() => config.Value?.VoiceVolume ?? 1), onValue4, 0, 1, 0.01, compact: true),
+                Value(() => string.Format("{0:0}%", (config.Value?.VoiceVolume ?? 1) * 100))
             ),
             Row(
                 "Noise Suppression",
-                Controls.Checkbox(() => config.Value?.VoiceDenoise ?? true, onToggle3)
+                Controls.Checkbox(() => config.Value?.VoiceDenoise ?? true, onToggle3, null)
             ),
             Row(
                 "Voice Activity Threshold",
                 Controls.Slider(
-                    (() => config.Value?.VoiceVadThreshold ?? 0.03f),
+                    (Func<double>)(() => config.Value?.VoiceVadThreshold ?? 0.03f),
                     onValue5,
                     0.005,
                     0.3,
                     0.005,
                     compact: true
                 ),
-                Value(() => $"{config.Value?.VoiceVadThreshold ?? 0.03f:0.000}")
+                Value(() => string.Format("{0:0.000}", config.Value?.VoiceVadThreshold ?? 0.03f))
             ),
             Row(
                 "Microphone Test",
@@ -1215,7 +1225,7 @@ public static class SettingsView
             Section("Mouse"),
             Row(
                 "Lock mouse during games",
-                Controls.Checkbox(() => config.Value?.LockMouseInGame ?? true, onToggle)
+                Controls.Checkbox(() => config.Value?.LockMouseInGame ?? true, onToggle, null)
             ),
             Description(() => "Turn off to keep the pointer visible and unlocked."),
             Divider(),
@@ -1236,41 +1246,41 @@ public static class SettingsView
             ),
             Row(
                 "Speedometer/Chronometer",
-                Controls.Checkbox(() => config.Value?.HudClassicMeters ?? true, onToggle1)
+                Controls.Checkbox(() => config.Value?.HudClassicMeters ?? true, onToggle1, null)
             ),
             Row(
                 "Opponent Panel",
-                Controls.Checkbox(() => config.Value?.HudOpponents ?? true, onToggle2)
+                Controls.Checkbox(() => config.Value?.HudOpponents ?? true, onToggle2, null)
             ),
             Row(
                 "Minimap",
-                Controls.Checkbox(() => config.Value?.HudRadar ?? true, onToggle3)
+                Controls.Checkbox(() => config.Value?.HudRadar ?? true, onToggle3, null)
             ),
             Row(
                 "Player Name Tags",
-                Controls.Checkbox(() => config.Value?.HudNameTags ?? true, onToggle4)
+                Controls.Checkbox(() => config.Value?.HudNameTags ?? true, onToggle4, null)
             ),
             Row(
                 "Flashing Effects",
-                Controls.Checkbox(() => config.Value?.HudFlash ?? true, onToggle5)
+                Controls.Checkbox(() => config.Value?.HudFlash ?? true, onToggle5, null)
             ),
             Description(() => "Turns off blinking race messages and warning flashes."),
             Divider(),
             Section("Multiplayer"),
             Row(
                 "Show other players' cosmetics",
-                Controls.Checkbox(() => config.Value?.ShowOtherCosmetics ?? true, onToggle6)
+                Controls.Checkbox(() => config.Value?.ShowOtherCosmetics ?? true, onToggle6, null)
             ),
             Row(
                 "Record online races",
-                Controls.Checkbox(() => config.Value?.RecordOnlineRaces ?? true, onToggle7)
+                Controls.Checkbox(() => config.Value?.RecordOnlineRaces ?? true, onToggle7, null)
             ),
             Description(
                 () => "Saves a replay of every online race you drive or watch. Find them in Replays. They stay on this device."
             ),
             Row(
                 "Discord Rich Presence",
-                Controls.Checkbox(() => config.Value?.DiscordRichPresence ?? true, onToggle8)
+                Controls.Checkbox(() => config.Value?.DiscordRichPresence ?? true, onToggle8, null)
             ),
             Description(
                 () => "Shows what you are playing or editing on your Discord profile. Desktop only."
@@ -1318,7 +1328,8 @@ public static class SettingsView
             onSelect,
             "Saved skin unavailable (using Classic)",
             220,
-            compact: true
+            compact: true,
+            null
         );
     }
 
@@ -1565,7 +1576,8 @@ public static class SettingsView
             onSelect,
             "",
             220,
-            compact: true
+            compact: true,
+            null
         );
     }
 
@@ -1658,7 +1670,8 @@ public static class SettingsView
             onSelect,
             "Modified",
             220,
-            compact: true
+            compact: true,
+            null
         );
     }
 
@@ -1742,7 +1755,8 @@ public static class SettingsView
                         onSelect,
                         "",
                         220,
-                        compact: true
+                        compact: true,
+                        null
                     ),
                     Controls.TextField(() => name.Value, onChange, placeholder),
                     Sx.Text(
@@ -1853,7 +1867,7 @@ public static class SettingsView
                 CameraRow(
                     "Follow Z Offset",
                     Controls.Slider(
-                        (() => config.Value?.FollowZ ?? 0),
+                        (Func<double>)(() => config.Value?.FollowZ ?? 0),
                         onValue2,
                         CameraPreset.MinFollowZ,
                         CameraPreset.MaxFollowZ,

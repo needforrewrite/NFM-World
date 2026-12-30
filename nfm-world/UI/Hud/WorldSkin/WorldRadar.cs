@@ -49,7 +49,7 @@ internal sealed class WorldRadar(IHudData race) : WorldGadget(race)
         {
             canvas.Checker(x - Radius, y - Radius, 8, 8, Radius / 4, 1, Ocean, OceanDark);
 
-            foreach (var share in [0.38f, 0.74f])
+            foreach (var share in (ReadOnlySpan<float>)[0.38f, 0.74f])
             {
                 canvas.StrokeEllipse(x, y, Radius * share, Radius, Lattice, 4);
                 canvas.StrokeEllipse(x, y, Radius, Radius * share, Lattice, 4);

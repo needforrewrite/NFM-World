@@ -1,9 +1,11 @@
 using JetBrains.Annotations;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Gamemodes.Match;
+using NFMWorldLibrary.Hud;
 
 [assembly: Gamemode(
     Name = "Stunt Challenge",
@@ -65,5 +67,5 @@ public class StuntsGamemode(
     public override BotObjective BotObjectiveFor(ClientSidePlayer player) => BotObjective.Stunt;
 
     public override IEnumerable<GamemodeHudWidget> BuildWidgets()
-        => [Readout("STUNT POINTS", () => $"{Own?.Score ?? 0}")];
+        => new[] { Readout("STUNT POINTS", () => $"{Own?.Score ?? 0}") };
 }

@@ -6,6 +6,7 @@ namespace NFMWorld;
 
 public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
 {
+    private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _vertexBuffer;
     private readonly int _triangleCount;
     private readonly Stars _stars;
@@ -19,6 +20,8 @@ public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
 
     internal Sky(IGraphicsDevice graphicsDevice, Vector3 skyColor, Vector3 fogColor)
     {
+        _graphicsDevice = graphicsDevice;
+
         const float skyHeight = 1000;
         const float skyDistance = 7000;
         var layers = new LinkedList<(Vector3 Position, Vector3 Color)>();
@@ -122,7 +125,7 @@ public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
             col = new Vector3(0.991f, 0.991f, 0.998f) * col;
         }
 
-        cb.Clear(ClearOptions.Color, new ColorRgba(col.X, col.Y, col.Z));
+        cb.Clear(NFMWorld.Graphics.ClearOptions.Color, new ColorRgba(col.X, col.Y, col.Z));
 
         p.WorldViewProj.SetValue(cb, viewMatrix * camera.ProjectionMatrix);
 
@@ -131,7 +134,7 @@ public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
             _stars.Render(cb, camera);
     }
 
-    private static void ReleaseUnmanagedResources()
+    private void ReleaseUnmanagedResources()
     {
     }
 

@@ -108,7 +108,7 @@ public partial class StageEditorPhase
 
     private void DismissPropertyDropdowns()
     {
-        if (GameSparker.UiRenderer?.ActiveRoot is { } root)
+        if (GameSparker.UiRenderer?.ActiveRoot is View root)
             Controls.DismissDropdowns(root, new Vector2(-1, -1));
     }
 
@@ -1757,7 +1757,7 @@ public partial class StageEditorPhase
     {
         _ = _uiRevision.Value;
 
-        if (ActiveTab is not { })
+        if (ActiveTab is not { } tab)
             return "";
 
         var snap = _snapEnabled ? "Snap: ON" : "Snap: OFF";
@@ -2519,7 +2519,7 @@ public partial class StageEditorPhase
                 || starts.Length != Math.Max(1, tab.SelectedPieceIds.Count)
                 || starts.Any(entry => entry.Piece != primary && !tab.SelectedPieceIds.Contains(entry.Piece.Id)))
             {
-                starts = [.. InspectedPieces(primary).Select(p => (p, p.PiecePlacement))];
+                starts = InspectedPieces(primary).Select(p => (p, p.PiecePlacement)).ToArray();
                 pivot = starts.Length == 1 ? primary.Position : ComputeSelectionCentroid();
                 edits = null;
             }
@@ -3447,7 +3447,7 @@ public partial class StageEditorPhase
                 ),
                 EditorShow(
                     () => !_importingStageFile,
-                    () => new[]
+                    () => new Node?[]
                     {
                         OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT STAGE .TXT", OpenStageFilePicker),
                         OwnedAssetImport.Build(
@@ -3475,9 +3475,9 @@ public partial class StageEditorPhase
                             )
                         )
                     },
-                    () => ActionButton("CANCEL", CloseNewStageDialog)
-                )
-            ]
+                () => ActionButton("CANCEL", CloseNewStageDialog)
+            )
+        ]
         );
 
     private void OpenStagePicker()

@@ -4,12 +4,12 @@ namespace NFMWorld;
 
 public class FPSCounter
 {
-    private static double frames;
-    private static double updates;
-    private static double elapsed;
-    private static double last;
-    private static double now;
-    private static readonly double msgFrequency = 0.05f;
+    private static double frames = 0;
+    private static double updates = 0;
+    private static double elapsed = 0;
+    private static double last = 0;
+    private static double now = 0;
+    private static double msgFrequency = 0.05f;
     private static string msg;
 
     /// <summary>

@@ -321,12 +321,12 @@ public static class Controls
             SetFromPointer(
                 new MouseEvent(
                     e.Position,
-                    MouseButton.Primary,
+                    NFMWorld.DriverInterface.MouseButton.Primary,
                     e.Buttons,
                     e.CtrlKey,
                     e.MetaKey,
                     e.ShiftKey,
-                    Vector2.Zero
+                    System.Numerics.Vector2.Zero
                 )
             );
         }
@@ -445,6 +445,7 @@ public static class Controls
         IReadOnlyList<string> openOptions = [];
         View? root = null;
 
+        Node? popup = null;
 
         void Toggle()
         {
@@ -473,7 +474,7 @@ public static class Controls
             open.Value = true;
         }
 
-        Node popup = Sx.Show(
+        popup = Sx.Show(
             when: () => open.Value,
             then: () => Sx.View(
                 style: () => Sx.Styles(

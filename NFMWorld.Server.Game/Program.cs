@@ -195,7 +195,7 @@ static async Task HandleRequestAsync(
 
     if (req.HttpMethod == "GET" && req.Url!.LocalPath == "/health")
     {
-        var ok = "ok"u8.ToArray();
+        var ok = Encoding.UTF8.GetBytes("ok");
         res.StatusCode = 200;
         res.ContentLength64 = ok.Length;
         res.OutputStream.Write(ok);

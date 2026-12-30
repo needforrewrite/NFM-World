@@ -73,7 +73,7 @@ public sealed class MenuCameraDirector
     {
         if (stage.Checkpoints.Count == 0)
             return false;
-        var finalCheckpoint = stage.Nodes.IndexOf(stage.Checkpoints[^1]);
+        var finalCheckpoint = stage.Nodes.IndexOf(stage.Checkpoints[stage.Checkpoints.Count - 1]);
         var roads = _survey.Roads.Concat(_survey.Cruises)
             .Where(road => road.Length is >= 4000 and <= 20000
                            && road.StartNode < finalCheckpoint

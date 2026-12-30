@@ -1,3 +1,4 @@
+using System.Net.Http;
 using NFMWorld.PhysicsFS;
 
 namespace NFMWorldLibrary;

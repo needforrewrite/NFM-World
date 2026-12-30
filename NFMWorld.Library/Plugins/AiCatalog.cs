@@ -1,4 +1,6 @@
 using System.Globalization;
+using NFMWorld.PhysicsFS;
+using NFMWorldLibrary.Backend.AI;
 
 namespace NFMWorldLibrary.Plugins;
 

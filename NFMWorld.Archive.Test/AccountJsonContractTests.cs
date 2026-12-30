@@ -24,11 +24,13 @@ public class AccountJsonContractTests
         using var client = factory.CreateClient();
         await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("alice"));
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/auth/login");
-        request.Content = JsonContent.Create(
-            new LoginRequest("alice", "password123"),
-            AccountJsonContext.Default.LoginRequest
-        );
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/auth/login")
+        {
+            Content = JsonContent.Create(
+                new LoginRequest("alice", "password123"),
+                AccountJsonContext.Default.LoginRequest
+            )
+        };
         using var response = await client.SendAsync(request);
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
 

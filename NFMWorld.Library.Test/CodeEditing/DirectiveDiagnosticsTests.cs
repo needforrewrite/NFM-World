@@ -184,11 +184,11 @@ public class DirectiveDiagnosticsTests
     }
 
     private static (int Start, string Type)[] Tokens(Language language, string line) =>
-        [.. language.Tokenizer!.TryTokenize(line, language.Tokenizer.InitialState)
-            .Tokens.Select(token => (token.Start, token.Type))];
+        language.Tokenizer!.TryTokenize(line, language.Tokenizer.InitialState, true)
+            .Tokens.Select(token => (token.Start, token.Type)).ToArray();
 
     private static (int Start, string Type)[] TypedTokens(Language language, string line) =>
-        [.. Tokens(language, line).Where(token => token.Type.Length > 0)];
+        Tokens(language, line).Where(token => token.Type.Length > 0).ToArray();
 
     private static void AssertTypedTokens(Language language, string line, params (int Start, string Type)[] expected)
     {

@@ -1,3 +1,5 @@
 ﻿namespace Poly2Tri;
 
-public class Class1;
+public class Class1
+{
+}

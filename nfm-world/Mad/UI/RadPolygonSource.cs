@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
+using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 
@@ -56,7 +58,7 @@ internal static class RadPolygonSource
 {
     /// <summary>The blocks of the model's own polygons. Wheel polygons are not part of that index.</summary>
     internal static List<(int Start, int End)> BodyBlocks(string text)
-        => [.. Blocks(text).Where(block => !block.Wheel).Select(block => (block.Start, block.End))];
+        => Blocks(text).Where(block => !block.Wheel).Select(block => (block.Start, block.End)).ToList();
 
     internal static List<(int Start, int End)> TrackBlocks(string text)
     {

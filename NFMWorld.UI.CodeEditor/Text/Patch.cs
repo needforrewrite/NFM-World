@@ -20,7 +20,7 @@ public sealed class Patch : IEquatable<Patch>
     /// <summary>The edits must be sorted, neither overlap nor touch, and have consistent new ranges.</summary>
     public Patch(IEnumerable<Edit> edits)
     {
-        _edits = [.. edits];
+        _edits = edits.ToArray();
         AssertDisjoint(_edits);
     }
 

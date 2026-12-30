@@ -284,8 +284,8 @@ public class AssetEndpointTests
             await db.SaveChangesAsync();
         }
 
-        static int[] Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray()
-            .Select(item => item.GetProperty("id").GetInt32()).Order()];
+        static int[] Ids(JsonElement page) => page.GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetInt32()).Order().ToArray();
 
         CollectionAssert.AreEquivalent(
             new[] { stage.Id, car.Id }.Order().ToArray(),
@@ -407,8 +407,8 @@ public class AssetEndpointTests
             await db.SaveChangesAsync();
         }
 
-        static int[] CardIds(string html) => [.. Regex.Matches(html, "href=\"/asset/(\\d+)\"")
-            .Select(match => int.Parse(match.Groups[1].Value))];
+        static int[] CardIds(string html) => Regex.Matches(html, "href=\"/asset/(\\d+)\"")
+            .Select(match => int.Parse(match.Groups[1].Value)).ToArray();
 
         static string PageLink(string html, string relation)
         {

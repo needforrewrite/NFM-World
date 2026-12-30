@@ -54,7 +54,7 @@ public sealed class FaudioSoundClip : ISoundClip
 
         // Copy out of the decoder's pooled buffer: disposing `result` returns it to the pool, and
         // this clip outlives that scope. The old SoundEffect-based implementation copied too.
-        _pcm = [.. result.PcmData.AsSpan(0, result.PcmData.Count)];
+        _pcm = result.PcmData.AsSpan(0, result.PcmData.Count).ToArray();
         _sampleRate = result.SampleRate;
         _channels = (int)result.Channels;
     }

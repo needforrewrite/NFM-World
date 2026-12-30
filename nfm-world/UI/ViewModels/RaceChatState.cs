@@ -5,7 +5,7 @@ namespace NFMWorld.UI.ViewModels;
 
 public sealed record RaceChatLine(long Id, string Sender, string Message, Color Color, bool IsGame = false)
 {
-    public long ReceivedAtMilliseconds { get; init; } = Environment.TickCount64;
+    public long ReceivedAtMilliseconds { get; init; } = System.Environment.TickCount64;
 
     public float RecentOpacity(long nowMilliseconds)
         => Math.Clamp(1f - Math.Max(0, nowMilliseconds - ReceivedAtMilliseconds - 6000) / 2000f, 0f, 1f);

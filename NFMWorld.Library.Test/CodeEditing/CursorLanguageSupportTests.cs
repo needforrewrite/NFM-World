@@ -119,7 +119,7 @@ public class CursorLanguageSupportTests
     [TestMethod]
     public void ShouldAutoClosePairInInterestingLine1()
     {
-        var line = new[] { ("\"a\"", StandardTokenType.String) };
+        var line = new (string, StandardTokenType)[] { ("\"a\"", StandardTokenType.String) };
         for (var column = 1; column <= 4; column++)
             Assert.IsFalse(ShouldAutoClose(line, column, false), $"{column}");
     }
@@ -127,7 +127,7 @@ public class CursorLanguageSupportTests
     [TestMethod]
     public void ShouldAutoClosePairInInterestingLine2()
     {
-        var line = new[]
+        var line = new (string, StandardTokenType)[]
         {
             ("x=", StandardTokenType.Other),
             ("\"a\"", StandardTokenType.String),
@@ -145,7 +145,7 @@ public class CursorLanguageSupportTests
     [TestMethod]
     public void ShouldAutoClosePairInInterestingLine3()
     {
-        var line = new[]
+        var line = new (string, StandardTokenType)[]
         {
             (" ", StandardTokenType.Other),
             ("//a", StandardTokenType.Comment),

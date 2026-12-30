@@ -1,9 +1,19 @@
+using FixedMathSharp;
+using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Util;
+
 namespace NFMWorldLibrary.Navigation;
 
-internal sealed class NavigationRegions(StageNavigation map)
+internal sealed class NavigationRegions
 {
+    private readonly StageNavigation _map;
     private readonly Dictionary<(int Tx, int Tz), Tile> _tiles = new();
     private readonly Dictionary<(int, int, int, int, bool), List<Portal>> _portalCache = new();
+
+    internal NavigationRegions(StageNavigation map)
+    {
+        _map = map;
+    }
 
     private sealed class Tile
     {
@@ -87,7 +97,7 @@ internal sealed class NavigationRegions(StageNavigation map)
         var z0 = tz * StageNavigation.TileCells;
         var size = StageNavigation.TileCells;
 
-        if (!allowUncached && !map.MayHaveCells(x0, z0, size))
+        if (!allowUncached && !_map.MayHaveCells(x0, z0, size))
             return null;
         var nodes = new List<Node>();
         var cellStart = new int[size * size + 1];
@@ -98,7 +108,7 @@ internal sealed class NavigationRegions(StageNavigation map)
         for (var cx = x0; cx < x0 + size; cx++)
         {
             cellStart[cell++] = nodes.Count;
-            var sups = allowUncached ? map.GetSupports(cx, cz) : map.TryGetCachedSupports(cx, cz);
+            var sups = allowUncached ? _map.GetSupports(cx, cz) : _map.TryGetCachedSupports(cx, cz);
 
             if (sups is null)
                 continue;
@@ -168,7 +178,7 @@ internal sealed class NavigationRegions(StageNavigation map)
                         if (Math.Abs((double)(nn.Y - nd.Y)) > 300)
                             continue;
                         if (nn.Owner != nd.Owner
-                            && !map.StepClear(
+                            && !_map.StepClear(
                                 StageNavigation.CellCenter(nd.Cx),
                                 StageNavigation.CellCenter(nd.Cz),
                                 nd.Y,
@@ -234,8 +244,8 @@ internal sealed class NavigationRegions(StageNavigation map)
                     cbx = cax;
                 }
 
-                var sa = allowUncached ? map.GetSupports(cax, caz) : map.TryGetCachedSupports(cax, caz);
-                var sb = allowUncached ? map.GetSupports(cbx, cbz) : map.TryGetCachedSupports(cbx, cbz);
+                var sa = allowUncached ? _map.GetSupports(cax, caz) : _map.TryGetCachedSupports(cax, caz);
+                var sb = allowUncached ? _map.GetSupports(cbx, cbz) : _map.TryGetCachedSupports(cbx, cbz);
 
                 if (sa is null || sb is null)
                     continue;
@@ -256,7 +266,7 @@ internal sealed class NavigationRegions(StageNavigation map)
                         if (Math.Abs((double)(y.Y - x.Y)) > 300)
                             continue;
                         if (y.OwnerIndex != x.OwnerIndex
-                            && !map.StepClear(
+                            && !_map.StepClear(
                                 StageNavigation.CellCenter(cax),
                                 StageNavigation.CellCenter(caz),
                                 x.Y,
@@ -314,7 +324,7 @@ internal sealed class NavigationRegions(StageNavigation map)
         tx = FloorDiv(cx, StageNavigation.TileCells);
         tz = FloorDiv(cz, StageNavigation.TileCells);
         comp = -1;
-        var sups = allowUncached ? map.GetSupports(cx, cz) : map.TryGetCachedSupports(cx, cz);
+        var sups = allowUncached ? _map.GetSupports(cx, cz) : _map.TryGetCachedSupports(cx, cz);
 
         if (sups is null)
             return false;
@@ -369,8 +379,8 @@ internal sealed class NavigationRegions(StageNavigation map)
         var start = (stx, stz, scomp);
         var goal = (gtx, gtz, gcomp);
         var goalTile = _tiles[(gtx, gtz)];
-        var goalCx = (double)goalTile.Centroids[gcomp].X;
-        var goalCz = (double)goalTile.Centroids[gcomp].Z;
+        var goalCX = (double)goalTile.Centroids[gcomp].X;
+        var goalCZ = (double)goalTile.Centroids[gcomp].Z;
         var closed = new System.Collections.Hashtable();
         var dist = new Dictionary<(int, int, int), double>();
         var came = new Dictionary<(int, int, int), ((int, int, int) Prev, (fix64 X, fix64 Y, fix64 Z) Via)>();
@@ -379,9 +389,9 @@ internal sealed class NavigationRegions(StageNavigation map)
         open.Enqueue(
             start,
             Math.Sqrt(
-                Math.Pow((double)_tiles[(stx, stz)].Centroids[scomp].X - goalCx, 2)
+                Math.Pow((double)_tiles[(stx, stz)].Centroids[scomp].X - goalCX, 2)
                 + Math.Pow(
-                    (double)_tiles[(stx, stz)].Centroids[scomp].Z - goalCz,
+                    (double)_tiles[(stx, stz)].Centroids[scomp].Z - goalCZ,
                     2
                 )
             )
@@ -456,7 +466,7 @@ internal sealed class NavigationRegions(StageNavigation map)
                         continue;
                     dist[nkey] = ng;
                     came[nkey] = (cur, (p.MidX, p.MidY, p.MidZ));
-                    open.Enqueue(nkey, ng + Math.Sqrt(Math.Pow((double)toC.X - goalCx, 2) + Math.Pow((double)toC.Z - goalCz, 2)));
+                    open.Enqueue(nkey, ng + Math.Sqrt(Math.Pow((double)toC.X - goalCX, 2) + Math.Pow((double)toC.Z - goalCZ, 2)));
                 }
             }
         }

@@ -33,7 +33,7 @@ public class ClientStage : IDisposable
 
     private ObservableUnlimitedArray<BackendCar> _cars;
     private ObservableUnlimitedArray<ClientSidePlayer>? _players;
-    private readonly Scene _scene;
+    private Scene _scene;
     private bool _disposed;
     private IDisposable? _pendingOwnership;
 
@@ -518,7 +518,7 @@ public class ClientStage : IDisposable
                 var def = wheels[w];
                 var offset = car.CarPhysics.ModelOffsetToWorld(def.Position);
                 var wheelPosition = position + new Vector3((float)offset.X, (float)offset.Y, (float)offset.Z);
-                var wheelRadius = MathF.Max(12f, def.Ground - (float)def.Position.Y);
+                var wheelRadius = MathF.Max(12f, (float)def.Ground - (float)def.Position.Y);
 
                 // The water only exists where the seabed/terrain is below the water plane.
                 // A car on a beach or on a pier has a wheel above that plane and must not splash.

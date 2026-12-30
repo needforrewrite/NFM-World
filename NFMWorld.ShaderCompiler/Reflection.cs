@@ -54,8 +54,8 @@ public sealed record StageReflection(
     IReadOnlyList<UniformBlock> UniformBlocks
 )
 {
-    public IReadOnlyList<TextureBinding> Textures { get; init; } = [];
-    public IReadOnlyList<SamplerBinding> Samplers { get; init; } = [];
+    public IReadOnlyList<TextureBinding> Textures { get; init; } = Array.Empty<TextureBinding>();
+    public IReadOnlyList<SamplerBinding> Samplers { get; init; } = Array.Empty<SamplerBinding>();
 }
 
 /// <summary>A uniform block as declared in one stage.</summary>
@@ -88,7 +88,7 @@ public sealed record ProgramReflection(
 )
 {
     /// <summary>The vertex stage's inputs, resolved to the semantics they were declared with.</summary>
-    public IReadOnlyList<VertexInputDesc> VertexInputs { get; init; } = [];
+    public IReadOnlyList<VertexInputDesc> VertexInputs { get; init; } = Array.Empty<VertexInputDesc>();
 }
 
 /// <summary>

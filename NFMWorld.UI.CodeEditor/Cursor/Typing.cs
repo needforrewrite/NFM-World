@@ -64,7 +64,7 @@ public static class Typing
                 var start = Math.Max(pos.Column - replacePrevCharCnt, 0);
                 var end = Math.Min(pos.Column + replaceNextCharCnt, model.LineMaxColumn(pos.Row));
 
-                return new ReplaceCommandWithOffsetCursorState(
+                return (IEditCommand?)new ReplaceCommandWithOffsetCursorState(
                     new TextRange(new TextPosition(pos.Row, start), new TextPosition(pos.Row, end)),
                     text,
                     0,
@@ -100,7 +100,7 @@ public static class Typing
         return EditExecutor.ExecuteCommands(model, selections, commands, EditOperationType.TypingOther, true, false);
     }
 
-    internal static IEditCommand EnterCommand(
+    internal static IEditCommand? EnterCommand(
         CursorConfig config,
         ICursorModel model,
         bool keepPosition,
@@ -114,7 +114,7 @@ public static class Typing
             : ReplaceCommand.Boxed(range, text);
     }
 
-    private static IEditCommand ReplaceJumpToNextIndent(
+    private static IEditCommand? ReplaceJumpToNextIndent(
         CursorConfig config,
         ICursorModel model,
         Selection selection
@@ -184,7 +184,7 @@ public static class Typing
                         return ReplaceJumpToNextIndent(config, model, selection);
                 }
 
-                return new ShiftCommand(selection, config, false);
+                return (IEditCommand?)new ShiftCommand(selection, config, false);
             }
         ).ToList();
 
@@ -238,27 +238,39 @@ public static class Typing
         }
     }
 
-    internal sealed class ShiftCommand(Selection selection, CursorConfig config, bool unshift) : IEditCommand
+    internal sealed class ShiftCommand : IEditCommand
     {
-        private readonly int _tabSize = config.TabSize;
-        private readonly int _indentSize = config.IndentSize;
-        private readonly bool _insertSpaces = config.InsertSpaces;
-        private readonly bool _useTabStops = config.UseTabStops;
+        private readonly Selection _selection;
+        private readonly bool _unshift;
+        private readonly int _tabSize;
+        private readonly int _indentSize;
+        private readonly bool _insertSpaces;
+        private readonly bool _useTabStops;
         private TrackedId? _tracked;
         private bool _useLastEditRangeForCursorEndPosition;
         private bool _selectionStartColumnStaysPut;
 
+        public ShiftCommand(Selection selection, CursorConfig config, bool unshift)
+        {
+            _selection = selection;
+            _unshift = unshift;
+            _tabSize = config.TabSize;
+            _indentSize = config.IndentSize;
+            _insertSpaces = config.InsertSpaces;
+            _useTabStops = config.UseTabStops;
+        }
+
         public void EditOperations(ICursorModel model, EditBuilder builder)
         {
-            var startLine = selection.Start.Row;
-            var endLine = selection.End.Row;
-            if (selection.End.Column == 0 && startLine != endLine)
+            var startLine = _selection.Start.Row;
+            var endLine = _selection.End.Row;
+            if (_selection.End.Column == 0 && startLine != endLine)
                 endLine--;
             var shouldIndentEmptyLines = startLine == endLine;
 
             if (_useTabStops)
             {
-                if (selection.IsEmpty && model.LineContent(startLine).All(char.IsWhiteSpace))
+                if (_selection.IsEmpty && model.LineContent(startLine).All(char.IsWhiteSpace))
                     _useLastEditRangeForCursorEndPosition = true;
 
                 for (var row = startLine; row <= endLine; row++)
@@ -266,13 +278,13 @@ public static class Typing
                     var line = model.LineContent(row);
                     var firstNonWs = Strings.FirstNonWhitespaceIndex(line);
 
-                    if (unshift && (line.Length == 0 || firstNonWs == 0))
+                    if (_unshift && (line.Length == 0 || firstNonWs == 0))
                         continue;
-                    if (!shouldIndentEmptyLines && !unshift && line.Length == 0)
+                    if (!shouldIndentEmptyLines && !_unshift && line.Length == 0)
                         continue;
                     var indentationEndIndex = firstNonWs ?? line.Length;
 
-                    if (unshift && indentationEndIndex == 0)
+                    if (_unshift && indentationEndIndex == 0)
                         continue;
                     var desired = ShiftIndent(
                         line,
@@ -280,19 +292,19 @@ public static class Typing
                         _tabSize,
                         _indentSize,
                         _insertSpaces,
-                        unshift
+                        _unshift
                     );
                     builder.AddEdit(
                         new TextRange(new TextPosition(row, 0), new TextPosition(row, indentationEndIndex)),
                         desired
                     );
-                    if (row == startLine && !selection.IsEmpty)
-                        _selectionStartColumnStaysPut = selection.Start.Column <= indentationEndIndex;
+                    if (row == startLine && !_selection.IsEmpty)
+                        _selectionStartColumnStaysPut = _selection.Start.Column <= indentationEndIndex;
                 }
             }
             else
             {
-                if (!unshift && selection.IsEmpty && model.LineMaxColumn(startLine) == 0)
+                if (!_unshift && _selection.IsEmpty && model.LineMaxColumn(startLine) == 0)
                     _useLastEditRangeForCursorEndPosition = true;
                 var oneIndent = _insertSpaces ? new string(' ', _indentSize) : "\t";
 
@@ -301,16 +313,16 @@ public static class Typing
                     var line = model.LineContent(row);
                     var firstNonWs = Strings.FirstNonWhitespaceIndex(line);
 
-                    if (unshift && (line.Length == 0 || firstNonWs == 0))
+                    if (_unshift && (line.Length == 0 || firstNonWs == 0))
                         continue;
-                    if (!shouldIndentEmptyLines && !unshift && line.Length == 0)
+                    if (!shouldIndentEmptyLines && !_unshift && line.Length == 0)
                         continue;
                     var indentationEndIndex = firstNonWs ?? line.Length;
 
-                    if (unshift && indentationEndIndex == 0)
+                    if (_unshift && indentationEndIndex == 0)
                         continue;
 
-                    if (unshift)
+                    if (_unshift)
                     {
                         indentationEndIndex = Math.Min(indentationEndIndex, _indentSize);
                         var tabIndex = line.IndexOf('\t', 0, indentationEndIndex);
@@ -327,13 +339,13 @@ public static class Typing
                             new TextRange(new TextPosition(row, 0), new TextPosition(row, 0)),
                             oneIndent
                         );
-                        if (row == startLine && !selection.IsEmpty)
-                            _selectionStartColumnStaysPut = selection.Start.Column == 0;
+                        if (row == startLine && !_selection.IsEmpty)
+                            _selectionStartColumnStaysPut = _selection.Start.Column == 0;
                     }
                 }
             }
 
-            _tracked = builder.TrackSelection(selection);
+            _tracked = builder.TrackSelection(_selection, null);
         }
 
         public Selection ComputeCursorState(CursorStateHelper helper)
@@ -344,7 +356,7 @@ public static class Typing
 
             if (_selectionStartColumnStaysPut)
             {
-                var initialStartColumn = selection.Start.Column;
+                var initialStartColumn = _selection.Start.Column;
 
                 if (result.Start.Column <= initialStartColumn)
                     return result;
@@ -644,7 +656,7 @@ public static class Typing
 
         return new EditOperation
         {
-            Edits = [.. effective.Where(r => r.Start != r.End).Select(r => (r, ""))],
+            Edits = effective.Where(r => r.Start != r.End).Select(r => (r, "")).ToList(),
             SelectionsAfter = endCursorState,
             Kind = EditOperationType.Other,
             PushStackElementBefore = true,
@@ -763,7 +775,7 @@ public static class Typing
         if (selections.Count == 1)
             return null;
         if (multicursorText.Count == selections.Count)
-            return [.. multicursorText];
+            return multicursorText.ToList();
         if (pasteOnNewLine)
             return null;
 
@@ -773,7 +785,7 @@ public static class Typing
                 text = text[..^1];
             if (text.EndsWith('\r'))
                 text = text[..^1];
-            var lines = text.Split("\r\n")
+            var lines = text.Split("\r\n", StringSplitOptions.None)
                 .SelectMany(l => l.Split(['\r', '\n'], StringSplitOptions.None))
                 .ToList();
 
@@ -801,7 +813,7 @@ public static class Typing
 
         if (distributed is not null)
         {
-            selections = [.. selections.OrderBy(s => s.Start).ThenBy(s => s.End)];
+            selections = selections.OrderBy(s => s.Start).ThenBy(s => s.End).ToList();
             var commands = selections.Zip(distributed, (s, t) => ReplaceCommand.Boxed(s.Range, t)).ToList();
 
             return EditExecutor.ExecuteCommands(model, selections, commands, EditOperationType.Other, true, true);
@@ -821,7 +833,7 @@ public static class Typing
                 {
                     var at = new TextPosition(position.Row, 0);
 
-                    return new ReplaceCommandThatPreservesSelection(
+                    return (IEditCommand?)new ReplaceCommandThatPreservesSelection(
                         new TextRange(at, at),
                         text,
                         selection,

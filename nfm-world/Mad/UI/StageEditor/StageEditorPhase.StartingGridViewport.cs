@@ -1,3 +1,4 @@
+using Maxine.Extensions.Mathematics;
 using NFMWorld.Graphics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;

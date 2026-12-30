@@ -16,6 +16,7 @@ public sealed class FindWidget : View
     private readonly TextInput _replaceInput;
     private readonly View _findBox;
     private readonly View _replaceRow;
+    private readonly View _replaceToggle;
     private readonly Text _replaceToggleLabel;
     private readonly Text _statusLabel;
     private readonly List<(View View, Func<FindOptions, bool> Active)> _toggles = [];
@@ -80,14 +81,14 @@ public sealed class FindWidget : View
                 FontSize = 12f,
             },
         };
-        View replaceToggle = new View();
-        replaceToggle.Styles = SxApi.Styles(
+        _replaceToggle = new View();
+        _replaceToggle.Styles = SxApi.Styles(
             paddingLeft: 4f,
             paddingRight: 4f,
             borderRadius: 3f
         );
-        replaceToggle.AddChild(_replaceToggleLabel);
-        replaceToggle.MousePressed = @event =>
+        _replaceToggle.AddChild(_replaceToggleLabel);
+        _replaceToggle.MousePressed = @event =>
         {
             @event.StopPropagation();
             _replaceVisible = !_replaceVisible;
@@ -100,7 +101,7 @@ public sealed class FindWidget : View
             alignItems: Align.Center,
             gapColumn: 4f
         );
-        findRow.AddChild(replaceToggle);
+        findRow.AddChild(_replaceToggle);
         findRow.AddChild(_findBox);
         findRow.AddChild(Toggle("Aa", options => options.MatchCase, options => options with { MatchCase = !options.MatchCase }));
         findRow.AddChild(Toggle("ab", options => options.WholeWord, options => options with { WholeWord = !options.WholeWord }));

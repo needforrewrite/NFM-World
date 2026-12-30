@@ -1,4 +1,6 @@
+using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
@@ -200,7 +202,7 @@ public static class DiscordEndpoints
                 // state handed to a victim would otherwise sign them into the attacker's account.
 
                 if (http.Request.Cookies["nfmw_oauth_state"] is not { Length: > 0 } browserState
-                    || !CryptographicOperations.FixedTimeEquals(
+                    || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
                         System.Text.Encoding.UTF8.GetBytes(browserState),
                         System.Text.Encoding.UTF8.GetBytes(state)
                     ))

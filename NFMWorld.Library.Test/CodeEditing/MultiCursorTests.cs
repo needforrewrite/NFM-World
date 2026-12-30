@@ -1,4 +1,6 @@
+using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
+using NFMWorld.Reactor.CodeEditing;
 
 namespace NFMWorld.Library.Test.CodeEditing;
 
@@ -28,7 +30,7 @@ public class MultiCursorTests
     }
 
     private static List<(int, int, int, int)> Get(EditorHost host) =>
-        [.. host.Editor.Selections
+        host.Editor.Selections
             .Select(selection =>
                 {
                     var start = selection.Start;
@@ -36,7 +38,8 @@ public class MultiCursorTests
 
                     return (start.Row + 1, start.Column + 1, end.Row + 1, end.Column + 1);
                 }
-            )];
+            )
+            .ToList();
 
     private static void AddNext(EditorHost host) => host.Editor.AddSelectionToNextFindMatch();
 

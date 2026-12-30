@@ -12,7 +12,7 @@ namespace NFMWorld.Gameplay;
 /// </summary>
 public sealed class RaceInputController
 {
-    private readonly HashSet<Key> _pressedKeys = [];
+    private readonly HashSet<Key> _pressedKeys = new();
     private GamepadState _lastPad;
 
     private bool _freelook;

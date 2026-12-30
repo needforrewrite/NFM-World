@@ -108,7 +108,7 @@ public sealed class LeaderboardsModel(
             .Select(
                 g => new
                 {
-                    g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count(), LastReplay = g.Max(t => t.Id)
+                    Key = g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count(), LastReplay = g.Max(t => t.Id)
                 }
             )
             .OrderByDescending(stage => stage.Key == StageKey)
@@ -204,7 +204,7 @@ public sealed class LeaderboardsModel(
             .GroupBy(t => t.CarKey!)
             .Select(g => new
             {
-                g.Key,
+                Key = g.Key,
                 StoredName = g.Min(t => t.CarName)!,
                 HasRankedRuns = g.Any(t => t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION)
             })

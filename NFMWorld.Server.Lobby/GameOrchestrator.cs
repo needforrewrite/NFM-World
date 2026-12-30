@@ -1,10 +1,12 @@
 ﻿using System.Collections.Concurrent;
 using System.Threading.Channels;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer.Archive;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Radpack;
+using NFMWorldLibrary.Util;
 using NFMWorldLibrary.Multiplayer.HttpMessages;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
@@ -718,7 +720,7 @@ public class GameOrchestrator
             return;
         }
 
-        _players.GetOrAdd(clientIndex);
+        _players.GetOrAdd(clientIndex, ClientState.Connecting);
         _broadcaster.BroadcastToAll();
     }
 
@@ -1368,7 +1370,7 @@ public class GameOrchestrator
             MatchKey = grant.MatchKey, Cancellation = new CancellationTokenSource()
         };
 
-        bool rejected;
+        var rejected = false;
 
         lock (_webRtcRequestLock)
         {
@@ -1895,7 +1897,7 @@ public class GameOrchestrator
             Content = required,
             HandsOutCars = session.GamemodeInfo.HandsOutCars,
             GameMaster = gm,
-            Participants = [.. participants]
+            Participants = participants.ToArray()
         };
 
         foreach (var participant in preparation.Participants)
@@ -1996,8 +1998,8 @@ public class GameOrchestrator
             new Lobby2RaceServer_PrepareContent
             {
                 MatchKey = preparation.MatchKey,
-                Content = [.. preparation.Content
-                    .Where(item => preparation.HandsOutCars || item.Kind is not (byte)AssetKind.Car)]
+                Content = preparation.Content
+                    .Where(item => preparation.HandsOutCars || item.Kind is not (byte)AssetKind.Car).ToArray()
             }
         );
 

@@ -9,7 +9,7 @@ namespace NFMWorld.Gameplay;
 
 public abstract class BaseStageRenderingPhase : BasePhase
 {
-    protected int? FovOverride;
+    protected int? FovOverride = null;
 
     public static bool DebugDisplay =
 #if DEBUG
@@ -330,6 +330,11 @@ public abstract class BaseStageRenderingPhase : BasePhase
 
         if (imguiWantsKeyboard)
             return;
+    }
+
+    public override void KeyReleased(Key key, bool imguiWantsKeyboard, in Keys keys)
+    {
+        base.KeyReleased(key, imguiWantsKeyboard, keys);
     }
 
     public override void WindowSizeChanged(int width, int height)

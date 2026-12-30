@@ -7,9 +7,11 @@ namespace NFMWorld;
 
 public class Mountains : Transform, IRenderable, IImmediateRenderElement, IDisposable
 {
+    private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _vertexBuffer;
     private readonly IBuffer _indexBuffer;
     private readonly int _triangleCount;
+    private readonly int _vertexCount;
 
     public override IReadOnlyList<ITransform> ChildTransforms => [];
 
@@ -20,7 +22,7 @@ public class Mountains : Transform, IRenderable, IImmediateRenderElement, IDispo
 
     internal Mountains(IGraphicsDevice graphicsDevice, EnvironmentMeshData prepared)
     {
-        int vertexCount = default;
+        _graphicsDevice = graphicsDevice;
         var vertexBytes = MemoryMarshal.AsBytes(prepared.Vertices.AsSpan());
         _vertexBuffer = graphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertexBytes.Length),
@@ -34,7 +36,7 @@ public class Mountains : Transform, IRenderable, IImmediateRenderElement, IDispo
         );
 
         _triangleCount = prepared.Indices.Length / 3;
-        vertexCount = prepared.Vertices.Length;
+        _vertexCount = prepared.Vertices.Length;
     }
 
     ~Mountains()
@@ -73,7 +75,7 @@ public class Mountains : Transform, IRenderable, IImmediateRenderElement, IDispo
         cb.DrawIndexed(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount);
     }
 
-    private static void ReleaseUnmanagedResources()
+    private void ReleaseUnmanagedResources()
     {
     }
 

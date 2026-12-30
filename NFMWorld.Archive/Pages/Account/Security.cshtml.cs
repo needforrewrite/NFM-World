@@ -106,7 +106,7 @@ public sealed class SecurityModel(
 
         var user = await Db.Users.Include(u => u.ExternalLogins).FirstAsync(u => u.Id == Account!.Id);
 
-        if (user.ExternalLogins.Count == 0)
+        if (!user.ExternalLogins.Any())
             return Fail("Link another sign-in method before removing the password.");
 
         if (string.IsNullOrEmpty(CurrentPassword)

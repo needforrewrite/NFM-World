@@ -86,7 +86,7 @@ public static class LegacyAssetImporter
 
         // Legacy windowed skip: the zip body starts at 20, then every further byte at 40.
 
-        foreach (var skip in [20, 40])
+        foreach (var skip in (ReadOnlySpan<int>)[20, 40])
         {
             if (payload.Length > skip && TryReadZip(payload[skip..], out rad))
                 return rad;

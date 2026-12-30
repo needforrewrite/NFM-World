@@ -1,7 +1,10 @@
 using System.Numerics;
 using System.Text;
 using Maxine.Extensions.Mathematics;
+using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
+using NFMWorld.Reactor.Sx;
+using SxApi = NFMWorld.Reactor.Sx.Sx;
 using static NFMWorld.DriverInterface.DriverInterface.TheGraphics;
 
 namespace NFMWorld.Reactor.CodeEditing;
@@ -234,9 +237,14 @@ internal readonly record struct GutterNumber(float Top, float X, string Text, Co
 
 internal readonly record struct RulerMark(EditorRect Bounds, Color Color);
 
-internal sealed class ZoneLayout(IEnumerable<(long After, float Height)> zones)
+internal sealed class ZoneLayout
 {
-    private readonly List<(long After, float Height)> _zones = [.. zones.OrderBy(zone => zone.After)];
+    private readonly List<(long After, float Height)> _zones;
+
+    public ZoneLayout(IEnumerable<(long After, float Height)> zones)
+    {
+        _zones = zones.OrderBy(zone => zone.After).ToList();
+    }
 
     public float Total()
     {
@@ -599,7 +607,7 @@ public sealed partial class CodeEditor
             {
                 if (!line.IsLastSegment)
                     continue;
-                if (collapsed.All(range => range.Start != line.Row))
+                if (!collapsed.Any(range => range.Start == line.Row))
                     continue;
                 var top = bounds.Y + zones.LineY(line.ViewLine, lineHeight) - scrollTop;
                 var x = textBounds.X - scrollLeft + line.Width() + metrics.EmWidth / 2f;
@@ -1085,7 +1093,7 @@ public sealed partial class CodeEditor
             RulerMarks = rulerMarks,
             CursorQuads = cursorQuads,
             CursorViewLines = cursorViewLines,
-            Selections = [.. selections],
+            Selections = selections.ToList(),
             NumbersRight = numbersRight,
             GlyphWidth = glyphWidth,
             NumbersWidth = numbersWidth,
@@ -1176,7 +1184,7 @@ public sealed partial class CodeEditor
                 next = next with { ZIndex = null };
             }
 
-            if (!EqualityComparer<Styles>.Default.Equals(next, styles))
+            if (!next.Equals(styles))
             {
                 view.Styles = next;
                 changed = true;
@@ -1353,8 +1361,16 @@ public sealed partial class CodeEditor
             column += units;
         }
 
+        int endPosition;
 
-        int endPosition = segment.IsLastSegment || column >= columnEnd ? InjectAt(columnEnd) : builder.Length;
+        if (segment.IsLastSegment || column >= columnEnd)
+        {
+            endPosition = InjectAt(columnEnd);
+        }
+        else
+        {
+            endPosition = builder.Length;
+        }
 
         for (var c = column; c <= columnEnd; c++)
             columnOffsets[Math.Clamp(c - columnStart, 0, columnOffsets.Length - 1)] = endPosition;

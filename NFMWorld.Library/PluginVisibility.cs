@@ -1,7 +1,13 @@
 using FixedMathSharp;
 using FixedMathSharp.Random;
 using Maxine.Extensions.Collections;
+using NFMWorld.DriverInterface;
 using NFMWorld.PluginSystem;
+using NFMWorldLibrary;
+using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.FixedMath;
+using NFMWorldLibrary.Gamemodes;
+using NFMWorldLibrary.Multiplayer;
 
 // Vendor types reachable from the plugin-visible surface (BackendCar/CarPhysics/Control fields).
 [assembly: VendorPluginVisible<fix64>(Visible.IncludingAllMembersOfType)]

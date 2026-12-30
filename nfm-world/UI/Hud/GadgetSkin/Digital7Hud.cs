@@ -1,3 +1,4 @@
+using System.Numerics;
 using NFMWorld.DriverInterface.DriverInterface;
 using NFMWorldLibrary.Hud;
 
@@ -59,11 +60,12 @@ internal sealed class Digital7Hud(IHudData race) : GadgetHud(race)
 
     // ── Damage / power. GadgetPainter.status, staton 3 ───────────────
 
-    private static readonly ShapeRegion[] PowerSegments = [.. Enumerable.Range(0, 12)
+    private static readonly ShapeRegion[] PowerSegments = Enumerable.Range(0, 12)
         .Select(i => new ShapeRegion()
             .Add(ShapeRegion.Pie(634, 27, 15, 15, -185 + i * 21, 14))
             .Subtract(ShapeRegion.Ellipse(634, 27, 8, 8))
-        )];
+        )
+        .ToArray();
 
     private void Status()
     {

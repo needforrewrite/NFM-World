@@ -87,7 +87,7 @@ public sealed partial class ModelEditorView
 
     /// <summary>Box face centres on screen: -X, +X, -Y, +Y, -Z, +Z. Null while hidden.</summary>
     private readonly Signal<Vector2?>[] _gizmoFaces =
-        [.. Enumerable.Range(0, 6).Select(_ => new Signal<Vector2?>(null))];
+        Enumerable.Range(0, 6).Select(_ => new Signal<Vector2?>(null)).ToArray();
 
     public enum GizmoTarget
     {
@@ -324,7 +324,7 @@ public sealed partial class ModelEditorView
     /// <summary>Snapshots the active tab before a change. Coalesces bursts of typing/dragging.</summary>
     private void PushHistory(bool coalesce)
     {
-        if (_historySuspended || _phase.ActiveTab is not { })
+        if (_historySuspended || _phase.ActiveTab is not { } tab)
             return;
 
         var now = System.Environment.TickCount64;
@@ -2687,7 +2687,7 @@ public sealed partial class ModelEditorView
 
         var name = _statFields["name"].Value.Trim();
         if (name.Length == 0 || name == RadParser.DefaultName)
-            name = Path.GetFileNameWithoutExtension(tab.ModelPath) ?? name;
+            name = System.IO.Path.GetFileNameWithoutExtension(tab.ModelPath) ?? name;
 
         var before = _copyOnlyMissing.Value
             ? _statFields.Where(field => field.Key != "name" && field.Value.Value.Trim().Length > 0)
@@ -2780,61 +2780,61 @@ public sealed partial class ModelEditorView
             return value.Length == 0 ? null : value;
         }
 
-        void AddInt(string key, string directive, string label)
+        bool AddInt(string key, string directive, string label)
         {
             var value = Field(key);
 
             if (value is null)
-                _ = true;
+                return true;
 
             if (!int.TryParse(value, NumberStyles.Integer, invariant, out var parsed))
             {
                 error = $"{label} must be a whole number.";
 
-                _ = false;
+                return false;
             }
 
             definitions.Add($"{directive}({parsed})");
 
-            _ = true;
+            return true;
         }
 
-        void AddSByte(string key, string directive, string label)
+        bool AddSByte(string key, string directive, string label)
         {
             var value = Field(key);
 
             if (value is null)
-                _ = true;
+                return true;
 
             if (!sbyte.TryParse(value, NumberStyles.Integer, invariant, out var parsed))
             {
                 error = $"{label} must be a whole number between -128 and 127.";
 
-                _ = false;
+                return false;
             }
 
             definitions.Add($"{directive}({parsed})");
 
-            _ = true;
+            return true;
         }
 
-        void AddFixed(string key, string directive, string label)
+        bool AddFixed(string key, string directive, string label)
         {
             var value = Field(key);
 
             if (value is null)
-                _ = true;
+                return true;
 
             if (!double.TryParse(value, NumberStyles.Float, invariant, out var parsed))
             {
                 error = $"{label} must be a number.";
 
-                _ = false;
+                return false;
             }
 
             definitions.Add($"{directive}({parsed.ToString("0.######", invariant)})");
 
-            _ = true;
+            return true;
         }
 
         var className = Field("class");
@@ -3878,7 +3878,7 @@ public sealed partial class ModelEditorView
         var tab = _phase.Tabs[index];
         ShowConfirm(
             "Unsaved Changes",
-            $"Save changes to {Path.GetFileName(tab.ModelPath)}?",
+            $"Save changes to {System.IO.Path.GetFileName(tab.ModelPath)}?",
             [
                 new ConfirmAction(
                     "Save",
@@ -3911,7 +3911,7 @@ public sealed partial class ModelEditorView
             return;
         }
 
-        var names = string.Join(", ", dirty.Select(tab => Path.GetFileName(tab.ModelPath)));
+        var names = string.Join(", ", dirty.Select(tab => System.IO.Path.GetFileName(tab.ModelPath)));
         ShowConfirm(
             "Unsaved Changes",
             $"Save changes to: {names}?",
@@ -3973,7 +3973,7 @@ public sealed partial class ModelEditorView
                 return;
             }
 
-            name = $"{Path.GetFileNameWithoutExtension(tab.ModelPath) ?? tab.GetDisplayName()} wheel";
+            name = $"{System.IO.Path.GetFileNameWithoutExtension(tab.ModelPath) ?? tab.GetDisplayName()} wheel";
             wheel = ModelEditorPhase.ExtractWheel(car, index, name);
         }
         catch (Exception ex)
@@ -4194,7 +4194,7 @@ public sealed partial class ModelEditorView
                 ),
                 Sx.Show(
                     () => !_newModelFileImporting.Value,
-                    () => new[]
+                    () => new Node?[]
                     {
                         OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT .RAD / .OBJ", OpenModelFilePicker),
                         OwnedAssetImport.Build(
@@ -4231,14 +4231,14 @@ public sealed partial class ModelEditorView
                             )
                         )
                     },
-                    NewModelCancelButton
-                )
-            ],
-            style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
-        ),
+                NewModelCancelButton
+            )
+        ],
+        style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
+    ),
         () => _newModelOpen.Value = false,
         name: () => "Model editor new dialog"
-    );
+        );
 
     private Node NewModelCancelButton() => Button.Create(
         () => "CANCEL",
@@ -4571,7 +4571,7 @@ public sealed partial class ModelEditorView
                     gapRow: 10
                 ),
                 children: Sx.For(
-                    each: () => _confirm.Value?.Actions ?? [],
+                    each: () => _confirm.Value?.Actions ?? (IReadOnlyList<ConfirmAction>)[],
                     row: (action, index) => Button.Create(
                         () => action.Label,
                         () => { _confirm.Value = null; action.Run(); },
@@ -4699,7 +4699,7 @@ public sealed partial class ModelEditorView
         var statsName = parsed.Stats.Name?.Trim();
         var name = kind == AssetKind.Car && statsName is { Length: > 0 } && statsName != RadParser.DefaultName
             ? statsName
-            : Path.GetFileNameWithoutExtension(tab.ModelPath) ?? tab.GetDisplayName();
+            : System.IO.Path.GetFileNameWithoutExtension(tab.ModelPath) ?? tab.GetDisplayName();
         OpenPublishDialog(parsed, kind, name);
     }
 

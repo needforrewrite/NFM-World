@@ -49,7 +49,7 @@ public sealed class ViewLines
     {
         _rope = rope;
         _version = version;
-        _breaks = [.. Enumerable.Repeat<LineBreakData?>(null, rope.LineCount)];
+        _breaks = Enumerable.Repeat<LineBreakData?>(null, rope.LineCount).ToList();
         RebuildCounts();
     }
 
@@ -128,7 +128,7 @@ public sealed class ViewLines
 
         if (wrap is null)
         {
-            _breaks = [.. Enumerable.Repeat<LineBreakData?>(null, _rope.LineCount)];
+            _breaks = Enumerable.Repeat<LineBreakData?>(null, _rope.LineCount).ToList();
         }
         else
         {

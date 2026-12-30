@@ -432,7 +432,7 @@ public static class AssetEndpoints
                         DateTimeOffset.UnixEpoch,
                         null,
                         stock.Type != AssetType.Stage,
-                        nameof(AssetReviewStatus.Verified),
+                        AssetReviewStatus.Verified.ToString(),
                         false,
                         false,
                         false,
@@ -886,7 +886,7 @@ public static class AssetEndpoints
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "public, max-age=300";
-                http.Response.Headers.XContentTypeOptions = "nosniff";
+                http.Response.Headers["X-Content-Type-Options"] = "nosniff";
 
                 return Results.File(stream, "image/webp");
             }
@@ -993,7 +993,7 @@ public static class AssetEndpoints
         a.DownloadCount,
         a.Description,
         a.Tags,
-        a.Owner?.Username,
+        a.Owner != null ? a.Owner.Username : null,
         a.CreatedAt,
         a.UpdatedAt,
         a.IsValidated,
