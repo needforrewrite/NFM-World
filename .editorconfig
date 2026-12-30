@@ -42,6 +42,9 @@ resharper_csharp_align_multiline_argument = false
 resharper_csharp_align_multiline_parameter = false
 resharper_max_initializer_elements_on_line = 1
 
+# The fix breaks methods whose earlier using blocks declare the same names.
+resharper_convert_to_using_declaration_highlighting = none
+
 ##############################
 # Naming: Roslyn rules (Visual Studio, OmniSharp, analyzers)
 ##############################
