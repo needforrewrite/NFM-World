@@ -387,10 +387,26 @@ internal static partial class Emitter
             _w.Line($"writer.WriteCompactLength({node.Local} is null ? -1 : {count});");
             _w.Open($"if ({node.Local} is not null)");
 
+            string columns = $"{node.Local}_c";
+
+            if (node.Columns)
+            {
+                int total = 0;
+                AssignPrevious(element, previous, node.DeltaOrder == 2 ? before : null);
+                AssignColumns(element, i => $"{columns}[{i} * {count} + {index}]", ref total);
+                _w.Line($"ulong[] {columns} = new ulong[checked({total} * {count})];");
+            }
+
             DeclarePrevious(node, element, previous, before);
             _w.Open($"for (int {index} = 0; {index} < {count}; {index}++)");
 
-            if (node.DeltaOrder != 0 && IsRecord(element))
+            if (node.Columns)
+            {
+                _w.Line($"{element.TypeName} {current} = {node.Local}[{index}];");
+                WriteColumnValues(current, element);
+                AdvancePrevious(node, index, current, previous, before);
+            }
+            else if (node.DeltaOrder != 0 && IsRecord(element))
             {
                 _w.Line($"{element.TypeName} {current} = {node.Local}[{index}];");
                 ElementRecord(node, element, previous, before).Write(_ => current);
@@ -415,12 +431,56 @@ internal static partial class Emitter
             }
 
             _w.Close();
+
+            if (node.Columns)
+            {
+                _w.Line($"writer.WriteCompactColumns({columns}, {count});");
+            }
+
             _w.Close();
+        }
+
+        private static void AssignColumns(CompactNode node, System.Func<int, string> access, ref int next)
+        {
+            if (node.Kind is not (CompactKind.Tuple or CompactKind.Struct))
+            {
+                node.Column = access(next++);
+
+                return;
+            }
+
+            foreach ((_, CompactNode child) in node.Children)
+            {
+                AssignColumns(child, access, ref next);
+            }
+        }
+
+        private void WriteColumnValues(string value, CompactNode node)
+        {
+            if (node.Kind is CompactKind.Tuple or CompactKind.Struct)
+            {
+                foreach ((string name, CompactNode child) in node.Children)
+                {
+                    WriteColumnValues($"{value}.{name}", child);
+                }
+
+                return;
+            }
+
+            string difference = node switch
+            {
+                { Kind: CompactKind.Boolean } => $"{value} != {node.Previous} ? 1UL : 0UL",
+                { IsFloat: true } => $"{CompactHelpers}.Xor({value}, {node.Previous})",
+                { EnumUnderlying: not null } =>
+                    $"unchecked((ulong){ScalarValue(node, value)} ^ (ulong){ScalarValue(node, node.Previous!)})",
+                _ => $"{CompactHelpers}.ZigZag(unchecked((long){ScalarValue(node, value)} - {Prediction(node)}))",
+            };
+            _w.Line($"{node.Column} = {difference};");
         }
 
         private void DeclarePrevious(CompactNode sequence, CompactNode element, string previous, string before)
         {
-            string type = IsRecord(element) ? element.TypeName : "long";
+            string type = IsRecord(element) || sequence.Columns ? element.TypeName : "long";
 
             if (sequence.DeltaOrder != 0)
             {
@@ -501,7 +561,7 @@ internal static partial class Emitter
                 case CompactKind.Boolean:
                     _w.Line(
                         node.IsRelative
-                            ? $"{target} = ({Test(node.Flag)}) != {node.Previous};"
+                            ? $"{target} = ({(node.Column is null ? Test(node.Flag) : $"{node.Column} != 0UL")}) != {node.Previous};"
                             : $"{target} = {Test(node.Flag)};"
                     );
 
@@ -557,22 +617,37 @@ internal static partial class Emitter
             if (node.IsFloat)
             {
                 string raw = node.Method == "Single" ? "UInt32" : "UInt64";
-                _w.Line($"{RawFloat(node)} {difference} = 0;");
-                _w.Open($"if ({Test(node.Flag)})");
-                _w.Line($"{difference} = {Test(node.Flag + 1)} ? reader.ReadCompact{raw}() : reader.Read{raw}();");
-                _w.Close();
+
+                if (node.Column is not null)
+                {
+                    _w.Line($"{RawFloat(node)} {difference} = unchecked(({RawFloat(node)}){node.Column});");
+                }
+                else
+                {
+                    _w.Line($"{RawFloat(node)} {difference} = 0;");
+                    _w.Open($"if ({Test(node.Flag)})");
+                    _w.Line($"{difference} = {Test(node.Flag + 1)} ? reader.ReadCompact{raw}() : reader.Read{raw}();");
+                    _w.Close();
+                }
+
                 _w.Line($"{target} = {CompactHelpers}.Xor({difference}, {node.Previous});");
             }
             else if (node.EnumUnderlying is not null)
             {
-                _w.Line($"ulong {difference} = {Test(node.Flag)} ? reader.ReadCompactUInt64() : 0UL;");
+                _w.Line(
+                    $"ulong {difference} = {node.Column ?? $"{Test(node.Flag)} ? reader.ReadCompactUInt64() : 0UL"};"
+                );
                 _w.Line(
                     $"{target} = unchecked(({node.TypeName})({node.EnumUnderlying})({difference} ^ (ulong){ScalarValue(node, node.Previous!)}));"
                 );
             }
             else
             {
-                _w.Line($"long {difference} = {Test(node.Flag)} ? reader.ReadCompactInt64() : 0L;");
+                _w.Line(
+                    node.Column is null
+                        ? $"long {difference} = {Test(node.Flag)} ? reader.ReadCompactInt64() : 0L;"
+                        : $"long {difference} = {CompactHelpers}.UnZigZag({node.Column});"
+                );
                 string value = $"{CompactHelpers}.To{node.Method}(unchecked({Prediction(node)} + {difference}))";
                 _w.Line($"{target} = {FromScalar(node, value)};");
             }
@@ -640,11 +715,24 @@ internal static partial class Emitter
 
             string previous = $"{name}_p";
             string before = $"{name}_q";
+
+            if (node.Columns)
+            {
+                int total = 0;
+                AssignColumns(element, i => $"{name}_c[{i} * {name}_n + {name}_i]", ref total);
+                _w.Line($"ulong[] {name}_c = reader.ReadCompactColumns({total}, {name}_n);");
+            }
+
             DeclarePrevious(node, element, previous, before);
             _w.Open($"for (int {name}_i = 0; {name}_i < {name}_n; {name}_i++)");
             _w.Line($"{element.TypeName} {item} = default;");
 
-            if (IsRecord(element))
+            if (node.Columns)
+            {
+                ElementRecord(node, element, previous, before, name).Read(item, element);
+                AdvancePrevious(node, $"{name}_i", item, previous, before);
+            }
+            else if (IsRecord(element))
             {
                 CompactRecord record = node.DeltaOrder == 0
                     ? ElementRecord(node, element, name: name)

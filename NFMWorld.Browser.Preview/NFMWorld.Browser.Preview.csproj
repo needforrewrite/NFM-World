@@ -127,6 +127,8 @@
         <NativeFileReference Include="$(NfmwGuardArchive)" />
     </ItemGroup>
 
+    <Import Project="..\NFMWorld.Browser.Zstd.targets" />
+
     <!-- Built from here rather than through their ProjectReferences, as in NFMWorld.Browser: MSBuild
          strips the RID from every reference, and their build targets are keyed on it. -->
     <Target Name="BuildNativeArchives"

@@ -1352,6 +1352,13 @@ internal static class TypeParser
         return 0;
     }
 
+    /// <summary>Whether <c>[TightPackDelta]</c> asks for columns.</summary>
+    internal static bool GetDeltaColumns(ISymbol member) =>
+        member.GetAttributes().Any(a =>
+            a.AttributeClass?.ToDisplayString() == Namespace + ".TightPackDeltaAttribute"
+            && a.NamedArguments.Any(n => n.Key == "Columns" && n.Value.Value is true)
+        );
+
     private static int? GetOrder(ISymbol member)
     {
         foreach (AttributeData attribute in member.GetAttributes())

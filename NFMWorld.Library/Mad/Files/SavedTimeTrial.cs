@@ -1,9 +1,10 @@
-﻿using Maxine.Extensions;
+﻿using System.Buffers.Binary;
 using TightPack;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Files.Demo;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
@@ -29,7 +30,7 @@ public partial class SavedTimeTrial
     /// without a seed is the same as in 17.
     /// 19 stops rounding from tilting and turning a car in the air that is level at 180 or on an axis.
     /// Serialization-only layout changes (BitFlags tolerance, CarFrame wheel angles) are migrated on load
-    /// by TimeTrialFormatMigration rather than bumping this.
+    /// by TimeTrialFormatMigration rather than bumping this, and files in the zstd format carry a marker.
     /// </summary>
     [PluginVisible] public const int CURRENT_VERSION = 19;
 
@@ -71,7 +72,7 @@ public partial class SavedTimeTrial
     [TightPackOrder(8), PluginVisible] public string? RunId;
 
     /// <summary>Stored after the recording itself, so files without it still load.</summary>
-    [TightPackIgnore, PluginVisible] public Util.CarCosmetics? Cosmetics;
+    [TightPackIgnore, PluginVisible] public CarCosmetics? Cosmetics;
 
     public static string GetDirName(string carName, string stageName)
     {
@@ -142,9 +143,11 @@ public partial class SavedTimeTrial
         {
             if (VFS.FileExists(fileName))
             {
-                if (IsSealedFile(fileName))
+                var file = VFS.ReadAllBytes(fileName);
+
+                if (IsSealed(file))
                 {
-                    if (Load(VFS.ReadAllBytes(fileName)) is { } opened)
+                    if (Load(file) is { } opened)
                         return opened;
 
                     Logging.Warning($"{fileName}: {SealedError}");
@@ -152,10 +155,11 @@ public partial class SavedTimeTrial
                     return null;
                 }
 
-                using var stream = VFS.OpenRead(fileName);
-                using var sequence = stream.AsPooledReadOnlySequence();
+                if (IsZstd(file))
+                    return ParseZstd(file);
+
                 // A recording is untrusted input too: cap what it can expand to before parsing.
-                var data = Deflate.Decompress(sequence.Sequence, RadpackLimits.MaxDecompressedBytes);
+                var data = Deflate.Decompress(file, RadpackLimits.MaxDecompressedBytes);
                 var converted = TimeTrialFormatMigration.ConvertIfNeeded(data);
                 var result = Parse(converted ?? data);
 
@@ -202,6 +206,9 @@ public partial class SavedTimeTrial
             plain = opened;
         }
 
+        if (IsZstd(plain))
+            return ParseZstd(plain);
+
         var body = Deflate.Decompress(plain, RadpackLimits.MaxDecompressedBytes);
 
         return Parse(TimeTrialFormatMigration.ConvertIfNeeded(body) ?? body);
@@ -209,18 +216,16 @@ public partial class SavedTimeTrial
 
     public const string SealedError = "This recording can only be opened by an official build.";
 
-    // In front of a recording an official build encrypted. A plain one is a raw deflate stream.
+    // In front of a recording an official build encrypted.
     private static ReadOnlySpan<byte> SealMarker => "NFMWTT2\0"u8;
+
+    // In front of a plain recording, then the unpacked length and one zstd frame. Recordings from before
+    // are a bare deflate stream, which cannot start with an N.
+    private static ReadOnlySpan<byte> ZstdMarker => "NFMWTT3\0"u8;
 
     public static bool IsSealed(ReadOnlySpan<byte> data) => data.StartsWith(SealMarker);
 
-    private static bool IsSealedFile(string fileName)
-    {
-        using var stream = VFS.OpenRead(fileName);
-        var start = new byte[SealMarker.Length];
-
-        return stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && IsSealed(start);
-    }
+    private static bool IsZstd(ReadOnlySpan<byte> data) => data.StartsWith(ZstdMarker);
 
     public delegate byte[]? ReplayOpener(ReadOnlySpan<byte> data);
 
@@ -231,48 +236,80 @@ public partial class SavedTimeTrial
     public static byte[] Protect(byte[] plain)
         => AnticheatRuntime.Client is { Available: true } guard ? [.. SealMarker, .. guard.SealReplay(plain)] : plain;
 
+    private static SavedTimeTrial? ParseZstd(ReadOnlySpan<byte> file)
+    {
+        file = file[ZstdMarker.Length..];
+        var length = BinaryPrimitives.ReadInt32LittleEndian(file);
+
+        if (length is < 0 or > RadpackLimits.MaxDecompressedBytes)
+            throw new InvalidDataException($"Recording of {length} bytes exceeds the limit.");
+
+        ReadOnlySpan<byte> body = Zstd.Decompress(file[sizeof(int)..], length);
+        RecordedFrames? frames = null;
+        var read = TightPackSerializer.Deserialize(body, ref frames);
+        var replay = Parse(body[read..]);
+        if (replay is not null)
+            replay.DemoData = new Demo.Demo { Ticks = frames?.ToTicks() ?? [] };
+
+        return replay;
+    }
+
     private static SavedTimeTrial? Parse(ReadOnlySpan<byte> data)
     {
         SavedTimeTrial? replay = null;
         var read = TightPackSerializer.Deserialize(data, ref replay);
         if (replay is not null && read < data.Length)
-            replay.Cosmetics = Util.CarCosmetics.Normalize(
-                TightPackSerializer.Deserialize<Util.CarCosmetics>(data[read..])
+            replay.Cosmetics = CarCosmetics.Normalize(
+                TightPackSerializer.Deserialize<CarCosmetics>(data[read..])
             );
 
         return replay;
     }
 
+    /// <summary>The frames, then the rest of the recording, then its cosmetics if it has any.</summary>
     private byte[] SerializeBody()
     {
-        var recording = this;
+        var recording = (SavedTimeTrial)MemberwiseClone();
+        recording.DemoData = new Demo.Demo();
 
         // The running stage shares this loader, so packaged data is dropped from a copy.
         if (StageData is { } stage && (stage.EmbeddedMusic is not null || stage.NavigationCache is not null))
         {
-            recording = (SavedTimeTrial)MemberwiseClone();
             recording.StageData = stage.CopyForPackaging();
             recording.StageData.EmbeddedMusic = null;
             recording.StageData.NavigationCache = null;
         }
 
-        var body = TightPackSerializer.Serialize(recording);
-
-        return Cosmetics is null ? body : [.. body, .. TightPackSerializer.Serialize(Cosmetics)];
+        return
+        [
+            .. TightPackSerializer.Serialize(RecordedFrames.From(DemoData.Ticks)),
+            .. TightPackSerializer.Serialize(recording),
+            .. Cosmetics is null ? [] : TightPackSerializer.Serialize(Cosmetics),
+        ];
     }
 
     /// <summary>
     /// The plain recording. <see cref="Save"/> writes these bytes through <see cref="Protect"/>.
     /// </summary>
     [PluginVisible]
-    public byte[] ToBytes() => Deflate.Compress(SerializeBody());
+    public byte[] ToBytes()
+    {
+        var body = SerializeBody();
+        Span<byte> length = stackalloc byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(length, body.Length);
+
+        return [.. ZstdMarker, .. length, .. Zstd.Compress(body, CompressionLevel)];
+    }
+
+    // The web build saves on the thread that draws; 12 takes a tenth of the time for 5% more bytes.
+    private static int CompressionLevel => OperatingSystem.IsBrowser() ? 12 : 19;
 
     /// <summary>
-    /// Hash of the recording's own bytes, so the same run offered twice — the local best and the
-    /// player's own upload on the leaderboard — is recognised as one ghost.
+    /// Hash of what the recording holds, so the same run offered twice — the local best and the
+    /// player's own upload on the leaderboard — is recognised as one ghost, whatever compressed it.
     /// </summary>
     [PluginVisible]
-    public string Digest() => ContentHashes.Of(ToBytes());
+    public string Digest() => ContentHashes.Of(SerializeBody());
 
     [PluginVisible]
     public void Save()

@@ -133,9 +133,16 @@ internal sealed class CompactParser(
         node.IsArray = isArray;
         node.Children.Add(("", element));
 
-        if (order is 1 or 2
-            && (element.Kind is CompactKind.Tuple or CompactKind.Struct
-                || (element is { IsInteger: true, EnumUnderlying: null } && element.Method is not ("Byte" or "SByte" or "Char"))))
+        if (order is 1 or 2 && TypeParser.GetDeltaColumns(owner!))
+        {
+            node.Columns = element.FitsColumns;
+            node.DeltaOrder = node.Columns ? order : 0;
+        }
+        else if (order is 1 or 2
+                 && (element.Kind is CompactKind.Tuple or CompactKind.Struct
+                     || (element is { IsInteger: true, EnumUnderlying: null }
+                         && element
+                         .Method is not ("Byte" or "SByte" or "Char"))))
         {
             node.DeltaOrder = order;
         }

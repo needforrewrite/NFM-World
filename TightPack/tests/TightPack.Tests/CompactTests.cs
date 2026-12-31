@@ -244,6 +244,31 @@ public partial class CompactTrack
 }
 
 [TightPackable(GenerateType.Compact)]
+public partial struct CompactPoint
+{
+    public (long X, short Y) Position;
+    public CompactForeign Foreign;
+    public ulong Big;
+    public byte Byte;
+    public float Single;
+    public double Double;
+    public bool On;
+    public CompactEnum Enum;
+}
+
+[TightPackable(GenerateType.Compact)]
+public partial class CompactColumns
+{
+    [TightPackDelta(Columns = true)] public List<CompactPoint>? First { get; set; }
+
+    [TightPackDelta(2, Columns = true)] public CompactPoint[]? Second { get; set; }
+
+    [TightPackDelta(2, Columns = true)] public int[]? Numbers { get; set; }
+
+    public int After { get; set; }
+}
+
+[TightPackable(GenerateType.Compact)]
 public partial class CompactVarints
 {
     public ulong U { get; set; }
@@ -460,6 +485,71 @@ public sealed class CompactTests
         }
     }
 
+    private static CompactColumns Columns(Random random, int count)
+    {
+        List<CompactPoint> points =
+        [
+            .. Samples(random, count).Select(s => new CompactPoint
+            {
+                Position = (s.Position.X, s.Int16), Foreign = s.Foreign, Big = s.UInt64, Byte = s.Byte,
+                Single = s.Single, Double = s.Double, On = s.On, Enum = s.Enum,
+            }),
+        ];
+
+        return new CompactColumns
+        {
+            First = points, Second = [.. points], Numbers = [.. points.Select(p => (int)p.Position.X)], After = 7,
+        };
+    }
+
+    [TestMethod]
+    public void DeltaColumns_RoundTrip()
+    {
+        var random = new Random(777);
+
+        for (int i = 0; i < 300; i++)
+        {
+            CompactColumns value = Columns(random, random.Next(12));
+
+            if (i % 10 == 0)
+            {
+                value.First = null;
+            }
+
+            CompactColumns result =
+                TightPackSerializer.Deserialize<CompactColumns>(TightPackSerializer.Serialize(in value));
+
+            CollectionAssert.AreEqual(value.First, result.First);
+            CollectionAssert.AreEqual(value.Second, result.Second);
+            CollectionAssert.AreEqual(value.Numbers, result.Numbers);
+            Assert.AreEqual(7, result.After);
+        }
+    }
+
+    [TestMethod]
+    public void DeltaColumns_SurviveDamage()
+    {
+        var random = new Random(778);
+
+        for (int i = 0; i < 5000; i++)
+        {
+            CompactColumns value = Columns(random, 5);
+            byte[] bytes = TightPackSerializer.Serialize(in value);
+            bytes[random.Next(bytes.Length)] = (byte)random.Next(256);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            try
+            {
+                TightPackSerializer.Deserialize<CompactColumns>(bytes);
+            }
+            catch (TightPackSerializationException)
+            {
+            }
+
+            Assert.IsLessThan(200_000L, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
+
     /// <summary>A mix of smooth changes, repeats and jumps to the extremes.</summary>
     private static List<CompactSample> Samples(Random random, int count)
     {
@@ -583,10 +673,13 @@ public sealed class CompactTests
 
             [TightPackable(GenerateType.Compact)]
             public partial class WrongOrder { [TightPackDelta(3)] public int[]? Values { get; set; } }
+
+            [TightPackable(GenerateType.Compact)]
+            public partial class WrongColumns { [TightPackDelta(Columns = true)] public (int, string)[]? Values { get; set; } }
             """
         );
 
-        Assert.AreEqual(3, diagnostics.Count(d => d.Id == "TPK0010"));
+        Assert.AreEqual(4, diagnostics.Count(d => d.Id == "TPK0010"));
     }
 
     [TestMethod]

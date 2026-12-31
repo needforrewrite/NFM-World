@@ -81,7 +81,7 @@ internal static class Diagnostics
     public static readonly DiagnosticDescriptor DeltaNotApplicable = new(
         "TPK0010",
         "[TightPackDelta] cannot be applied",
-        "'{0}.{1}' is marked [TightPackDelta], which needs order 1 or 2 and an array or List, in a GenerateType.Compact type, of 16, 32 or 64-bit integers or of tuples or structs it can flatten",
+        "'{0}.{1}' is marked [TightPackDelta], which needs order 1 or 2 and an array or List, in a GenerateType.Compact type, of 16, 32 or 64-bit integers or of tuples or structs it can flatten; with Columns, everything in an element has to be a varint integer, a float, an enum or a bool",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true

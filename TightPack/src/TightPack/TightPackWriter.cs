@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -584,6 +585,47 @@ public ref struct TightPackWriter<TBufferWriter>
     {
         WriteCompactLength(value is null ? -1 : value.Count);
         WriteBits(CollectionsMarshal.AsSpan(value));
+    }
+
+    /// <summary>
+    /// Writes columns of <paramref name="rows"/> values each: the byte length of every value, then the
+    /// values' bytes from the highest position down, leaving out leading zeroes.
+    /// </summary>
+    public void WriteCompactColumns(ulong[] values, int rows)
+    {
+        for (int start = 0; start < values.Length; start += rows)
+        {
+            ReadOnlySpan<ulong> column = values.AsSpan(start, rows);
+            Span<byte> lengths = GetSpan(rows);
+            int longest = 0;
+
+            for (int i = 0; i < column.Length; i++)
+            {
+                int length = (71 - BitOperations.LeadingZeroCount(column[i])) >> 3;
+                lengths[i] = (byte)length;
+                longest = Math.Max(longest, length);
+            }
+
+            Advance(rows);
+
+            for (int shift = 8 * (longest - 1); shift >= 0; shift -= 8)
+            {
+                Span<byte> plane = GetSpan(rows);
+                int written = 0;
+
+                foreach (ulong value in column)
+                {
+                    ulong rest = value >> shift;
+
+                    if (rest != 0)
+                    {
+                        plane[written++] = (byte)rest;
+                    }
+                }
+
+                Advance(written);
+            }
+        }
     }
 
     private void WriteBits(ReadOnlySpan<bool> values)

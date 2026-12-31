@@ -165,10 +165,10 @@ public static class TightPackCompact
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static ulong ZigZag(long value) => (ulong)((value << 1) ^ (value >> 63));
+    public static ulong ZigZag(long value) => (ulong)((value << 1) ^ (value >> 63));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static long UnZigZag(ulong value) => (long)(value >> 1) ^ -(long)(value & 1);
+    public static long UnZigZag(ulong value) => (long)(value >> 1) ^ -(long)(value & 1);
 
     internal static ulong ReverseBits(ulong value)
     {

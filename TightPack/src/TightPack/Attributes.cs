@@ -139,11 +139,18 @@ public sealed class TightPackFixedWidthAttribute : Attribute;
 /// <remarks>
 /// Order 1 expects an integer to stay as it was. Order 2 expects it to change by as much as it last did,
 /// which suits anything that moves smoothly. Floats and enums are compared bit by bit at either order.
+/// <para>
+/// <see cref="Columns"/> is for data that is compressed afterwards. It stores each member's differences
+/// together, split by byte, which a compressor finds far more in; on its own it is the larger layout.
+/// Every value then has to be an integer that is not fixed-width, a float, an enum or a bool.
+/// </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
 public sealed class TightPackDeltaAttribute(int order = 1) : Attribute
 {
     public int Order { get; } = order;
+
+    public bool Columns { get; set; }
 }
 
 /// <summary>

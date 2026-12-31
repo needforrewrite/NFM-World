@@ -67,6 +67,12 @@ internal sealed class CompactNode
     /// </summary>
     public int DeltaOrder;
 
+    /// <summary>The differences are written one member at a time instead of one element at a time.</summary>
+    public bool Columns;
+
+    /// <summary>Where this value's difference is in the column buffer, assigned by the emitter.</summary>
+    public string? Column;
+
     /// <summary>
     /// Expressions for this value in the previous element and the one before, assigned by the emitter
     /// inside a delta sequence. The second is null at order 1.
@@ -93,6 +99,15 @@ internal sealed class CompactNode
     /// </summary>
     public bool IsRelative =>
         Previous is not null && (Kind == CompactKind.Boolean || IsFloat || (IsInteger && !FixedWidth));
+
+    /// <summary>Consists of nothing but values that can be written relative to the previous element.</summary>
+    public bool FitsColumns => Kind switch
+    {
+        CompactKind.Boolean => true,
+        CompactKind.Scalar => IsFloat || (IsInteger && !FixedWidth),
+        CompactKind.Tuple or CompactKind.Struct => Children.Count != 0 && Children.TrueForAll(c => c.Node.FitsColumns),
+        _ => false,
+    };
 
     /// <summary>Bits this node itself takes, without its children.</summary>
     public int FlagCount => Kind switch

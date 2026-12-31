@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using FixedMathSharp;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -184,6 +186,74 @@ public class TimeTrialRecordingTests
             Assert.IsTrue(current?.Cosmetics?.SkidMarks);
             Assert.AreEqual(2, current!.DemoData.Ticks.Count);
         }
+    }
+
+    [TestMethod]
+    public void EveryFieldOfAFrameSurvivesStorage()
+    {
+        var random = new System.Random(31);
+        var recording = Recording(0);
+
+        // Raw bytes, so a field the stored layout forgets shows up as a difference.
+        for (var i = 0; i < 50; i++)
+        {
+            var frame = new CarFrame();
+            random.NextBytes(MemoryMarshal.AsBytes(new Span<CarFrame>(ref frame)));
+            recording.DemoData.Ticks.Add(frame);
+        }
+
+        recording.RecordSplit(1234);
+        var loaded = SavedTimeTrial.Load(recording.ToBytes())!;
+
+        CollectionAssert.AreEqual(
+            TightPackSerializer.Serialize(recording.DemoData),
+            TightPackSerializer.Serialize(loaded.DemoData)
+        );
+        Assert.AreEqual(1234, loaded.GetSplit(0));
+        Assert.AreEqual("test/stage", loaded.StageName);
+        Assert.AreEqual(recording.Digest(), loaded.Digest());
+        Assert.HasCount(50, recording.DemoData.Ticks);
+    }
+
+    [TestMethod]
+    public void DeflatedRecordingsStillLoadAndMatchTheirNewForm()
+    {
+        var body = TimeTrialFormatMigration.ConvertIfNeeded(Convert.FromBase64String(LegacyFixtureWithDrowned))!;
+        var path = "data/tts/deflated-test.timetrial";
+        TheVFS.VFS.WriteAllBytesAtomic(path, Deflate.Compress(body));
+
+        foreach (var old in new[] { SavedTimeTrial.Load(Deflate.Compress(body))!, SavedTimeTrial.Load(path)! })
+        {
+            var current = SavedTimeTrial.Load(old.ToBytes())!;
+            Assert.AreEqual(2, current.TickCount);
+            Assert.AreEqual((Fixed64)11, current.DemoData.Ticks[0].CarPosition.X);
+            Assert.AreEqual(old.Digest(), current.Digest());
+        }
+    }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(int.MaxValue)]
+    [DataRow(5)]
+    public void RecordingsWithAFalseLengthAreRefused(int length)
+    {
+        var bytes = Recording(3).ToBytes();
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), length);
+
+        Assert.ThrowsExactly<InvalidDataException>(() => SavedTimeTrial.Load(bytes));
+    }
+
+    [TestMethod]
+    public void DamagedRecordingsOnDiskDoNotLoad()
+    {
+        var bytes = Recording(3).ToBytes();
+        var path = "data/tts/damaged-test.timetrial";
+        TheVFS.VFS.WriteAllBytesAtomic(path, bytes[..^5]);
+
+        Assert.IsNull(SavedTimeTrial.Load(path));
+
+        TheVFS.VFS.WriteAllBytesAtomic(path, bytes[..10]);
+        Assert.IsNull(SavedTimeTrial.Load(path));
     }
 
     private const string LegacyFixtureWithDrowned = """

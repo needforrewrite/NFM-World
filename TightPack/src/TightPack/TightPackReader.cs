@@ -606,6 +606,58 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
         return values is null ? null : new List<bool>(values);
     }
 
+    /// <summary>Reads what <c>WriteCompactColumns</c> wrote, one column after the other.</summary>
+    public ulong[] ReadCompactColumns(int columns, int rows)
+    {
+        // Every value has a length byte, so this bounds the allocation by the payload.
+        if ((long)columns * rows > Remaining)
+        {
+            TightPackSerializationException.ThrowInvalidCollection(rows, Remaining);
+        }
+
+        var values = new ulong[columns * rows];
+
+        for (int start = 0; start < values.Length; start += rows)
+        {
+            Span<ulong> column = values.AsSpan(start, rows);
+            ReadOnlySpan<byte> lengths = GetSpan(rows);
+            int longest = 0;
+
+            foreach (byte length in lengths)
+            {
+                longest = Math.Max(longest, length);
+            }
+
+            if (longest > sizeof(ulong))
+            {
+                TightPackSerializationException.ThrowMessage($"A column holds a value of {longest} bytes.");
+            }
+
+            for (int plane = longest - 1; plane >= 0; plane--)
+            {
+                int count = 0;
+
+                foreach (byte length in lengths)
+                {
+                    count += length > plane ? 1 : 0;
+                }
+
+                ReadOnlySpan<byte> bytes = GetSpan(count);
+                int next = 0;
+
+                for (int i = 0; i < column.Length; i++)
+                {
+                    if (lengths[i] > plane)
+                    {
+                        column[i] |= (ulong)bytes[next++] << (8 * plane);
+                    }
+                }
+            }
+        }
+
+        return values;
+    }
+
     // ----- blitting (only for generator-proven padding-free structs) -----
 
     /// <summary>

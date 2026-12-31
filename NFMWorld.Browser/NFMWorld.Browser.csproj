@@ -264,6 +264,8 @@
                              Condition="Exists('$(MSBuildThisFileDirectory)..\NFMWorld.Platform.WebGL\native\libopenmpt.a')" />
     </ItemGroup>
 
+    <Import Project="..\NFMWorld.Browser.Zstd.targets" />
+
     <!-- The two native archives the link needs, built here rather than through their own
          ProjectReference - see the note on those references for why a reference cannot reach the
          targets that produce them. RID passed explicitly so their conditions see browser-wasm;

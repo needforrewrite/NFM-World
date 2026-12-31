@@ -1,0 +1,22 @@
+<Project>
+    <!-- Links the zstd library that ships in the browser runtime pack for NFMWorld.Library's Zstd.cs.
+         .NET's own zstd API is unsupported in the browser, but the pack's archive is complete and
+         already built with the toolchain and exception model of this link. The pack is only known
+         after framework resolution, hence a target; it runs before anything reads the item. -->
+    <Target Name="AddZstdArchive"
+            DependsOnTargets="ResolveFrameworkReferences"
+            BeforeTargets="PrepareForBuild;_WasmConfigureReadyToRunPInvokes;_CoreCLRPrepareForNativeBuild"
+            Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
+        <ItemGroup>
+            <_NfmwRuntimePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+        </ItemGroup>
+        <PropertyGroup>
+            <_NfmwZstdArchive>@(_NfmwRuntimePack->'%(PackageDirectory)/runtimes/browser-wasm/native/libzstd.a')</_NfmwZstdArchive>
+        </PropertyGroup>
+        <Error Condition="!Exists('$(_NfmwZstdArchive)')"
+               Text="libzstd.a is not in the browser runtime pack ($(_NfmwZstdArchive)). Recordings need it: use an SDK whose pack has it, or build zstd with the workload's emscripten." />
+        <ItemGroup>
+            <NativeFileReference Include="$(_NfmwZstdArchive)" />
+        </ItemGroup>
+    </Target>
+</Project>
