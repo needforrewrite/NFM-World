@@ -1,6 +1,5 @@
 ﻿using System.Buffers;
 using System.Net;
-using System.Security.Cryptography;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
@@ -54,7 +53,7 @@ public class ContentCacheTests
         );
         var bytes = writer.WrittenSpan.ToArray();
 
-        return (bytes, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        return (bytes, ContentHashes.OfAsset(bytes));
     }
 
     /// <summary>
@@ -122,7 +121,7 @@ public class ContentCacheTests
         );
         var bytes = writer.WrittenSpan.ToArray();
 
-        return (bytes, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        return (bytes, ContentHashes.OfAsset(bytes));
     }
 
     [TestMethod]
@@ -152,7 +151,7 @@ public class ContentCacheTests
         );
         Assert.IsEmpty(TheVFS.VFS.EnumerateFiles("archive", "*.timetrial", SearchOption.AllDirectories));
         CollectionAssert.Contains(
-            TheVFS.VFS.EnumerateFiles("archive", "*", SearchOption.TopDirectoryOnly).ToArray(),
+            TheVFS.VFS.EnumerateFiles("archive", "*").ToArray(),
             ContentCache.PathForHash(hash)
         );
         CollectionAssert.Contains(
@@ -274,7 +273,7 @@ public class ContentCacheTests
             writer
         );
         var bytes = writer.WrittenSpan.ToArray();
-        var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var hash = ContentHashes.OfAsset(bytes);
         using var client = Client(new FakeHandler(_ => bytes));
         var reference = RadpackReader.ArchivePrefix + hash;
 

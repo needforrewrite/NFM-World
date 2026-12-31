@@ -69,7 +69,7 @@ public sealed partial class ArchivePreviewPhase
         {
             var bytes = RadpackCipher.Plain(await FetchAssetAsync(wheel));
 
-            if (ContentHashes.Of(bytes) != wheel
+            if (ContentHashes.OfAsset(bytes) != wheel
                 || RadpackReader.Read(
                     bytes,
                     item.Value,

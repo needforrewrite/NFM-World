@@ -1777,12 +1777,16 @@ uploaded files on disk. `NFMWorld.Archive/ops/README.md` covers deployment confi
   until they reconnect.
 - **Sessions** are opaque tokens stored as `selector.SHA256(secret)`; the plaintext is only in the response and the
   client. A security stamp on the user revokes every session at once.
-- **Encrypted radpacks.** `RadpackCipher` (`RAE`, version byte, sealed radpack; the body is deflated before sealing)
+- **Encrypted radpacks.** `RadpackCipher` (`RAE`, version byte, sealed radpack; the body is compressed before sealing)
   is what the archive stores and serves when `Archive__EncryptAssets=true` (off by default). The content hash stays the
-  plain radpack's, so hash a download only after `RadpackCipher.Plain`; `RadpackSerializer.Deserialize` opens sealed
+  plain radpack's, so hash a download only after `RadpackCipher.Plain`, with `ContentHashes.OfAsset`; `RadpackSerializer.Deserialize` opens sealed
   input itself. The key is in the guard module (derived from the replay key), so only stable releases and stable server
   images read them: dev, source and pre-guard builds cannot, and turning the setting on seals existing uploads for good
   (`AssetEncryptionMigration`). Legacy `.rad` uploads, stock packages, avatars and recordings are not sealed.
+- **Radpack layout.** `RAD`, the type byte with its top bit set, the unpacked length and one zstd frame. Radpacks
+  without that bit are bare deflate; they stay readable and keep their bytes and hash. A zstd radpack's hash covers the
+  *unpacked* body (`ContentHashes.OfAsset`), so a zstd update or another level never changes an asset's identity.
+  Never use a plain SHA-256 of the file as an asset's hash. `FileStorage` has a streaming copy of that rule.
 - **Content-addressed storage.** Every upload is stored under its own SHA-256 (`FileStorage`), so a re-upload of the
   same bytes resolves to the same path — never delete a rejected upload without checking no row still references the
   hash.
@@ -2421,7 +2425,8 @@ Added with the archive/content work; read this before touching content loading, 
 - **Stock content** — `StockCatalog` builds deterministic packages from an explicit shipped root with
   fixed metadata (`UnixEpoch`, no description). The Archive imports the validator's stock cars and
   stages into a separate `StockAssets` catalog for curated lists. A stock list entry pins the
-  package hash; an upload entry references its numeric asset ID. Only uploads consume asset IDs.
+  package hash, and the import moves it to the new one when a stock car or stage changes; an upload
+  entry references its numeric asset ID. Only uploads consume asset IDs.
   For a replay using a local stock identity, `stock:<hash>` still asks the validator to verify the
   canonical hash against its shipped files.
 - **Stage browsing** — `StageSelectView` has LOCAL/ONLINE sources. Local options come from

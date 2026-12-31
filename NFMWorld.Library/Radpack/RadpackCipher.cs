@@ -4,7 +4,7 @@ namespace NFMWorldLibrary.Radpack;
 
 /// <summary>
 /// Encrypted radpacks, as the archive stores and serves them: <c>RAE</c>, a version byte and the sealed
-/// radpack, whose body is already deflated. An asset's content hash is always the plain radpack's.
+/// radpack, whose body is already compressed. An asset's content hash is always the plain radpack's.
 /// </summary>
 public static class RadpackCipher
 {

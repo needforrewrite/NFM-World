@@ -100,7 +100,7 @@ public class CampaignAssetTests
         var mode = Plugin(AssetKind.Gamemode);
         Assert.IsTrue((await Upload(client, mode, "mode", "Gamemode")).IsSuccessStatusCode);
 
-        var campaign = await Upload(client, Campaign("nfmm/formula7", "archive/" + ContentHashes.Of(ai)), "ok", "Campaign");
+        var campaign = await Upload(client, Campaign("nfmm/formula7", "archive/" + ContentHashes.OfAsset(ai)), "ok", "Campaign");
 
         Assert.IsTrue(campaign.IsSuccessStatusCode, await campaign.Content.ReadAsStringAsync());
         Assert.AreEqual(1, await CountOf(client, "Ai"));
@@ -112,7 +112,12 @@ public class CampaignAssetTests
                 .Where(asset => asset.Type == AssetType.Ai)
                 .ExecuteUpdateAsync(set => set.SetProperty(asset => asset.IsPublic, false));
 
-        var secret = await Upload(client, Campaign("nfmm/formula7", "archive/" + ContentHashes.Of(ai)), "secret", "Campaign");
+        var secret = await Upload(
+            client,
+            Campaign("nfmm/formula7", "archive/" + ContentHashes.OfAsset(ai)),
+            "secret",
+            "Campaign"
+        );
         Assert.IsTrue(secret.IsSuccessStatusCode, await secret.Content.ReadAsStringAsync());
         Assert.AreEqual(0, await CountOf(client, "Ai"));
     }

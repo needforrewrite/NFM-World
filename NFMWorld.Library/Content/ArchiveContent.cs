@@ -1,10 +1,8 @@
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using NFMWorld.PhysicsFS;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
@@ -69,18 +67,11 @@ public sealed record ContentPrepareResult(bool Ok, string? Error)
 /// belong to trusted servers, not to a client that renders a list. A signed-in upload uses
 /// <c>AccountManager</c>'s bearer session through its own client.
 /// </remarks>
-public sealed class ArchiveContentClient : IDisposable
+public sealed class ArchiveContentClient(string baseUrl, HttpClient? http = null) : IDisposable
 {
-    private readonly Uri _baseUri;
-    private readonly HttpClient _http;
-    private readonly bool _ownsHttp;
-
-    public ArchiveContentClient(string baseUrl, HttpClient? http = null)
-    {
-        _baseUri = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
-        _ownsHttp = http is null;
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-    }
+    private readonly Uri _baseUri = new(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+    private readonly HttpClient _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly bool _ownsHttp = http is null;
 
     public async Task<RemoteAssetPage> SearchAsync(
         string? query,
@@ -242,7 +233,7 @@ public sealed class ArchiveContentClient : IDisposable
             ct
         );
 
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound)
             return [];
 
         response.EnsureSuccessStatusCode();
@@ -298,7 +289,7 @@ public sealed class ArchiveContentClient : IDisposable
 
         using var response = await _http.GetAsync(new Uri(_baseUri, $"assets/meta/{hash.ToLowerInvariant()}"), ct);
 
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        if (response.StatusCode == HttpStatusCode.NotFound)
             return null;
         response.EnsureSuccessStatusCode();
 
@@ -357,7 +348,7 @@ public sealed class ArchiveContentClient : IDisposable
         }
 
         var bytes = buffer.ToArray();
-        var actual = ContentHashes.Of(RadpackCipher.Plain(bytes));
+        var actual = ContentHashes.OfAsset(RadpackCipher.Plain(bytes));
 
         if (!string.Equals(actual, normalized, StringComparison.Ordinal))
             throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
@@ -421,18 +412,11 @@ public sealed record RemoteLeaderboardEntry(
 /// point at the same archive. A downloaded replay is verified by parsing it, since the archive
 /// stores recordings outside the content-addressed asset store and cannot be checked by hash.
 /// </remarks>
-public sealed class ArchiveReplayClient : IDisposable
+public sealed class ArchiveReplayClient(string baseUrl, HttpClient? http = null) : IDisposable
 {
-    private readonly Uri _baseUri;
-    private readonly HttpClient _http;
-    private readonly bool _ownsHttp;
-
-    public ArchiveReplayClient(string baseUrl, HttpClient? http = null)
-    {
-        _baseUri = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
-        _ownsHttp = http is null;
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-    }
+    private readonly Uri _baseUri = new(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
+    private readonly HttpClient _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly bool _ownsHttp = http is null;
 
     /// <summary>
     /// The ranked times for one stage and car gameplay key, fastest first. Outdated replay
@@ -610,6 +594,14 @@ public static class ContentHashes
         => hash.Trim().ToLowerInvariant();
 
     public static string Of(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    /// <summary>
+    /// The identity of an unencrypted asset file. A zstd radpack is hashed unpacked, so that neither the
+    /// compressor's version nor its level is part of it; everything else is hashed as it is.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A zstd radpack is damaged.</exception>
+    public static string OfAsset(ReadOnlySpan<byte> bytes)
+        => RadpackSerializer.IsZstd(bytes) ? RadpackSerializer.HashUnpacked(bytes) : Of(bytes);
 }
 
 /// <summary>
@@ -623,7 +615,7 @@ public static class ContentHashes
 /// </remarks>
 public static class ContentCache
 {
-    private static readonly SemaphoreSlim[] Gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private static readonly SemaphoreSlim[] Gates = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
     private static string? _root;
     private static ArchiveCacheFileSystem? _mounted;
 
@@ -850,28 +842,15 @@ public static class ContentCache
             return false;
         }
 
-        byte[] plain;
-
         try
         {
-            plain = RadpackCipher.Plain(bytes);
-        }
-        catch (InvalidDataException ex)
-        {
-            error = ex.Message;
+            if (!string.Equals(ContentHashes.OfAsset(RadpackCipher.Plain(bytes)), hash, StringComparison.Ordinal))
+            {
+                error = "The asset's hash does not match the requested one.";
 
-            return false;
-        }
+                return false;
+            }
 
-        if (!string.Equals(ContentHashes.Of(plain), hash, StringComparison.Ordinal))
-        {
-            error = "The asset's hash does not match the requested one.";
-
-            return false;
-        }
-
-        try
-        {
             var asset = RadpackReader.Read(
                 bytes,
                 RadpackReader.ArchivePrefix + hash,

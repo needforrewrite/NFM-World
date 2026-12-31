@@ -1,9 +1,8 @@
 using System.Buffers;
-using System.Security.Cryptography;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Radpack;
-using NFMWorldLibrary;
+using TightPack;
 
 namespace NFMWorldLibrary.Content;
 
@@ -115,7 +114,7 @@ public static class StockCatalog
             writer
         );
 
-        return writer.WrittenSpan.ToArray();
+        return [.. writer.WrittenSpan];
     }
 
     /// <summary>The canonical bytes for a stage, so a recording pins the exact course it ran.</summary>
@@ -140,9 +139,11 @@ public static class StockCatalog
         bool includeNavigationCache = false
     )
     {
-        // Round-trip the canonical stage so changing serialized paths never alters the live loader.
-        var canonical = PackageStage(id, stage);
-        var copy = ((RadpackStage)RadpackSerializer.Deserialize(canonical, int.MaxValue, int.MaxValue)).Stage;
+        // Round-trip the stage so changing serialized paths never alters the live loader.
+        var packaged = stage.CopyForPackaging();
+        packaged.EmbeddedMusic = null;
+        packaged.NavigationCache = null;
+        var copy = TightPackSerializer.Deserialize<StageLoader>(TightPackSerializer.Serialize(packaged));
         var packagedMusic = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 
         foreach (var path in new[] { stage.musicPath, stage.remasteredMusicPath }.Where(path => !string.IsNullOrEmpty(path))
@@ -248,10 +249,10 @@ public static class StockCatalog
         var writer = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(package, writer);
 
-        return writer.WrittenSpan.ToArray();
+        return [.. writer.WrittenSpan];
     }
 
-    public static string HashOf(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+    public static string HashOf(ReadOnlySpan<byte> bytes) => ContentHashes.OfAsset(bytes);
 
     private static void AddModelDirectory(List<StockPackage> packages, string root, string relative, AssetKind kind)
     {

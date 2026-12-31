@@ -1,4 +1,6 @@
 ﻿using System.Buffers;
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using TightPack;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
@@ -8,17 +10,61 @@ namespace NFMWorldLibrary.Radpack;
 
 public static class RadpackSerializer
 {
+    // Set in the type byte when the body is its unpacked length and one zstd frame. Radpacks from
+    // before are bare deflate, and builds from before refuse the byte as an unknown type.
+    private const byte ZstdFlag = 0x80;
+
+    private const int HeaderSize = 4;
+
+    /// <summary>The header of a zstd radpack: magic, type byte and unpacked length.</summary>
+    public const int ZstdHeaderSize = HeaderSize + sizeof(int);
+
     public static void Serialize(RadpackAsset asset, IBufferWriter<byte> writer)
     {
-        var head = writer.GetSpan(4);
-        head[0] = (byte)'R';
-        head[1] = (byte)'A';
-        head[2] = (byte)'D';
-        head[3] = (byte)asset.Metadata.Type;
-        writer.Advance(4);
-
         var body = TightPackSerializer.Serialize<RadpackAsset>(asset);
-        Deflate.Compress(body, writer);
+        var head = writer.GetSpan(ZstdHeaderSize);
+        "RAD"u8.CopyTo(head);
+        head[3] = (byte)((byte)asset.Metadata.Type | ZstdFlag);
+        BinaryPrimitives.WriteInt32LittleEndian(head[HeaderSize..], body.Length);
+        writer.Advance(ZstdHeaderSize);
+        writer.Write(Zstd.Compress(body, CompressionLevel(body.Length)));
+    }
+
+    // Large packages are mostly music, which no level shrinks: 64 MB of it takes 12 s at 19 and 0.05 s at 12.
+    private static int CompressionLevel(int length) => OperatingSystem.IsBrowser() || length > 4 * 1024 * 1024 ? 12 : 19;
+
+    /// <summary>The declared type of a plain radpack, without reading its body.</summary>
+    public static bool TryReadType(ReadOnlySpan<byte> data, out RadpackType type)
+    {
+        type = data.Length < HeaderSize ? default : (RadpackType)(data[3] & ~ZstdFlag);
+
+        return data.Length >= HeaderSize && data.StartsWith("RAD"u8) && type <= RadpackType.Max;
+    }
+
+    public static bool IsZstd(ReadOnlySpan<byte> data)
+        => data.Length >= ZstdHeaderSize && data.StartsWith("RAD"u8) && (data[3] & ZstdFlag) != 0;
+
+    /// <summary>The SHA-256 of a zstd radpack's magic, type byte and unpacked body.</summary>
+    internal static string HashUnpacked(ReadOnlySpan<byte> data)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(data[..HeaderSize]);
+        hash.AppendData(Unpack(data, RadpackLimits.MaxDecompressedBytes));
+
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    private static byte[] Unpack(ReadOnlySpan<byte> data, int maxDecompressedBytes)
+    {
+        if (!IsZstd(data))
+            return Deflate.Decompress(data[HeaderSize..], maxDecompressedBytes);
+
+        var length = BinaryPrimitives.ReadInt32LittleEndian(data[HeaderSize..]);
+
+        if (length < 0 || length > maxDecompressedBytes)
+            throw new InvalidDataException($"Decompressed payload exceeds {maxDecompressedBytes} bytes");
+
+        return Zstd.Decompress(data[ZstdHeaderSize..], length);
     }
 
     public static RadpackAsset Deserialize(ReadOnlySpan<byte> data)
@@ -45,24 +91,17 @@ public static class RadpackSerializer
         if (data.Length > maxCompressedBytes)
             throw new InvalidDataException($"Radpack exceeds {maxCompressedBytes} compressed bytes");
 
-        if (data.Length < 4)
+        if (!data.StartsWith("RAD"u8) || data.Length < HeaderSize)
         {
             throw new InvalidDataException("Not a Radpack asset");
         }
 
-        if (data[0] != 'R' || data[1] != 'A' || data[2] != 'D')
+        if (!TryReadType(data, out var declared))
         {
-            throw new InvalidDataException("Not a Radpack asset");
+            throw new InvalidDataException($"Radpack declares unknown type {(byte)declared}");
         }
 
-        var type = data[3];
-
-        if (type > (byte)RadpackType.Max)
-        {
-            throw new InvalidDataException($"Radpack declares unknown type {type}");
-        }
-
-        var decompData = Deflate.Decompress(data[4..], maxDecompressedBytes);
+        var decompData = Unpack(data, maxDecompressedBytes);
         RadpackAsset? result;
 
         try
@@ -78,8 +117,6 @@ public static class RadpackSerializer
         {
             throw new InvalidDataException("Radpack payload could not be read");
         }
-
-        var declared = (RadpackType)type;
 
         if (!RadpackTypes.MatchesPayload(declared, result))
         {

@@ -50,7 +50,7 @@ public class AssetEncryptionTests
                 writer
             );
             var plain = writer.WrittenSpan.ToArray();
-            var hash = Convert.ToHexStringLower(SHA256.HashData(plain));
+            var hash = NFMWorldLibrary.Content.ContentHashes.OfAsset(plain);
 
             using var form = new MultipartFormDataContent();
             form.Add(new ByteArrayContent(plain), "file", "paint.radpack");

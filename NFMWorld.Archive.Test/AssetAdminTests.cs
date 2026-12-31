@@ -231,7 +231,7 @@ public class AssetAdminTests
         Assert.IsFalse(db.Assets.Single(asset => asset.Id == id).IsContentLocked);
         CollectionAssert.AreEquivalent(
             new[] { ModerationActionKind.LockAsset, ModerationActionKind.UnlockAsset },
-            db.ModerationActions.Select(action => action.Action).ToArray()
+            db.ModerationActions.Select(action => action.Action).AsEnumerable().ToArray()
         );
     }
 
@@ -322,7 +322,8 @@ public class AssetAdminTests
     [TestMethod]
     public async Task StaffPreview_UsesOnlyThePendingVersion()
     {
-        using var factory = new ArchiveAppFactory { GamePreviewUrl = "https://game.example/preview" };
+        using var factory = new ArchiveAppFactory();
+        factory.GamePreviewUrl = "https://game.example/preview";
         using var anonymous = factory.CreateClient();
         using var owner = (await BearerAsync(factory, "artist")).Client;
         using var moderator = (await BearerAsync(factory, "moderator")).Client;
@@ -432,7 +433,7 @@ public class AssetAdminTests
         using var staged = await AssetCrudTests.ReplaceAsync(client, id, replacement, "stage.radpack");
         Assert.AreEqual(HttpStatusCode.OK, staged.StatusCode, await staged.Content.ReadAsStringAsync());
         var asset = (await staged.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("asset");
-        var pendingHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(replacement));
+        var pendingHash = NFMWorldLibrary.Content.ContentHashes.OfAsset(replacement);
 
         Assert.AreEqual("Verified", asset.GetProperty("reviewStatus").GetString());
         Assert.AreEqual(publishedHash, asset.GetProperty("contentHash").GetString());
@@ -458,7 +459,8 @@ public class AssetAdminTests
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The validator executable was not built beside the tests.");
 
-        using var factory = new ArchiveAppFactory { BakeNavigation = true };
+        using var factory = new ArchiveAppFactory();
+        factory.BakeNavigation = true;
         var (owner, _) = await BearerAsync(factory, "artist");
         using var admin = Browser(factory);
         await SignUpAsync(admin, "boss");
@@ -470,7 +472,7 @@ public class AssetAdminTests
         var approved = AssetCrudTests.StagePackage("approved");
         using var staged = await AssetCrudTests.ReplaceAsync(owner, id, approved, "stage.radpack");
         Assert.AreEqual(HttpStatusCode.OK, staged.StatusCode, await staged.Content.ReadAsStringAsync());
-        var pendingHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(approved));
+        var pendingHash = NFMWorldLibrary.Content.ContentHashes.OfAsset(approved);
 
         var queue = await admin.GetStringAsync("/moderation/assets?pending=true");
         StringAssert.Contains(queue, "Pending replacement");
@@ -508,7 +510,7 @@ public class AssetAdminTests
         var rejected = AssetCrudTests.StagePackage("rejected");
         using var restaged = await AssetCrudTests.ReplaceAsync(owner, id, rejected, "stage.radpack");
         Assert.AreEqual(HttpStatusCode.OK, restaged.StatusCode, await restaged.Content.ReadAsStringAsync());
-        var rejectedHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(rejected));
+        var rejectedHash = NFMWorldLibrary.Content.ContentHashes.OfAsset(rejected);
 
         queue = await admin.GetStringAsync("/moderation/assets?pending=true");
         var reject = await admin.PostAsync(

@@ -323,7 +323,7 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
             {
                 if (bytes.Length > RadpackLimits.MaxCompressedBytes)
                     throw new InvalidDataException($"Asset is larger than {RadpackLimits.MaxCompressedBytes} bytes.");
-                if (ContentHashes.Of(bytes) != hash)
+                if (ContentHashes.OfAsset(bytes) != hash)
                     throw new InvalidDataException("The downloaded asset's hash does not match the requested one.");
             }
 
@@ -470,14 +470,10 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
     /// <summary>The radpack header's declared kind; the whole format starts with it.</summary>
     private static RadpackType HeaderKind(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < 4
-            || bytes[0] != 'R'
-            || bytes[1] != 'A'
-            || bytes[2] != 'D'
-            || bytes[3] > (byte)RadpackType.Max)
+        if (!RadpackSerializer.TryReadType(bytes, out var type))
             throw new InvalidDataException("The download is not a radpack.");
 
-        return (RadpackType)bytes[3];
+        return type;
     }
 
     /// <summary>Which of the two views the header kind allows and the request asked for.</summary>

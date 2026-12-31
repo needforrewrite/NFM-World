@@ -1,6 +1,8 @@
 using System.Buffers;
+using System.IO.Compression;
 using System.Numerics;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
 using TightPack;
@@ -15,7 +17,7 @@ public class RadpackContentTests
         var writer = new ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(asset, writer);
 
-        return writer.WrittenSpan.ToArray();
+        return [.. writer.WrittenSpan];
     }
 
     private static RadpackMetadata Metadata(string name, RadpackType type)
@@ -39,6 +41,50 @@ public class RadpackContentTests
         Assert.AreEqual(0, stage.Starts.Count);
         Assert.AreEqual(0, stage.WallCentres.Count);
         Assert.AreEqual(0, stage.Description.Count);
+    }
+
+    private static byte[] Texture(RadpackType type = RadpackType.Texture) => Serialize(
+        new RadpackTexture
+        {
+            Metadata = Metadata("paint", type), RawData = [.. Enumerable.Range(0, 4000).Select(i => (byte)(i / 9))]
+        }
+    );
+
+    private static byte[] Body(byte[] radpack)
+    {
+        var body = new byte[BitConverter.ToInt32(radpack, 4)];
+        Assert.IsTrue(ZstandardDecoder.TryDecompress(radpack.AsSpan(8), body, out var written));
+        Assert.AreEqual(body.Length, written);
+
+        return body;
+    }
+
+    [TestMethod]
+    public void DeflatedRadpacks_StillLoadAndKeepTheirHash()
+    {
+        using var output = new MemoryStream();
+        output.Write([.. "RAD"u8, (byte)RadpackType.Texture]);
+        using (var deflate = new DeflateStream(output, CompressionLevel.Fastest, leaveOpen: true))
+            deflate.Write(Body(Texture()));
+        var old = output.ToArray();
+
+        Assert.HasCount(4000, ((RadpackTexture)RadpackSerializer.Deserialize(old)).RawData);
+        Assert.AreEqual(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(old)), ContentHashes.OfAsset(old));
+    }
+
+    [TestMethod]
+    public void Hash_IgnoresHowTheBodyIsCompressedButNotWhatItIs()
+    {
+        var bytes = Texture();
+        var target = new byte[8000];
+        Assert.IsTrue(ZstandardEncoder.TryCompress(Body(bytes), target, out var written, 1, 0));
+        byte[] other = [.. bytes.AsSpan(0, 8), .. target.AsSpan(0, written)];
+        byte[] otherType = [.. bytes];
+        otherType[3]--;
+
+        CollectionAssert.AreNotEqual(bytes, other);
+        Assert.AreEqual(ContentHashes.OfAsset(bytes), ContentHashes.OfAsset(other));
+        Assert.AreNotEqual(ContentHashes.OfAsset(bytes), ContentHashes.OfAsset(otherType));
     }
 
     [TestMethod]
@@ -99,7 +145,7 @@ public class RadpackContentTests
         );
 
         // Texture in the header, but a texture is not a legal body for a car.
-        bytes[3] = (byte)RadpackType.Car;
+        bytes[3] ^= (byte)(RadpackType.Texture ^ RadpackType.Car);
 
         var ex = Assert.ThrowsExactly<InvalidDataException>(
             () => RadpackReader.Read(

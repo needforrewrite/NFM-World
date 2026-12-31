@@ -32,7 +32,7 @@ public class RadpackCipherTests
             buffer
         );
 
-        return buffer.WrittenSpan.ToArray();
+        return [.. buffer.WrittenSpan];
     }
 
     [TestMethod]
@@ -48,7 +48,7 @@ public class RadpackCipherTests
         Assert.IsTrue(
             ContentCache.TryDecode(
                 sealedBytes,
-                ContentHashes.Of(plain),
+                ContentHashes.OfAsset(plain),
                 RadpackType.Campaign,
                 out var error
             ),

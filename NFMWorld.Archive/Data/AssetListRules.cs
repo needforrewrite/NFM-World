@@ -68,10 +68,7 @@ public static class AssetListRules
         );
 
     public static IQueryable<StockAsset> SelectableStock(this IQueryable<StockAsset> assets)
-        => assets.Where(asset => asset.IsListed
-                                 && (asset.Type != AssetType.Stage
-                                     || asset.IsShipped && asset.IsCurrentVersion)
-        );
+        => assets.Where(asset => asset.IsListed && asset.IsShipped && asset.IsCurrentVersion);
 
     public static IQueryable<AssetListEntry> MatchingAsset(
         this IQueryable<AssetListEntry> entries,
@@ -83,13 +80,14 @@ public static class AssetListRules
         if (stockHash is null)
             return entries.Where(entry => entry.AssetId == assetId && entry.StockHash == null);
 
-        var stageIds = db.StockAssets.Where(asset => asset.Type == AssetType.Stage && asset.ContentHash == stockHash)
-            .Select(asset => asset.GameId);
+        // Any version of the same stock car or stage.
+        var versions = db.StockAssets.Where(asset => asset.ContentHash == stockHash);
 
         return entries.Where(entry => entry.StockHash == stockHash
                                       || entry.StockAsset != null
-                                      && entry.StockAsset.Type == AssetType.Stage
-                                      && stageIds.Contains(entry.StockAsset.GameId)
+                                      && versions.Any(asset => asset.Type == entry.StockAsset.Type
+                                                               && asset.GameId == entry.StockAsset.GameId
+                                      )
         );
     }
 
@@ -156,13 +154,12 @@ public static class AssetListRules
         if (stockHash is not null)
         {
             var requested = await db.StockAssets.AsNoTracking().FirstOrDefaultAsync(asset => asset.ContentHash == stockHash, ct);
-            var selectable = db.StockAssets.SelectableStock();
-            var current = requested?.Type == AssetType.Stage
-                ? await selectable.FirstOrDefaultAsync(
-                    asset => asset.Type == AssetType.Stage && asset.GameId == requested.GameId,
+            var current = requested is null
+                ? null
+                : await db.StockAssets.SelectableStock().FirstOrDefaultAsync(
+                    asset => asset.Type == requested.Type && asset.GameId == requested.GameId,
                     ct
-                )
-                : await selectable.FirstOrDefaultAsync(asset => asset.ContentHash == stockHash, ct);
+                );
             type = current?.Type;
             stockHash = current?.ContentHash;
         }

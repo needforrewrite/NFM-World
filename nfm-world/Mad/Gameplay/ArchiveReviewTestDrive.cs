@@ -22,7 +22,7 @@ internal static class ArchiveReviewTestDrive
         var content = await Task.Run<(StageLoader? Stage, Rad3d? Car)
                       >(() =>
                       {
-                          if (!ContentHashes.TryResolve(asset.ContentHash, out var hash) || ContentHashes.Of(bytes) != hash)
+                          if (!ContentHashes.TryResolve(asset.ContentHash, out var hash) || ContentHashes.OfAsset(bytes) != hash)
                               throw new InvalidDataException("The downloaded asset does not match the selected submission.");
 
                           if (asset.Type == "Stage")

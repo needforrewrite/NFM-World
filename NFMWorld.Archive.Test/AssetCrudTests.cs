@@ -353,7 +353,7 @@ public class AssetCrudTests
             HttpStatusCode.BadRequest,
             (await client.PatchAsJsonAsync(
                 $"/assets/{id}",
-                new { Name = new string('x', NFMWorld.Archive.AssetUpload.MaxNameLength + 1) }
+                new { Name = new string('x', AssetUpload.MaxNameLength + 1) }
             )).StatusCode
         );
     }
@@ -582,7 +582,7 @@ public class AssetCrudTests
         var uploaded = original.GetProperty("createdAt").GetDateTimeOffset();
         Assert.AreEqual(uploaded, updatedAsset.GetProperty("createdAt").GetDateTimeOffset());
         Assert.IsTrue(updatedAsset.GetProperty("updatedAt").GetDateTimeOffset() >= uploaded);
-        var updatedHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(updatedBytes));
+        var updatedHash = NFMWorldLibrary.Content.ContentHashes.OfAsset(updatedBytes);
         Assert.AreEqual(updatedHash, updatedAsset.GetProperty("contentHash").GetString());
 
         using var metadata = PublicationForm(updatedBytes, "New listing name", "", false);
@@ -625,7 +625,7 @@ public class AssetCrudTests
         Assert.AreEqual(id, asset.GetProperty("id").GetInt32());
         Assert.AreEqual("Pending", asset.GetProperty("reviewStatus").GetString());
         Assert.AreEqual(
-            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)),
+            NFMWorldLibrary.Content.ContentHashes.OfAsset(bytes),
             asset.GetProperty("contentHash").GetString()
         );
     }
@@ -754,11 +754,11 @@ public class AssetCrudTests
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
-        var rows = db.Assets.Where(a => a.OwnerId == db.Users.Single(u => u.UsernameNormalized == "artist").Id)
+        var rows = db.Assets.Where(a => a.OwnerId == db.Users.Single(u => u.UsernameNormalized == "artist").Id).AsEnumerable()
             .ToArray();
         Assert.HasCount(1, rows);
         Assert.AreEqual(
-            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(second)),
+            NFMWorldLibrary.Content.ContentHashes.OfAsset(second),
             rows[0].ContentHash
         );
     }
@@ -768,20 +768,20 @@ public class AssetCrudTests
     {
         var writer = new System.Buffers.ArrayBufferWriter<byte>();
         RadpackSerializer.Serialize(
-            new NFMWorldLibrary.Radpack.RadpackRad3d
+            new RadpackRad3d
             {
-                Metadata = new NFMWorldLibrary.Radpack.RadpackMetadata
+                Metadata = new RadpackMetadata
                 {
                     Name = "model replaced",
                     CreationDate = DateTimeOffset.UnixEpoch,
-                    Type = NFMWorldLibrary.Radpack.RadpackType.Car
+                    Type = RadpackType.Car
                 },
                 Rad = NFMWorldLibrary.Rad.RadParser.ParseRad(File.ReadAllText(legacyRadPath), "2000tornados")
             },
             writer
         );
 
-        return writer.WrittenSpan.ToArray();
+        return [.. writer.WrittenSpan];
     }
 
     internal static byte[] StagePackage(string name)
@@ -801,7 +801,7 @@ public class AssetCrudTests
             writer
         );
 
-        return writer.WrittenSpan.ToArray();
+        return [.. writer.WrittenSpan];
     }
 
     [TestMethod]

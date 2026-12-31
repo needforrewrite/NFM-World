@@ -70,7 +70,7 @@ public static class StockAssetIndex
         var hashes = entries.Select(entry => entry.Hash).Distinct().ToArray();
         var found = await db.StockAssets.Where(asset => hashes.Contains(asset.ContentHash))
             .ToDictionaryAsync(asset => asset.ContentHash, ct);
-        var currentStageHashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var currentHashes = new Dictionary<(AssetType Type, string GameId), string>();
         var added = 0;
 
         foreach (var entry in entries.DistinctBy(entry => entry.Hash))
@@ -80,8 +80,7 @@ public static class StockAssetIndex
                 || entry.Hash != hash)
                 continue;
 
-            if (entry.Kind == AssetKind.Stage)
-                currentStageHashes.TryAdd(entry.Id, hash);
+            currentHashes.TryAdd(((AssetType)entry.Kind, entry.Id), hash);
 
             var existing = found.GetValueOrDefault(hash);
 
@@ -117,27 +116,26 @@ public static class StockAssetIndex
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        if (shippedStageIds is not null || currentStageHashes.Count > 0)
+        if (shippedStageIds is not null || currentHashes.Count > 0)
         {
-            await db.StockAssets.Where(asset => asset.Type == AssetType.Stage).LoadAsync(ct);
-            var stages = db.StockAssets.Local.Where(asset => asset.Type == AssetType.Stage).ToArray();
+            await db.StockAssets.LoadAsync(ct);
             var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            foreach (var stage in stages)
+            foreach (var asset in db.StockAssets.Local.ToArray())
             {
-                if (shippedStageIds is not null)
-                    stage.IsShipped = shippedStageIds.Contains(stage.GameId);
+                if (shippedStageIds is not null && asset.Type == AssetType.Stage)
+                    asset.IsShipped = shippedStageIds.Contains(asset.GameId);
 
-                if (!currentStageHashes.TryGetValue(stage.GameId, out var currentHash))
+                if (!currentHashes.TryGetValue((asset.Type, asset.GameId), out var currentHash))
                     continue;
 
-                stage.IsCurrentVersion = stage.ContentHash == currentHash;
-                if (stage.IsShipped && !stage.IsCurrentVersion)
-                    replacements.Add(stage.ContentHash, currentHash);
+                asset.IsCurrentVersion = asset.ContentHash == currentHash;
+                if (asset.IsShipped && !asset.IsCurrentVersion)
+                    replacements.Add(asset.ContentHash, currentHash);
             }
 
             if (replacements.Count > 0)
-                await UpdateStageListMembersAsync(db, replacements, ct);
+                await UpdateListMembersAsync(db, replacements, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -146,7 +144,7 @@ public static class StockAssetIndex
         return added;
     }
 
-    private static async Task UpdateStageListMembersAsync(
+    private static async Task UpdateListMembersAsync(
         ArchiveDbContext db,
         Dictionary<string, string> replacements,
         CancellationToken ct

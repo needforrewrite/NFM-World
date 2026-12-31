@@ -105,7 +105,8 @@ public class AssetListTests
         if (ArchiveAppFactory.ValidatorPath is null)
             Assert.Inconclusive("The stock catalog requires the archive validator.");
 
-        using var factory = new ArchiveAppFactory { IndexStockAssets = true };
+        using var factory = new ArchiveAppFactory();
+        factory.IndexStockAssets = true;
         var (client, _) = await SignedInClient(factory, "stocklistadmin", UserRole.Admin);
         using var admin = client;
         using var scope = factory.Services.CreateScope();
@@ -178,7 +179,9 @@ public class AssetListTests
     }
 
     [TestMethod]
-    public async Task ReindexingAStockStageKeepsOneListEntryAndPreservesItsSettings()
+    [DataRow(AssetType.Stage)]
+    [DataRow(AssetType.Car)]
+    public async Task ReindexingStockContentKeepsOneListEntryAndPreservesItsSettings(AssetType type)
     {
         using var factory = new ArchiveAppFactory();
         var (client, _) = await SignedInClient(factory, "revisionadmin", UserRole.Admin);
@@ -195,13 +198,13 @@ public class AssetListTests
         foreach (var package in new[] { original, second })
             db.StockAssets.Add(new StockAsset
             {
-                ContentHash = package.Hash, GameId = gameId, Name = "Versioned stage", Type = AssetType.Stage,
+                ContentHash = package.Hash, GameId = gameId, Name = "Versioned stage", Type = type,
                 StoragePath = package.RelativePath, SizeBytes = package.Size
             });
 
         var list = new AssetList
         {
-            PublicId = "versioned-stage-list", Name = "Stage list", Kind = AssetType.Stage, IsPublic = true
+            PublicId = "versioned-stage-list", Name = "Stage list", Kind = type, IsPublic = true
         };
         var earliest = new AssetListEntry
         {
@@ -212,7 +215,7 @@ public class AssetListTests
         db.AssetLists.Add(list);
         await db.SaveChangesAsync();
 
-        var manifest = new[] { new StockListing(gameId, AssetKind.Stage, "Versioned stage", latest) };
+        var manifest = new[] { new StockListing(gameId, (AssetKind)type, "Versioned stage", latest) };
         Assert.AreEqual(1, await StockAssetIndex.ImportAsync(db, storage, storage.Root, manifest, default));
         Assert.AreEqual(0, await StockAssetIndex.ImportAsync(db, storage, storage.Root, manifest, default));
         var current = await db.StockAssets.SelectableStock().SingleAsync();
@@ -435,7 +438,7 @@ public class AssetListTests
         using var factory = new ArchiveAppFactory();
         var (admin, _) = await SignedInClient(factory, "kindadmin", UserRole.Admin);
         var stage = await SeedAssetAsync(factory, "A stage", AssetType.Stage);
-        var list = await CreateListAsync(admin, "Car pool", "Car");
+        var list = await CreateListAsync(admin, "Car pool");
         var id = list.GetProperty("publicId").GetString()!;
 
         var response = await admin.PutAsync($"/api/lists/{id}/assets/{stage}", null);
@@ -464,7 +467,7 @@ public class AssetListTests
         Assert.AreEqual(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/lists/{id}/assets/{first}")).StatusCode);
 
         detail = await anonymous.GetFromJsonAsync<JsonElement>($"/api/lists/{id}");
-        names = detail.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()).ToArray();
+        names = [.. detail.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString())];
         CollectionAssert.AreEqual(new[] { "Second car" }, names);
     }
 
@@ -750,10 +753,8 @@ public class AssetListTests
         async Task AssertMoveAsync(Dictionary<string, string> fields, int[] expected)
         {
             fields["__RequestVerificationToken"] = token;
-            using var request = new HttpRequestMessage(HttpMethod.Post, path + "?handler=Move")
-            {
-                Content = new FormUrlEncodedContent(fields)
-            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, path + "?handler=Move");
+            request.Content = new FormUrlEncodedContent(fields);
             request.Headers.Accept.ParseAdd("application/json");
             using var response = await admin.SendAsync(request);
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());

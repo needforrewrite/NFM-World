@@ -1,4 +1,3 @@
-using NFMWorldLibrary;
 using NFMWorldLibrary.Campaigns;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Multiplayer;
@@ -247,7 +246,7 @@ public class CampaignTests
         ContentCache.MountAt(root);
         var assembly = File.ReadAllBytes(Path.Combine(Data, "gamemodes", "nfmm", "pvp", "gamemode.dll"));
         var bytes = PluginPackage.Serialize(AssetKind.Gamemode, "pvp", null, assembly);
-        var hash = ContentHashes.Of(bytes);
+        var hash = ContentHashes.OfAsset(bytes);
         File.WriteAllBytes(Path.Combine(root, hash), bytes);
 
         var factory = GamemodeFactory.Create(RadpackReader.ArchivePrefix + hash);

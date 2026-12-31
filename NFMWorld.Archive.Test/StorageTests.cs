@@ -35,6 +35,48 @@ public class FileStorageTests
         Assert.IsTrue(storage.Exists(relative));
     }
 
+    private static byte[] Radpack(int level)
+    {
+        var body = Enumerable.Range(0, 200_000).Select(i => (byte)(i * i / 700)).ToArray();
+        var target = new byte[System.IO.Compression.ZstandardEncoder.GetMaxCompressedLength(body.Length)];
+        Assert.IsTrue(System.IO.Compression.ZstandardEncoder.TryCompress(body, target, out var written, level, 0));
+
+        return [.. "RAD"u8, 0x81, .. BitConverter.GetBytes(body.Length), .. target.AsSpan(0, written)];
+    }
+
+    [TestMethod]
+    public async Task Put_TheSameRadpackCompressedDifferentlyYieldsOneFileAndItsSize()
+    {
+        var storage = new FileStorage(_root);
+        var first = Radpack(1);
+        var second = Radpack(19);
+        Assert.AreNotEqual(first.Length, second.Length);
+
+        var stored = await storage.PutAsync((ReadOnlyMemory<byte>)first, CancellationToken.None);
+        var again = await storage.PutAsync((ReadOnlyMemory<byte>)second, CancellationToken.None);
+
+        Assert.AreEqual(NFMWorldLibrary.Content.ContentHashes.OfAsset(first), stored.Hash);
+        Assert.AreEqual(stored, again);
+        Assert.AreEqual(first.Length, (int)again.Size);
+    }
+
+    [TestMethod]
+    public async Task Put_ADamagedRadpackNeverTakesTheNameOfTheIntactOne()
+    {
+        var storage = new FileStorage(_root);
+        var intact = Radpack(3);
+        var longer = intact.ToArray();
+        longer[4]++;
+        var shorter = intact.ToArray();
+        shorter[4]--;
+
+        foreach (var damaged in new[] { intact[..^9], intact[..8], longer, shorter })
+        {
+            var (hash, _, _) = await storage.PutAsync((ReadOnlyMemory<byte>)damaged, CancellationToken.None);
+            Assert.AreEqual(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(damaged)), hash);
+        }
+    }
+
     [TestMethod]
     public async Task Put_TwiceWithTheSameBytesYieldsOneFile()
     {

@@ -1,12 +1,15 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Radpack;
 
 namespace NFMWorld.Archive;
 
 /// <summary>
-/// Content-addressed file storage. Every file is named by its SHA-256, so identical uploads
+/// Content-addressed file storage. Every file is named by its SHA-256 (<see cref="ContentHashes.OfAsset"/>), so identical uploads
 /// collapse to one file and there is nothing in a path that came from user input: no traversal,
 /// no encoding surprises, no length tricks.
 /// </summary>
@@ -52,6 +55,8 @@ public sealed class FileStorage(string root, bool encryptAssets = false)
 
                 hash = Convert.ToHexStringLower(hasher.GetHashAndReset());
             }
+
+            hash = await HashZstdRadpackAsync(temp, ct) ?? hash;
         }
         catch
         {
@@ -73,9 +78,58 @@ public sealed class FileStorage(string root, bool encryptAssets = false)
         catch (IOException) when (File.Exists(destination))
         {
             File.Delete(temp);
+            // The stored copy may be compressed differently, and may be sealed.
+            await using var stored = File.OpenRead(destination);
+            var head = new byte[4];
+            await stored.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
+            size = stored.Length - (RadpackCipher.IsEncrypted(head) ? RadpackCipher.Overhead : 0);
         }
 
         return (hash, relative.Replace('\\', '/'), size);
+    }
+
+    /// <summary>
+    /// <see cref="ContentHashes.OfAsset"/> for a stored file, streamed because the upload is not
+    /// validated yet. Null for anything that is not an intact zstd radpack.
+    /// </summary>
+    private static async Task<string?> HashZstdRadpackAsync(string path, CancellationToken ct)
+    {
+        await using var file = File.OpenRead(path);
+        var head = new byte[RadpackSerializer.ZstdHeaderSize];
+        await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
+
+        if (!RadpackSerializer.IsZstd(head))
+            return null;
+
+        long left = BinaryPrimitives.ReadInt32LittleEndian(head.AsSpan(4));
+
+        if (left is < 0 or > RadpackLimits.MaxDecompressedBytes)
+            return null;
+
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hasher.AppendData(head, 0, 4);
+        var buffer = new byte[81920];
+
+        try
+        {
+            await using var body = new ZstandardStream(file, CompressionMode.Decompress);
+            int read;
+
+            while ((read = await body.ReadAsync(buffer, ct)) > 0)
+            {
+                left -= read;
+
+                if (left < 0)
+                    return null;
+                hasher.AppendData(buffer, 0, read);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            return null;
+        }
+
+        return left == 0 ? Convert.ToHexStringLower(hasher.GetHashAndReset()) : null;
     }
 
     /// <summary>Copies stored bytes in, for content the server produced itself.</summary>
