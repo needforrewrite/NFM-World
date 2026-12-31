@@ -78,6 +78,15 @@ internal static class Diagnostics
         isEnabledByDefault: true
     );
 
+    public static readonly DiagnosticDescriptor DeltaNotApplicable = new(
+        "TPK0010",
+        "[TightPackDelta] cannot be applied",
+        "'{0}.{1}' is marked [TightPackDelta], which needs an array or List of 16, 32 or 64-bit integers in a GenerateType.Compact type",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     public static readonly DiagnosticDescriptor NoPartialContainers = new(
         "TPK0009",
         "Containing types must be partial",

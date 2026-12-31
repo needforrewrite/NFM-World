@@ -322,10 +322,10 @@ public ref struct TightPackWriter<TBufferWriter>
     {
         switch (Unsafe.SizeOf<TEnum>())
         {
-            case 1: WriteByte((byte)Unsafe.As<TEnum, byte>(ref value)); break;
-            case 2: WriteUInt16((ushort)Unsafe.As<TEnum, ushort>(ref value)); break;
-            case 4: WriteUInt32((uint)Unsafe.As<TEnum, uint>(ref value)); break;
-            case 8: WriteUInt64((ulong)Unsafe.As<TEnum, ulong>(ref value)); break;
+            case 1: WriteByte(Unsafe.As<TEnum, byte>(ref value)); break;
+            case 2: WriteUInt16(Unsafe.As<TEnum, ushort>(ref value)); break;
+            case 4: WriteUInt32(Unsafe.As<TEnum, uint>(ref value)); break;
+            case 8: WriteUInt64(Unsafe.As<TEnum, ulong>(ref value)); break;
             default: TightPackSerializationException.ThrowMessage($"Unsupported enum size for {typeof(TEnum).Name}."); break;
         }
     }
@@ -424,6 +424,190 @@ public ref struct TightPackWriter<TBufferWriter>
 
         bytes.CopyTo(GetSpan(bytes.Length));
         Advance(bytes.Length);
+    }
+
+    // ----- compact encoding, see TightPackCompact -----
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactUInt64(ulong value)
+    {
+        if (value < 0x80)
+        {
+            GetSpan(1)[0] = (byte)((value << 1) | 1);
+            Advance(1);
+        }
+        else
+        {
+            WriteLongCompact(value);
+        }
+    }
+
+    private void WriteLongCompact(ulong value)
+    {
+        if (value >= 1UL << 56)
+        {
+            Span<byte> wide = GetSpan(9);
+            wide[0] = 0;
+            BinaryPrimitives.WriteUInt64LittleEndian(wide[1..], value);
+            Advance(9);
+
+            return;
+        }
+
+        int length = TightPackCompact.ShortLength(value);
+        ulong encoded = ((value << 1) | 1) << (length - 1);
+        Span<byte> span = GetSpan(length);
+
+        if (span.Length >= 8)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(span, encoded);
+        }
+        else
+        {
+            for (int i = 0; i < length; i++)
+            {
+                span[i] = (byte)(encoded >> (8 * i));
+            }
+        }
+
+        Advance(length);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactInt64(long value) => WriteCompactUInt64(TightPackCompact.ZigZag(value));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactUInt32(uint value) => WriteCompactUInt64(value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactInt32(int value) => WriteCompactInt64(value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactUInt16(ushort value) => WriteCompactUInt64(value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactInt16(short value) => WriteCompactInt64(value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactChar(char value) => WriteCompactUInt64(value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactTimeSpan(TimeSpan value) => WriteCompactInt64(value.Ticks);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactDateOnly(DateOnly value) => WriteCompactUInt64((uint)value.DayNumber);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactTimeOnly(TimeOnly value) => WriteCompactUInt64((ulong)value.Ticks);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactRune(Rune value) => WriteCompactUInt64((uint)value.Value);
+
+    /// <summary>Writes the bits in reverse, so that the zero tail of a round value costs nothing.</summary>
+    public void WriteCompactSingle(float value) =>
+        WriteCompactUInt64(TightPackCompact.ReverseBits(BitConverter.SingleToUInt32Bits(value)) >> 32);
+
+    /// <summary>Writes the bits in reverse, so that the zero tail of a round value costs nothing.</summary>
+    public void WriteCompactDouble(double value) =>
+        WriteCompactUInt64(TightPackCompact.ReverseBits(BitConverter.DoubleToUInt64Bits(value)));
+
+    /// <summary>Writes the sign and scale as one byte, then the 96-bit integer as two varints.</summary>
+    public void WriteCompactDecimal(decimal value)
+    {
+        Span<int> bits = stackalloc int[4];
+        decimal.GetBits(value, bits);
+        WriteByte((byte)((bits[3] >> 16) | ((bits[3] >> 24) & 0x80)));
+        WriteCompactUInt64((uint)bits[0] | ((ulong)(uint)bits[1] << 32));
+        WriteCompactUInt64((uint)bits[2]);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactDelta(long value, ref long previous)
+    {
+        WriteCompactInt64(unchecked(value - previous));
+        previous = value;
+    }
+
+    /// <summary>Writes a length, or -1 for null, as a varint one higher.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteCompactLength(int length) => WriteCompactUInt64((ulong)(length + 1L));
+
+    /// <summary>Writes a UTF-8 string with a varint length prefix.</summary>
+    public void WriteCompactString(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            WriteCompactLength(value is null ? -1 : 0);
+
+            return;
+        }
+
+        // Up to here the length prefix is one byte whatever the text encodes to.
+        const int maxShortLength = 126 / 3;
+
+        if (value.Length <= maxShortLength)
+        {
+            Span<byte> span = GetSpan(1 + value.Length * 3);
+            int written = EncodeUtf8(value, span[1..]);
+            span[0] = (byte)(((written + 1) << 1) | 1);
+            Advance(1 + written);
+
+            return;
+        }
+
+        int byteCount = Encoding.UTF8.GetByteCount(value);
+        WriteCompactLength(byteCount);
+        EncodeUtf8(value, GetSpan(byteCount));
+        Advance(byteCount);
+    }
+
+    private static int EncodeUtf8(string value, Span<byte> destination)
+    {
+        var status = Utf8.FromUtf16(value, destination, out _, out int written, replaceInvalidSequences: false);
+
+        if (status != OperationStatus.Done)
+        {
+            TightPackSerializationException.ThrowMessage(
+                $"String contains an unpaired surrogate and cannot be encoded as UTF-8 (status {status})."
+            );
+        }
+
+        return written;
+    }
+
+    public void WriteCompactBytes(byte[]? value)
+    {
+        WriteCompactLength(value is null ? -1 : value.Length);
+        WriteBytes(value);
+    }
+
+    public void WriteCompactBooleans(bool[]? value)
+    {
+        WriteCompactLength(value is null ? -1 : value.Length);
+        WriteBits(value);
+    }
+
+    public void WriteCompactBooleans(List<bool>? value)
+    {
+        WriteCompactLength(value is null ? -1 : value.Count);
+        WriteBits(CollectionsMarshal.AsSpan(value));
+    }
+
+    private void WriteBits(ReadOnlySpan<bool> values)
+    {
+        while (!values.IsEmpty)
+        {
+            int count = Math.Min(values.Length, 8);
+            int packed = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                packed |= (values[i] ? 1 : 0) << i;
+            }
+
+            WriteByte((byte)packed);
+            values = values[count..];
+        }
     }
 
     // ----- blitting (only for generator-proven padding-free structs) -----

@@ -31,7 +31,7 @@ public class PluginSandboxTests
     [ClassInitialize]
     public static void LoadPlugin(TestContext _)
     {
-        NFMWorldLibrary.TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
 
         _plugin = GamemodePlugin.Load("sandbox/hostile", "data/gamemodes/sandbox/hostile/gamemode.dll");
         Assert.IsNotNull(_plugin, "the hostile plugin has to load, or the sandbox is never exercised");
@@ -183,6 +183,15 @@ public class PluginSandboxTests
     }
 
     [TestMethod]
+    public void RoundTrippingACompactEvent_Works()
+    {
+        var roundTrip = _hostile.GetType("NFMWorld.Gamemode.Hostile.HostileGamemode", throwOnError: true)!
+            .GetMethod("RoundTripACompactEvent", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.AreEqual("True 7 3 1999 3 abc 2 True x 9 y", roundTrip.Invoke(null, null));
+    }
+
+    [TestMethod]
     public void RenderingCallbacksUseTrustedWrappers()
     {
         var callbacks = new RenderingCallbacks();
@@ -228,7 +237,7 @@ public class PluginSandboxTests
         // method that needs a backend installs its own, so leaving the dummy is fine.
         IBackend.Backend = new DummyBackend();
 
-        try
+
         {
             var target = _hostile.GetType("NFMWorld.Gamemode.Hostile.HostileGamemode", throwOnError: true)!
                 .GetMethod("UseASound", BindingFlags.Public | BindingFlags.Static)!;
@@ -236,9 +245,6 @@ public class PluginSandboxTests
             // No exception: GetSound, CreateSpatialInstance, SetPosition, Loop, IsActive, Stop
             // and Dispose are all reached through the concrete DummyBackend/DummySoundClip.
             target.Invoke(null, null);
-        }
-        finally
-        {
         }
     }
 

@@ -77,6 +77,13 @@ public enum GenerateType
 
     /// <summary>Abstract class or interface dispatching to tagged implementations.</summary>
     Union,
+
+    /// <summary>
+    /// Trades the fixed-width layout for size. Bools, nulls and zeroes take one bit each in a shared
+    /// bitset, integers are varints, and tuples and simple structs are flattened into the type that
+    /// holds them. Payloads carry no member count, so changing the members breaks old ones.
+    /// </summary>
+    Compact,
 }
 
 public enum SerializeLayout
@@ -116,6 +123,20 @@ public sealed class TightPackOrderAttribute : Attribute
         Order = order;
     }
 }
+
+/// <summary>
+/// In a <see cref="GenerateType.Compact"/> type, writes the integers of this member at full width. For
+/// hashes and random ids, which a varint only makes longer.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
+public sealed class TightPackFixedWidthAttribute : Attribute;
+
+/// <summary>
+/// In a <see cref="GenerateType.Compact"/> type, writes an integer array or list as the differences
+/// between neighbours. For sorted or slowly changing values.
+/// </summary>
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
+public sealed class TightPackDeltaAttribute : Attribute;
 
 /// <summary>Excludes a member that would otherwise be serialized.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]

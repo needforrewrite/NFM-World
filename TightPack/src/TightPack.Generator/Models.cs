@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Microsoft.CodeAnalysis;
 
 namespace TightPack.Generator;
 
@@ -10,6 +11,7 @@ internal enum GenerateKind
     Collection,
     NoGenerate,
     Union,
+    Compact,
 }
 
 internal enum MemberWriteKind
@@ -54,6 +56,15 @@ internal sealed class MemberModel
 
     /// <summary>The static field holding <see cref="FormatterExpression"/>, assigned by the emitter.</summary>
     public string? FormatterField;
+
+    /// <summary>The formatter was chosen for this member alone, so it must not become the type's default.</summary>
+    public bool IsCustomFormatter;
+
+    public ISymbol? Symbol;
+    public ITypeSymbol? Type;
+
+    /// <summary>How the member is written in a <see cref="GenerateKind.Compact"/> type.</summary>
+    public CompactNode? Compact;
 
     public int Order = -1;
 
@@ -128,6 +139,9 @@ internal sealed class TypeModel
 
     public readonly List<MemberModel> Members = [];
     public CtorModel? Ctor;
+
+    /// <summary>The values of a compact type that go through a formatter or other generated code.</summary>
+    public readonly List<MemberModel> CompactLeaves = [];
 
     public int BlittableSize;
 

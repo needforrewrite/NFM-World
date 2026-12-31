@@ -57,6 +57,16 @@ internal static class TypeParser
 
     public static bool IsScalar(string metadataName) => Scalars.ContainsKey(metadataName);
 
+    internal static bool TryGetScalarMethod(ITypeSymbol type, out string method)
+    {
+        bool found = Scalars.TryGetValue(MetaName(type), out var scalar);
+        method = found ? scalar.Method : "";
+
+        return found;
+    }
+
+    internal static string FullName(ITypeSymbol type) => type.ToDisplayString(FullyQualified);
+
     // Non-generic types that a formatter in the provider handles. Naming them here lets a member use
     // one without opting in through [TightPackAllowSerialize].
     private static readonly Dictionary<string, string> SimpleProviderTypes = new()
@@ -79,7 +89,8 @@ internal static class TypeParser
         INamedTypeSymbol symbol,
         Compilation compilation,
         DiagnosticSink context,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool membersOnly = false
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -164,7 +175,7 @@ internal static class TypeParser
             return model;
         }
 
-        if (!ParseMembers(symbol, model, compilation, context, location, cancellationToken))
+        if (!ParseMembers(symbol, model, compilation, context, location, membersOnly, cancellationToken))
         {
             return null;
         }
@@ -205,6 +216,7 @@ internal static class TypeParser
         // which can also produce a readonly field with no assignment and no constructor.
 
         if (kind == GenerateKind.Object
+            && !membersOnly
             && symbol.IsValueType
             && IsBlitShaped(symbol, model)
             && LayoutProver.TryProve(symbol, compilation, cancellationToken, out int size, out List<int> booleanOffsets))
@@ -368,9 +380,13 @@ internal static class TypeParser
         Compilation compilation,
         DiagnosticSink context,
         Location location,
+        bool membersOnly,
         CancellationToken cancellationToken
     )
     {
+        CompactParser? compact = model.Kind == GenerateKind.Compact && !membersOnly
+            ? new CompactParser(symbol, model, compilation, cancellationToken)
+            : null;
         var ordered = new List<(int Layer, int Order, int DeclIndex, MemberModel Member)>();
 
         // Members inherited from a base class are part of the payload, so they are collected first:
@@ -474,6 +490,8 @@ internal static class TypeParser
             {
                 Name = member.Name,
                 TypeName = typeName,
+                Symbol = member,
+                Type = memberType,
                 CanAssign = canAssign,
                 CanAssignDirect = canAssignDirect,
                 IsField = member is IFieldSymbol,
@@ -481,7 +499,19 @@ internal static class TypeParser
                     or IPropertySymbol { IsRequired: true },
             };
 
-                if (!Classify(memberType, memberModel, compilation, member))
+                bool supported = true;
+
+                if (compact is not null)
+                {
+                    memberModel.Compact = compact.Build(memberType, member);
+                    supported = memberModel.Compact is not null;
+                }
+                else if (!membersOnly)
+                {
+                    supported = Classify(memberType, memberModel, compilation, member);
+                }
+
+                if (!supported)
                 {
                     context.ReportDiagnostic(
                         Diagnostic.Create(
@@ -491,6 +521,17 @@ internal static class TypeParser
                             member.Name,
                             memberType.ToDisplayString()
                         )
+                    );
+
+                    return false;
+                }
+
+                if (!membersOnly
+                    && memberModel.Compact is not { Delta: true }
+                    && HasAttribute(member, "TightPackDeltaAttribute"))
+                {
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(Diagnostics.DeltaNotApplicable, location, symbol.Name, member.Name)
                     );
 
                     return false;
@@ -567,7 +608,7 @@ internal static class TypeParser
         return true;
     }
 
-    private static bool Classify(
+    internal static bool Classify(
         ITypeSymbol type,
         MemberModel model,
         Compilation compilation,
@@ -890,7 +931,7 @@ internal static class TypeParser
     /// <c>Nullable&lt;T&gt;</c>, a memory type or a collection - has nothing else to register it, and
     /// the provider's remaining source is a reflection-built formatter the AOT compiler cannot see.
     /// </summary>
-    private static void AddDependentFormatters(
+    internal static void AddDependentFormatters(
         TypeModel model,
         ITypeSymbol type,
         Compilation compilation
@@ -1172,11 +1213,12 @@ internal static class TypeParser
             3 => GenerateKind.Collection,
             4 => GenerateKind.NoGenerate,
             5 => GenerateKind.Union,
+            6 => GenerateKind.Compact,
             _ => GenerateKind.Object,
         };
     }
 
-    private static bool IsPackable(INamedTypeSymbol type, Compilation compilation)
+    internal static bool IsPackable(INamedTypeSymbol type, Compilation compilation)
     {
         for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
         {
@@ -1257,7 +1299,7 @@ internal static class TypeParser
         HasAttribute(symbol, "TightPackUnionAttribute");
 
     /// <summary>Reads the formatter type named by <c>[TightPackCustomFormatter]</c>, if any.</summary>
-    private static bool TryGetCustomFormatter(
+    internal static bool TryGetCustomFormatter(
         ISymbol owner,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out INamedTypeSymbol? formatterType
     )
@@ -1283,7 +1325,7 @@ internal static class TypeParser
     /// Builds the formatter expression for a hand-written formatter: its static <c>Default</c> when
     /// there is one, else a parameterless constructor.
     /// </summary>
-    private static string InstantiateFormatter(INamedTypeSymbol formatterType)
+    internal static string InstantiateFormatter(INamedTypeSymbol formatterType)
     {
         string name = formatterType.ToDisplayString(FullyQualified);
         bool hasDefault = formatterType.GetMembers("Default")

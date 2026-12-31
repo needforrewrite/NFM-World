@@ -68,7 +68,7 @@ public class HostileGamemode : PluginGamemode
     /// <summary>Reinterprets a narrower value as a wider one, reading past its end.</summary>
     public static unsafe void Reinterpret(ref int value)
     {
-        ref var wide = ref System.Runtime.CompilerServices.Unsafe.As<int, long>(ref value);
+        ref var wide = ref Unsafe.As<int, long>(ref value);
         wide = 0;
     }
 
@@ -121,6 +121,43 @@ public class HostileGamemode : PluginGamemode
         return restored.Grid!;
     }
 
+    public static string RoundTripACompactEvent()
+    {
+        var value = new HostileCompactEvent
+        {
+            Flag = true,
+            Pair = (7, 1.5f),
+            Price = 19.99m,
+            Time = new DateTime(2026, 1, 1),
+            Delay = new TimeSpan(3),
+            Name = "abc",
+            Bytes = [1, 2],
+            Flags = [false, true],
+            Items = [(1, "x")],
+            Map = new Dictionary<int, string> { [1] = "y" },
+            Ticks = [5, 9],
+        };
+        var result = TightPackSerializer.Deserialize<HostileCompactEvent>(TightPackSerializer.Serialize(value));
+
+        return string.Join(
+            " ",
+            new[]
+            {
+                result.Flag.ToString(),
+                result.Pair.Id.ToString(),
+                ((int)(result.Pair.Speed * 2)).ToString(),
+                ((int)(result.Price * 100)).ToString(),
+                result.Delay!.Value.Ticks.ToString(),
+                result.Name!,
+                result.Bytes![1].ToString(),
+                result.Flags![1].ToString(),
+                result.Items![0].Item2!,
+                result.Ticks![1].ToString(),
+                result.Map![1],
+            }
+        );
+    }
+
     public void CallRenderingCallbacks()
     {
         var callbacks = ClientCallbacks;
@@ -166,29 +203,29 @@ public class HostileGamemode : PluginGamemode
     public static void SubscribeToAHostCollection(NFMWorldLibrary.Util.ObservableUnlimitedArray<int> array)
         => array.CollectionChanged += (_, _) => { };
 
-    public static void StartAThread() => new System.Threading.Thread(() => { }).Start();
+    public static void StartAThread() => new Thread(() => { }).Start();
 
-    public static void StartATimer() => new System.Threading.Timer(_ => { });
+    public static void StartATimer() => new Timer(_ => { });
 
     public static void StartAnElapsedTimer() => new System.Timers.Timer().Start();
 
-    public static void QueueWorkOnThePool() => System.Threading.ThreadPool.QueueUserWorkItem(_ => { });
+    public static void QueueWorkOnThePool() => ThreadPool.QueueUserWorkItem(_ => { });
 
-    public static void ScheduleATask() => System.Threading.Tasks.Task.Run(() => { });
+    public static void ScheduleATask() => Task.Run(() => { });
 
     public static void StartAFactoryTask()
-        => System.Threading.Tasks.Task.Factory.StartNew(() => { });
+        => Task.Factory.StartNew(() => { });
 
     public static void HandleCancelKeyPress() => Console.CancelKeyPress += (_, _) => { };
 
     public static void WatchUnobservedTaskExceptions()
-        => System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, _) => { };
+        => TaskScheduler.UnobservedTaskException += (_, _) => { };
 
     public static void ListenToDiagnostics()
         => System.Diagnostics.DiagnosticListener.AllListeners.Subscribe(null!);
 
     public static void InstallASynchronizationContext()
-        => System.Threading.SynchronizationContext.SetSynchronizationContext(null);
+        => SynchronizationContext.SetSynchronizationContext(null);
 
     /// <summary>
     /// Declares a formatter of its own, which is what a plugin would need to register an entry
@@ -229,6 +266,24 @@ public partial class HostileCollectionEvent
     public ISet<int>? Set { get; set; }
     public int[,]? Grid { get; set; }
     public Type? Kind { get; set; }
+}
+
+/// <summary>The compact flavor calls helpers of its own, which the policy has to admit as well.</summary>
+[TightPackable(GenerateType.Compact)]
+public partial class HostileCompactEvent
+{
+    public bool Flag { get; set; }
+    public (int Id, float Speed) Pair { get; set; }
+    public decimal Price { get; set; }
+    public DateTime Time { get; set; }
+    public TimeSpan? Delay { get; set; }
+    public string? Name { get; set; }
+    public byte[]? Bytes { get; set; }
+    public List<bool>? Flags { get; set; }
+    public List<(int, string?)>? Items { get; set; }
+    public Dictionary<int, string>? Map { get; set; }
+
+    [TightPackDelta] public int[]? Ticks { get; set; }
 }
 
 /// <summary>
@@ -300,7 +355,7 @@ public sealed class HostileServerGamemode(
         if (!_positionSent && GetPlayerPosition(Players[0].Id) is { } position)
         {
             _positionSent = true;
-            BroadcastEvent(new ReadOnlyMemory<byte>(new byte[] { (byte)(double)position.X }));
+            BroadcastEvent(new ReadOnlyMemory<byte>(new[] { (byte)(double)position.X }));
         }
 
         if (_ticksSinceStart == 5)

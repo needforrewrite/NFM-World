@@ -56,6 +56,14 @@ public class TightPackSerializationException : Exception
         );
 
     [DoesNotReturn]
+    public static void ThrowInvalidFlags(Type type) =>
+        throw new TightPackSerializationException($"The flags of {type.FullName} do not match its declaration.");
+
+    [DoesNotReturn]
+    public static void ThrowVarIntRange(string type) =>
+        throw new TightPackSerializationException($"Variable-length integer does not fit {type}.");
+
+    [DoesNotReturn]
     public static void ThrowDepthLimit(Type type) =>
         throw new TightPackSerializationException(
             $"Serializing {type.FullName} reached the depth limit of {TightPackCode.DepthLimit}; the graph is cyclic."

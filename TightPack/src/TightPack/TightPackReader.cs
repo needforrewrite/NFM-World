@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -131,6 +132,17 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
             TightPackSerializationException.ThrowMessage($"Invalid collection length {length}.");
         }
 
+        ClaimElements(length);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Refuses a length the payload is too small for, so that it is safe to size an allocation with.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ClaimElements(int length)
+    {
         // Each element costs at least one byte, so a length larger than the remaining buffer is
         // corrupt data and must not be used to size an allocation.
 
@@ -148,8 +160,6 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
         }
 
         _claimable -= length;
-
-        return true;
     }
 
     // ----- scalars -----
@@ -394,6 +404,265 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
         {
             GetSpan(length).CopyTo(destination);
         }
+    }
+
+    // ----- compact encoding, see TightPackCompact -----
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong ReadCompactUInt64()
+    {
+        byte first = GetSpan(1)[0];
+
+        return (first & 1) != 0 ? (ulong)first >> 1 : ReadLongCompact(first);
+    }
+
+    private ulong ReadLongCompact(byte first)
+    {
+        if (first == 0)
+        {
+            return BinaryPrimitives.ReadUInt64LittleEndian(GetSpan(8));
+        }
+
+        int length = BitOperations.TrailingZeroCount(first) + 1;
+        ulong encoded;
+
+        if (Remaining >= 7)
+        {
+            // Read eight bytes from the first one on, and drop what belongs to the next value.
+            encoded = BinaryPrimitives.ReadUInt64LittleEndian(_buffer[(_position - 1)..]);
+            encoded &= ulong.MaxValue >> (64 - 8 * length);
+            _position += length - 1;
+        }
+        else
+        {
+            ReadOnlySpan<byte> rest = GetSpan(length - 1);
+            encoded = first;
+
+            for (int i = 0; i < rest.Length; i++)
+            {
+                encoded |= (ulong)rest[i] << (8 * (i + 1));
+            }
+        }
+
+        return encoded >> length;
+    }
+
+    /// <summary>Reads one bitset word, of which only the low <paramref name="count"/> bits may be set.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong ReadCompactFlags(int count)
+    {
+        ulong flags = ReadCompactUInt64();
+
+        if (flags >> count != 0)
+        {
+            TightPackSerializationException.ThrowMessage(
+                $"The payload sets flags beyond the {count} its type declares, so it was written by a different one."
+            );
+        }
+
+        return flags;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public long ReadCompactInt64() => TightPackCompact.UnZigZag(ReadCompactUInt64());
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public uint ReadCompactUInt32()
+    {
+        ulong value = ReadCompactUInt64();
+
+        if (value > uint.MaxValue)
+        {
+            TightPackSerializationException.ThrowVarIntRange("UInt32");
+        }
+
+        return (uint)value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int ReadCompactInt32() => ToInt32(ReadCompactInt64());
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort ReadCompactUInt16()
+    {
+        ulong value = ReadCompactUInt64();
+
+        if (value > ushort.MaxValue)
+        {
+            TightPackSerializationException.ThrowVarIntRange("UInt16");
+        }
+
+        return (ushort)value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public short ReadCompactInt16() => ToInt16(ReadCompactInt64());
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public char ReadCompactChar() => (char)ReadCompactUInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public TimeSpan ReadCompactTimeSpan() => new(ReadCompactInt64());
+
+    public DateOnly ReadCompactDateOnly() => DateOnly.FromDayNumber(unchecked((int)ReadCompactUInt32()));
+
+    public TimeOnly ReadCompactTimeOnly() => new(unchecked((long)ReadCompactUInt64()));
+
+    public Rune ReadCompactRune() => new(ReadCompactUInt32());
+
+    public float ReadCompactSingle() =>
+        BitConverter.UInt32BitsToSingle((uint)(TightPackCompact.ReverseBits(ReadCompactUInt32()) >> 32));
+
+    public double ReadCompactDouble() =>
+        BitConverter.UInt64BitsToDouble(TightPackCompact.ReverseBits(ReadCompactUInt64()));
+
+    public decimal ReadCompactDecimal()
+    {
+        byte signAndScale = ReadByte();
+        ulong low = ReadCompactUInt64();
+        uint high = ReadCompactUInt32();
+
+        return new decimal(
+            unchecked((int)low),
+            unchecked((int)(low >> 32)),
+            unchecked((int)high),
+            (signAndScale & 0x80) != 0,
+            (byte)(signAndScale & 0x7F)
+        );
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public long ReadCompactDeltaInt64(ref long previous) =>
+        previous = unchecked(previous + ReadCompactInt64());
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong ReadCompactDeltaUInt64(ref long previous) => unchecked((ulong)ReadCompactDeltaInt64(ref previous));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int ReadCompactDeltaInt32(ref long previous) => ToInt32(ReadCompactDeltaInt64(ref previous));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public short ReadCompactDeltaInt16(ref long previous) => ToInt16(ReadCompactDeltaInt64(ref previous));
+
+    public uint ReadCompactDeltaUInt32(ref long previous)
+    {
+        long value = ReadCompactDeltaInt64(ref previous);
+
+        if ((ulong)value > uint.MaxValue)
+        {
+            TightPackSerializationException.ThrowVarIntRange("UInt32");
+        }
+
+        return (uint)value;
+    }
+
+    public ushort ReadCompactDeltaUInt16(ref long previous)
+    {
+        long value = ReadCompactDeltaInt64(ref previous);
+
+        if ((ulong)value > ushort.MaxValue)
+        {
+            TightPackSerializationException.ThrowVarIntRange("UInt16");
+        }
+
+        return (ushort)value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int ToInt32(long value)
+    {
+        if (value != (int)value)
+        {
+            TightPackSerializationException.ThrowVarIntRange("Int32");
+        }
+
+        return (int)value;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static short ToInt16(long value)
+    {
+        if (value != (short)value)
+        {
+            TightPackSerializationException.ThrowVarIntRange("Int16");
+        }
+
+        return (short)value;
+    }
+
+    /// <summary>Reads the length of a sequence whose elements take at least a byte. False means null.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryReadCompactLength(out int length)
+    {
+        if (!TryReadLength(out length))
+        {
+            return false;
+        }
+
+        ClaimElements(length);
+
+        return true;
+    }
+
+    /// <summary>Reads a length without checking it against the payload.</summary>
+    private bool TryReadLength(out int length)
+    {
+        ulong value = ReadCompactUInt64();
+
+        if (value > (ulong)int.MaxValue + 1)
+        {
+            TightPackSerializationException.ThrowVarIntRange("a length");
+        }
+
+        length = (int)((long)value - 1);
+
+        return value != 0;
+    }
+
+    public string? ReadCompactString()
+    {
+        if (!TryReadCompactLength(out int byteLength))
+        {
+            return null;
+        }
+
+        return Encoding.UTF8.GetString(GetSpan(byteLength));
+    }
+
+    public byte[]? ReadCompactBytes()
+    {
+        if (!TryReadCompactLength(out int length))
+        {
+            return null;
+        }
+
+        return [.. GetSpan(length)];
+    }
+
+    public bool[]? ReadCompactBooleanArray()
+    {
+        if (!TryReadLength(out int length))
+        {
+            return null;
+        }
+
+        // Taking the packed bytes first proves the length before it sizes the array.
+        ReadOnlySpan<byte> packed = GetSpan((int)(((uint)length + 7) / 8));
+        var values = new bool[length];
+
+        for (int i = 0; i < values.Length; i++)
+        {
+            values[i] = (packed[i >> 3] & (1 << (i & 7))) != 0;
+        }
+
+        return values;
+    }
+
+    public List<bool>? ReadCompactBooleanList()
+    {
+        bool[]? values = ReadCompactBooleanArray();
+
+        return values is null ? null : new List<bool>(values);
     }
 
     // ----- blitting (only for generator-proven padding-free structs) -----

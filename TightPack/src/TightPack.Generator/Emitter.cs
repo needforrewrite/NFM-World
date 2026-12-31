@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace TightPack.Generator;
 
-internal static class Emitter
+internal static partial class Emitter
 {
     private const string WriterType = "global::TightPack.TightPackWriter<TBufferWriter>";
 
@@ -56,6 +56,10 @@ internal static class Emitter
         {
             EmitCollection(w, model);
         }
+        else if (model.Kind == GenerateKind.Compact)
+        {
+            EmitCompact(w, model);
+        }
         else
         {
             EmitObject(w, model);
@@ -91,9 +95,11 @@ internal static class Emitter
 
         var fields = new List<(string Field, string MemberType, string Expression)>();
 
-        for (int i = 0; i < model.Members.Count; i++)
+        List<MemberModel> written = model.Kind == GenerateKind.Compact ? model.CompactLeaves : model.Members;
+
+        for (int i = 0; i < written.Count; i++)
         {
-            MemberModel member = model.Members[i];
+            MemberModel member = written[i];
 
             if (member.FormatterExpression is null)
             {
@@ -103,7 +109,11 @@ internal static class Emitter
             string field = $"__f{i}";
             member.FormatterField = field;
             fields.Add((field, member.TypeName, member.FormatterExpression));
-            registrations.Add(field);
+
+            if (!member.IsCustomFormatter)
+            {
+                registrations.Add(field);
+            }
         }
 
         var caseRegistrations = new List<string>();
@@ -386,7 +396,7 @@ internal static class Emitter
         }
         else
         {
-            EmitAssign(w, model);
+            EmitAssign(w, model, "value", i => $"__m{i}");
         }
     }
 
@@ -443,11 +453,12 @@ internal static class Emitter
         }
         else
         {
-            EmitAssign(w, model);
+            EmitAssign(w, model, "value", i => $"__m{i}");
         }
     }
 
-    private static void EmitAssign(CodeWriter w, TypeModel model)
+    /// <summary>Builds the type from the locals its members were read into.</summary>
+    private static void EmitAssign(CodeWriter w, TypeModel model, string target, System.Func<int, string> local)
     {
         if (model.Ctor is null)
         {
@@ -455,17 +466,17 @@ internal static class Emitter
 
             for (int i = 0; i < model.Members.Count; i++)
             {
-                initializers.Add($"{model.Members[i].Name} = __m{i}");
+                initializers.Add($"{model.Members[i].Name} = {local(i)}");
             }
 
             if (initializers.Count == 0)
             {
-                w.Line($"value = new {model.TypeName}();");
+                w.Line($"{target} = new {model.TypeName}();");
 
                 return;
             }
 
-            w.Line($"value = new {model.TypeName} {{ {string.Join(", ", initializers)} }};");
+            w.Line($"{target} = new {model.TypeName} {{ {string.Join(", ", initializers)} }};");
 
             return;
         }
@@ -475,7 +486,7 @@ internal static class Emitter
 
         foreach (int index in model.Ctor.ParameterMembers)
         {
-            arguments.Add(index >= 0 ? $"__m{index}" : "default");
+            arguments.Add(index >= 0 ? local(index) : "default");
 
             if (index >= 0)
             {
@@ -489,7 +500,7 @@ internal static class Emitter
         {
             if (!bound.Contains(i) && model.Members[i].CanAssign)
             {
-                extra.Add($"{model.Members[i].Name} = __m{i}");
+                extra.Add($"{model.Members[i].Name} = {local(i)}");
             }
         }
 
@@ -500,7 +511,7 @@ internal static class Emitter
             construction += " { " + string.Join(", ", extra) + " }";
         }
 
-        w.Line($"value = {construction};");
+        w.Line($"{target} = {construction};");
     }
 
     // ----- union -----
