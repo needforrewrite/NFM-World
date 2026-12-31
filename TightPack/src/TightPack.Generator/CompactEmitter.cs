@@ -105,8 +105,20 @@ internal static partial class Emitter
         private readonly int _wordCount;
         private int _locals;
 
-        public CompactRecord(CodeWriter w, string prefix, List<CompactNode> roots, int reserved)
+        public CompactRecord(
+            CodeWriter w,
+            string prefix,
+            List<CompactNode> roots,
+            int reserved,
+            string? previous = null,
+            string? beforePrevious = null
+        )
         {
+            if (previous is not null)
+            {
+                AssignPrevious(roots[0], previous, beforePrevious);
+            }
+
             _w = w;
             _prefix = prefix;
             _roots = roots;
@@ -122,6 +134,23 @@ internal static partial class Emitter
             _wordCount = _flagCount == 0
                 ? roots.Exists(r => r.AlwaysHasPayload) ? 0 : 1
                 : (_flagCount + FlagsPerWord - 1) / FlagsPerWord;
+        }
+
+        private static void AssignPrevious(CompactNode node, string previous, string? beforePrevious)
+        {
+            node.Previous = previous;
+            node.BeforePrevious = beforePrevious;
+
+            if (node.Kind == CompactKind.Sequence)
+            {
+                return;
+            }
+
+            foreach ((string name, CompactNode child) in node.Children)
+            {
+                string access = node.Kind == CompactKind.Nullable ? ".GetValueOrDefault()" : "." + name;
+                AssignPrevious(child, previous + access, beforePrevious is null ? null : beforePrevious + access);
+            }
         }
 
         private static int AssignFlags(CompactNode node, int next)
@@ -191,7 +220,11 @@ internal static partial class Emitter
             switch (node.Kind)
             {
                 case CompactKind.Boolean:
-                    conditions.Add(node.Local);
+                    conditions.Add(node.IsRelative ? $"{node.Local} != {node.Previous}" : node.Local);
+
+                    break;
+                case CompactKind.Scalar when node.IsRelative:
+                    PrepareRelative(node, conditions);
 
                     break;
                 case CompactKind.Scalar when node.FlagCount != 0:
@@ -224,11 +257,68 @@ internal static partial class Emitter
             }
         }
 
+        /// <summary>
+        /// Computes how a scalar differs from its prediction. A float or an enum is compared bit by bit
+        /// with the previous one; an integer is subtracted from the line through the previous two.
+        /// </summary>
+        private void PrepareRelative(CompactNode node, List<string> conditions)
+        {
+            string difference = Difference(node.Local);
+
+            if (node.IsFloat)
+            {
+                _w.Line($"{RawFloat(node)} {difference} = {CompactHelpers}.Xor({node.Local}, {node.Previous});");
+                conditions.Add($"{difference} != 0");
+                conditions.Add($"{difference} != 0 && {CompactHelpers}.IsShort({difference})");
+
+                return;
+            }
+
+            _w.Line(
+                node.EnumUnderlying is null
+                    ? $"long {difference} = unchecked((long){ScalarValue(node, node.Local)} - {Prediction(node)});"
+                    : $"ulong {difference} = unchecked((ulong){ScalarValue(node, node.Local)} ^ (ulong){ScalarValue(node, node.Previous!)});"
+            );
+            conditions.Add($"{difference} != 0");
+        }
+
+        private static string Difference(string local) => local + "_d";
+
+        private static string RawFloat(CompactNode node) => node.Method == "Single" ? "uint" : "ulong";
+
+        private static string Prediction(CompactNode node) => Prediction(
+            $"(long){ScalarValue(node, node.Previous!)}",
+            node.BeforePrevious is null ? null : $"(long){ScalarValue(node, node.BeforePrevious)}"
+        );
+
+        private static string Prediction(string previous, string? beforePrevious) =>
+            beforePrevious is null
+                ? previous
+                : $"{CompactHelpers}.Predict(unchecked({previous}), unchecked({beforePrevious}))";
+
         private void WritePayload(CompactNode node)
         {
             switch (node.Kind)
             {
                 case CompactKind.Boolean:
+
+                    break;
+                case CompactKind.Scalar when node.IsRelative && node.IsFloat:
+                    string raw = node.Method == "Single" ? "UInt32" : "UInt64";
+                    _w.Open($"if ({Test(node.Flag + 1)})");
+                    _w.Line($"writer.WriteCompact{raw}({Difference(node.Local)});");
+                    _w.Close();
+                    _w.Open($"else if ({Test(node.Flag)})");
+                    _w.Line($"writer.Write{raw}({Difference(node.Local)});");
+                    _w.Close();
+
+                    break;
+                case CompactKind.Scalar when node.IsRelative:
+                    _w.Open($"if ({Test(node.Flag)})");
+                    _w.Line(
+                        $"writer.WriteCompact{(node.EnumUnderlying is null ? "Int64" : "UInt64")}({Difference(node.Local)});"
+                    );
+                    _w.Close();
 
                     break;
                 case CompactKind.Scalar when node.IsFloat:
@@ -282,7 +372,7 @@ internal static partial class Emitter
                 return;
             }
 
-            if (node.IsArray && element is { Method: "Byte", EnumUnderlying: null })
+            if (node.IsArray && element is { Method: "Byte", EnumUnderlying: null, Surrogate: null })
             {
                 _w.Line($"writer.WriteCompactBytes({node.Local});");
 
@@ -292,19 +382,27 @@ internal static partial class Emitter
             string count = $"{node.Local}.{(node.IsArray ? "Length" : "Count")}";
             string index = $"{node.Local}_i";
             string previous = $"{node.Local}_p";
+            string before = $"{node.Local}_q";
+            string current = $"{node.Local}_e";
             _w.Line($"writer.WriteCompactLength({node.Local} is null ? -1 : {count});");
             _w.Open($"if ({node.Local} is not null)");
 
-            if (node.Delta)
-            {
-                _w.Line($"long {previous} = 0L;");
-            }
-
+            DeclarePrevious(node, element, previous, before);
             _w.Open($"for (int {index} = 0; {index} < {count}; {index}++)");
 
-            if (node.Delta)
+            if (node.DeltaOrder != 0 && IsRecord(element))
             {
-                _w.Line($"writer.WriteCompactDelta(unchecked((long){node.Local}[{index}]), ref {previous});");
+                _w.Line($"{element.TypeName} {current} = {node.Local}[{index}];");
+                ElementRecord(node, element, previous, before).Write(_ => current);
+                AdvancePrevious(node, index, current, previous, before);
+            }
+            else if (node.DeltaOrder != 0)
+            {
+                _w.Line($"long {current} = unchecked((long){ScalarValue(element, $"{node.Local}[{index}]")});");
+                _w.Line(
+                    $"writer.WriteCompactInt64(unchecked({current} - {Prediction(previous, node.DeltaOrder == 2 ? before : null)}));"
+                );
+                AdvancePrevious(node, index, current, previous, before);
             }
             else if (IsRecord(element))
             {
@@ -312,13 +410,38 @@ internal static partial class Emitter
             }
             else
             {
-                string item = $"{node.Local}_e";
-                _w.Line($"{element.TypeName} {item} = {node.Local}[{index}];");
-                WriteElement(element, item);
+                _w.Line($"{element.TypeName} {current} = {node.Local}[{index}];");
+                WriteElement(element, current);
             }
 
             _w.Close();
             _w.Close();
+        }
+
+        private void DeclarePrevious(CompactNode sequence, CompactNode element, string previous, string before)
+        {
+            string type = IsRecord(element) ? element.TypeName : "long";
+
+            if (sequence.DeltaOrder != 0)
+            {
+                _w.Line($"{type} {previous} = default;");
+            }
+
+            if (sequence.DeltaOrder == 2)
+            {
+                _w.Line($"{type} {before} = default;");
+            }
+        }
+
+        private void AdvancePrevious(CompactNode sequence, string index, string current, string previous, string before)
+        {
+            if (sequence.DeltaOrder == 2)
+            {
+                // The first element has no direction yet, so the second is predicted to equal it.
+                _w.Line($"{before} = {index} == 0 ? {current} : {previous};");
+            }
+
+            _w.Line($"{previous} = {current};");
         }
 
         private void WriteElement(CompactNode element, string item)
@@ -376,7 +499,15 @@ internal static partial class Emitter
             switch (node.Kind)
             {
                 case CompactKind.Boolean:
-                    _w.Line($"{target} = {Test(node.Flag)};");
+                    _w.Line(
+                        node.IsRelative
+                            ? $"{target} = ({Test(node.Flag)}) != {node.Previous};"
+                            : $"{target} = {Test(node.Flag)};"
+                    );
+
+                    break;
+                case CompactKind.Scalar when node.IsRelative:
+                    ReadRelative(target, node);
 
                     break;
                 case CompactKind.Scalar when node.IsFloat:
@@ -416,6 +547,34 @@ internal static partial class Emitter
                     ReadSingleValue(target, node);
 
                     break;
+            }
+        }
+
+        private void ReadRelative(string target, CompactNode node)
+        {
+            string difference = NewLocal();
+
+            if (node.IsFloat)
+            {
+                string raw = node.Method == "Single" ? "UInt32" : "UInt64";
+                _w.Line($"{RawFloat(node)} {difference} = 0;");
+                _w.Open($"if ({Test(node.Flag)})");
+                _w.Line($"{difference} = {Test(node.Flag + 1)} ? reader.ReadCompact{raw}() : reader.Read{raw}();");
+                _w.Close();
+                _w.Line($"{target} = {CompactHelpers}.Xor({difference}, {node.Previous});");
+            }
+            else if (node.EnumUnderlying is not null)
+            {
+                _w.Line($"ulong {difference} = {Test(node.Flag)} ? reader.ReadCompactUInt64() : 0UL;");
+                _w.Line(
+                    $"{target} = unchecked(({node.TypeName})({node.EnumUnderlying})({difference} ^ (ulong){ScalarValue(node, node.Previous!)}));"
+                );
+            }
+            else
+            {
+                _w.Line($"long {difference} = {Test(node.Flag)} ? reader.ReadCompactInt64() : 0L;");
+                string value = $"{CompactHelpers}.To{node.Method}(unchecked({Prediction(node)} + {difference}))";
+                _w.Line($"{target} = {FromScalar(node, value)};");
             }
         }
 
@@ -463,7 +622,7 @@ internal static partial class Emitter
                 return;
             }
 
-            if (node.IsArray && element is { Method: "Byte", EnumUnderlying: null })
+            if (node.IsArray && element is { Method: "Byte", EnumUnderlying: null, Surrogate: null })
             {
                 _w.Line($"{target} = reader.ReadCompactBytes();");
 
@@ -479,23 +638,33 @@ internal static partial class Emitter
                     : $"{node.TypeName} {name} = new {node.TypeName}({name}_n);"
             );
 
-            if (node.Delta)
-            {
-                _w.Line($"long {name}_p = 0L;");
-            }
-
+            string previous = $"{name}_p";
+            string before = $"{name}_q";
+            DeclarePrevious(node, element, previous, before);
             _w.Open($"for (int {name}_i = 0; {name}_i < {name}_n; {name}_i++)");
             _w.Line($"{element.TypeName} {item} = default;");
 
-            if (node.Delta)
+            if (IsRecord(element))
             {
-                _w.Line($"{item} = reader.ReadCompactDelta{element.Method}(ref {name}_p);");
-            }
-            else if (IsRecord(element))
-            {
-                CompactRecord record = ElementRecord(node, element, name);
+                CompactRecord record = node.DeltaOrder == 0
+                    ? ElementRecord(node, element, name: name)
+                    : ElementRecord(node, element, previous, before, name);
                 record.ReadFlags();
                 record.Read(item, element);
+
+                if (node.DeltaOrder != 0)
+                {
+                    AdvancePrevious(node, $"{name}_i", item, previous, before);
+                }
+            }
+            else if (node.DeltaOrder != 0)
+            {
+                string raw = $"{name}_r";
+                _w.Line(
+                    $"long {raw} = unchecked({Prediction(previous, node.DeltaOrder == 2 ? before : null)} + reader.ReadCompactInt64());"
+                );
+                _w.Line($"{item} = {FromScalar(element, $"{CompactHelpers}.To{element.Method}({raw})")};");
+                AdvancePrevious(node, $"{name}_i", raw, previous, before);
             }
             else if (element.Kind == CompactKind.Sequence)
             {
@@ -521,8 +690,7 @@ internal static partial class Emitter
 
                     break;
                 case CompactKind.Scalar:
-                    string cast = node.EnumUnderlying is null ? "" : $"({node.TypeName})";
-                    _w.Line($"{target} = {cast}reader.Read{ScalarMethod(node)}();");
+                    _w.Line($"{target} = {FromScalar(node, $"reader.Read{ScalarMethod(node)}()")};");
 
                     break;
                 default:
@@ -537,11 +705,31 @@ internal static partial class Emitter
         private static bool IsRecord(CompactNode node) =>
             node.Kind is CompactKind.Tuple or CompactKind.Struct or CompactKind.Nullable;
 
-        private CompactRecord ElementRecord(CompactNode sequence, CompactNode element, string? name = null) =>
-            new(_w, (name ?? sequence.Local).TrimStart('_') + "_", new List<CompactNode> { element }, 0);
+        private CompactRecord ElementRecord(
+            CompactNode sequence,
+            CompactNode element,
+            string? previous = null,
+            string? before = null,
+            string? name = null
+        ) => new(
+            _w,
+            (name ?? sequence.Local).TrimStart('_') + "_",
+            new List<CompactNode> { element },
+            0,
+            previous,
+            sequence.DeltaOrder == 2 ? before : null
+        );
 
+        /// <summary>The value as something the writer has a method for.</summary>
         private static string ScalarValue(CompactNode node, string value) =>
-            node.EnumUnderlying is null ? value : $"unchecked(({node.EnumUnderlying}){value})";
+            node.Surrogate is { } surrogate ? $"{value}.{surrogate.Member}"
+            : node.EnumUnderlying is null ? value
+            : $"unchecked(({node.EnumUnderlying}){value})";
+
+        private static string FromScalar(CompactNode node, string value) =>
+            node.Surrogate is { } surrogate ? $"{surrogate.Factory}({value})"
+            : node.EnumUnderlying is null ? value
+            : $"({node.TypeName}){value}";
 
         private static string ScalarMethod(CompactNode node) =>
             node.Method is "Decimal"

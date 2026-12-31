@@ -38,6 +38,12 @@ internal sealed class CompactNode
     /// <summary>The underlying type to cast to when the scalar is an enum.</summary>
     public string? EnumUnderlying;
 
+    /// <summary>
+    /// For a type standing in for an integer through <c>[TightPackSurrogate]</c>: the member that yields
+    /// it, and the full name of the method that builds the type back.
+    /// </summary>
+    public (string Member, string Factory)? Surrogate;
+
     /// <summary>The scalar opted out of the varint.</summary>
     public bool FixedWidth;
 
@@ -55,8 +61,19 @@ internal sealed class CompactNode
 
     public bool IsArray;
 
-    /// <summary>Elements are written as differences from the previous one.</summary>
-    public bool Delta;
+    /// <summary>
+    /// Elements are written as differences: 1 from the previous one, 2 from where the previous two were
+    /// heading. 0 writes them as they are.
+    /// </summary>
+    public int DeltaOrder;
+
+    /// <summary>
+    /// Expressions for this value in the previous element and the one before, assigned by the emitter
+    /// inside a delta sequence. The second is null at order 1.
+    /// </summary>
+    public string? Previous;
+
+    public string? BeforePrevious;
 
     /// <summary>The node's first bit in its record's bitset, assigned by the emitter.</summary>
     public int Flag;
@@ -65,6 +82,17 @@ internal sealed class CompactNode
     public string Local = "";
 
     public bool IsFloat => Kind == CompactKind.Scalar && Method is "Single" or "Double";
+
+    public bool IsInteger =>
+        Kind == CompactKind.Scalar
+        && Method is "Byte" or "SByte" or "Char" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64";
+
+    /// <summary>
+    /// Written relative to the previous element. Scalars with no arithmetic worth the name, such as a
+    /// <c>Guid</c>, are written whole, and so is a fixed-width integer.
+    /// </summary>
+    public bool IsRelative =>
+        Previous is not null && (Kind == CompactKind.Boolean || IsFloat || (IsInteger && !FixedWidth));
 
     /// <summary>Bits this node itself takes, without its children.</summary>
     public int FlagCount => Kind switch

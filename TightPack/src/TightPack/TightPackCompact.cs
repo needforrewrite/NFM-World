@@ -96,6 +96,74 @@ public static class TightPackCompact
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsShort(double value) => (BitConverter.DoubleToUInt64Bits(value) & 0x7FFF) == 0;
 
+    /// <summary>A difference of two floats' bits, short enough to be worth a varint.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsShort(uint difference) => difference < 1u << 21;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsShort(ulong difference) => difference < 1UL << 49;
+
+    /// <summary>Continues the line through the last two values.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long Predict(long previous, long beforePrevious) =>
+        unchecked(previous + (previous - beforePrevious));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint Xor(float value, float previous) =>
+        BitConverter.SingleToUInt32Bits(value) ^ BitConverter.SingleToUInt32Bits(previous);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong Xor(double value, double previous) =>
+        BitConverter.DoubleToUInt64Bits(value) ^ BitConverter.DoubleToUInt64Bits(previous);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float Xor(uint difference, float previous) =>
+        BitConverter.UInt32BitsToSingle(difference ^ BitConverter.SingleToUInt32Bits(previous));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double Xor(ulong difference, double previous) =>
+        BitConverter.UInt64BitsToDouble(difference ^ BitConverter.DoubleToUInt64Bits(previous));
+
+    // Narrow a value rebuilt from a prediction. Only a corrupt payload leaves the range.
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static byte ToByte(long value) => (byte)CheckRange(value, byte.MinValue, byte.MaxValue, "Byte");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static sbyte ToSByte(long value) => (sbyte)CheckRange(value, sbyte.MinValue, sbyte.MaxValue, "SByte");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static char ToChar(long value) => (char)CheckRange(value, char.MinValue, char.MaxValue, "Char");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static short ToInt16(long value) => (short)CheckRange(value, short.MinValue, short.MaxValue, "Int16");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ushort ToUInt16(long value) => (ushort)CheckRange(value, ushort.MinValue, ushort.MaxValue, "UInt16");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int ToInt32(long value) => (int)CheckRange(value, int.MinValue, int.MaxValue, "Int32");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint ToUInt32(long value) => (uint)CheckRange(value, uint.MinValue, uint.MaxValue, "UInt32");
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long ToInt64(long value) => value;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ulong ToUInt64(long value) => unchecked((ulong)value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static long CheckRange(long value, long min, long max, string type)
+    {
+        if (value < min || value > max)
+        {
+            TightPackSerializationException.ThrowVarIntRange(type);
+        }
+
+        return value;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ulong ZigZag(long value) => (ulong)((value << 1) ^ (value >> 63));
 

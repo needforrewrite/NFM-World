@@ -132,11 +132,36 @@ public sealed class TightPackOrderAttribute : Attribute
 public sealed class TightPackFixedWidthAttribute : Attribute;
 
 /// <summary>
-/// In a <see cref="GenerateType.Compact"/> type, writes an integer array or list as the differences
-/// between neighbours. For sorted or slowly changing values.
+/// In a <see cref="GenerateType.Compact"/> type, writes an array or list as the differences between
+/// neighbours. For sorted or slowly changing values. The elements are integers, or tuples and structs
+/// that can be flattened, whose members are then each compared with the previous element's.
 /// </summary>
+/// <remarks>
+/// Order 1 expects an integer to stay as it was. Order 2 expects it to change by as much as it last did,
+/// which suits anything that moves smoothly. Floats and enums are compared bit by bit at either order.
+/// </remarks>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
-public sealed class TightPackDeltaAttribute : Attribute;
+public sealed class TightPackDeltaAttribute(int order = 1) : Attribute
+{
+    public int Order { get; } = order;
+}
+
+/// <summary>
+/// Lets the <see cref="GenerateType.Compact"/> types of this assembly treat a type it does not own as
+/// the integer inside it, for varints and deltas.
+/// </summary>
+/// <remarks>
+/// <paramref name="member"/> names the field or property that yields the integer, and
+/// <paramref name="factory"/> the static method that takes it and returns the type. The pair has to
+/// round-trip every value. Changing this changes the wire format of the types it applies to.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+public sealed class TightPackSurrogateAttribute(Type type, string member, string factory) : Attribute
+{
+    public Type Type { get; } = type;
+    public string Member { get; } = member;
+    public string Factory { get; } = factory;
+}
 
 /// <summary>Excludes a member that would otherwise be serialized.</summary>
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]

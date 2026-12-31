@@ -2,6 +2,12 @@ using System.Numerics;
 using System.Text;
 using TightPack.Formatters;
 
+[assembly: TightPack.TightPackSurrogate(
+    typeof(TightPack.Tests.CompactForeign),
+    nameof(TightPack.Tests.CompactForeign.Raw),
+    nameof(TightPack.Tests.CompactForeign.FromRaw)
+)]
+
 namespace TightPack.Tests;
 
 [TightPackable]
@@ -185,6 +191,58 @@ public partial class CompactDelta
     [TightPackDelta] public int[]? Values { get; set; }
 }
 
+/// <summary>Every kind of member a delta record treats differently.</summary>
+[TightPackable(GenerateType.Compact)]
+public partial struct CompactSample
+{
+    public (long X, long Y) Position;
+    public byte Byte;
+    public sbyte SByte;
+    public char Char;
+    public short Int16;
+    public ushort UInt16;
+    public int Int32;
+    public uint UInt32;
+    public ulong UInt64;
+    public float Single;
+    public double Double;
+    public bool On;
+    public CompactEnum Enum;
+    public int? Maybe;
+    public CompactForeign Foreign;
+    public decimal Price;
+    public string? Text;
+    public int[]? Values;
+
+    [TightPackFixedWidth] public ulong Hash;
+}
+
+/// <summary>Stands in for a type of another assembly: no attribute, and nothing public to flatten.</summary>
+public readonly struct CompactForeign
+{
+    private readonly long _raw;
+
+    private CompactForeign(long raw) => _raw = raw;
+
+    public long Raw => _raw;
+
+    public static CompactForeign FromRaw(long raw) => new(raw);
+}
+
+[TightPackable(GenerateType.Compact)]
+public partial class CompactTrack
+{
+    [TightPackDelta] public List<CompactSample>? First { get; set; }
+
+    [TightPackDelta(2)] public CompactSample[]? Second { get; set; }
+
+    [TightPackDelta(2)] public int[]? Numbers { get; set; }
+
+    [TightPackDelta] public List<CompactForeign>? Foreign { get; set; }
+
+    public CompactForeign[]? Plain { get; set; }
+}
+
 [TightPackable(GenerateType.Compact)]
 public partial class CompactVarints
 {
@@ -329,6 +387,125 @@ public sealed class CompactTests
     }
 
     [TestMethod]
+    public void DeltaRecords_RoundTrip()
+    {
+        var random = new Random(4242);
+
+        for (int i = 0; i < 300; i++)
+        {
+            List<CompactSample> samples = Samples(random, random.Next(12));
+            var value = new CompactTrack
+            {
+                First = i % 10 == 0 ? null : samples,
+                Second = [.. samples],
+                Numbers = [.. samples.Select(s => s.Int32)],
+                Foreign = [.. samples.Select(s => s.Foreign)],
+                Plain = [.. samples.Select(s => s.Foreign)],
+            };
+            CompactTrack result = TightPackSerializer.Deserialize<CompactTrack>(TightPackSerializer.Serialize(in value));
+
+            Assert.AreEqual(Describe(value.First), Describe(result.First));
+            Assert.AreEqual(Describe(value.Second), Describe(result.Second));
+            Assert.AreEqual(Describe(value.Numbers), Describe(result.Numbers));
+            Assert.AreEqual(Describe(value.Foreign), Describe(result.Foreign));
+            Assert.AreEqual(Describe(value.Plain), Describe(result.Plain));
+        }
+    }
+
+    [TestMethod]
+    public void DeltaRecords_OnlyPayForWhatIsUnexpected()
+    {
+        // Steady motion, and everything else constant.
+        CompactSample[] samples = [.. Enumerable.Range(0, 100).Select(i => new CompactSample
+        {
+            Position = (1_000_000 + 5_000L * i, -7L * i),
+            Single = 0.1f,
+            Double = 0.1,
+            On = true,
+            Enum = CompactEnum.Low,
+            Foreign = CompactForeign.FromRaw(1L << 40),
+        })];
+        var value = new CompactTrack { Second = samples };
+        byte[] bytes = TightPackSerializer.Serialize(in value);
+
+        // Two bytes of flags, one of null text and one of null values for each, once it is moving.
+        Assert.IsLessThan(100 * 6, bytes.Length);
+        Assert.AreEqual(
+            Describe(samples),
+            Describe(TightPackSerializer.Deserialize<CompactTrack>(bytes).Second)
+        );
+    }
+
+    [TestMethod]
+    public void DeltaRecords_SurviveDamage()
+    {
+        var random = new Random(99);
+
+        for (int i = 0; i < 2000; i++)
+        {
+            var value = new CompactTrack { First = Samples(random, 5), Second = [.. Samples(random, 5)] };
+            byte[] bytes = TightPackSerializer.Serialize(in value);
+            bytes[random.Next(bytes.Length)] = (byte)random.Next(256);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+
+            try
+            {
+                TightPackSerializer.Deserialize<CompactTrack>(bytes);
+            }
+            catch (Exception e) when (e is TightPackSerializationException or ArgumentException)
+            {
+            }
+
+            Assert.IsLessThan(2_000_000L, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+    }
+
+    /// <summary>A mix of smooth changes, repeats and jumps to the extremes.</summary>
+    private static List<CompactSample> Samples(Random random, int count)
+    {
+        var samples = new List<CompactSample>();
+        CompactSample sample = default;
+
+        for (int i = 0; i < count; i++)
+        {
+            long jump = random.Next(4) switch
+            {
+                0 => long.MinValue,
+                1 => long.MaxValue,
+                2 => random.NextInt64(),
+                _ => random.Next(-50, 50),
+            };
+
+            if (random.Next(3) != 0)
+            {
+                sample.Position = (unchecked(sample.Position.X + jump), jump);
+                sample.Byte = (byte)jump;
+                sample.SByte = (sbyte)jump;
+                sample.Char = (char)jump;
+                sample.Int16 = (short)jump;
+                sample.UInt16 = (ushort)jump;
+                sample.Int32 = (int)jump;
+                sample.UInt32 = (uint)jump;
+                sample.UInt64 = (ulong)jump;
+                sample.Single = random.Next(3) == 0 ? float.NaN : sample.Single + 0.25f;
+                sample.Double = random.Next(3) == 0 ? -0d : random.NextDouble();
+                sample.On = !sample.On;
+                sample.Enum = (CompactEnum)jump;
+                sample.Maybe = random.Next(2) == 0 ? null : (int)jump;
+                sample.Foreign = CompactForeign.FromRaw(jump);
+                sample.Price = (int)jump / 100m;
+                sample.Text = random.Next(2) == 0 ? null : "x";
+                sample.Values = [(int)jump];
+                sample.Hash = (ulong)jump;
+            }
+
+            samples.Add(sample);
+        }
+
+        return samples;
+    }
+
+    [TestMethod]
     public void ImmutableClass_IsRebuiltThroughItsConstructor()
     {
         var value = new CompactImmutable(7, "x") { Extra = true };
@@ -403,10 +580,13 @@ public sealed class CompactTests
 
             [TightPackable(GenerateType.Compact)]
             public partial class Wrong { [TightPackDelta] public float[]? Values { get; set; } }
+
+            [TightPackable(GenerateType.Compact)]
+            public partial class WrongOrder { [TightPackDelta(3)] public int[]? Values { get; set; } }
             """
         );
 
-        Assert.AreEqual(2, diagnostics.Count(d => d.Id == "TPK0010"));
+        Assert.AreEqual(3, diagnostics.Count(d => d.Id == "TPK0010"));
     }
 
     [TestMethod]
@@ -548,7 +728,7 @@ public sealed class CompactTests
         DateTime time => $"{time.Ticks}/{time.Kind}",
         DateTimeOffset time => $"{time.Ticks}/{time.Offset}",
         System.Collections.IEnumerable items => $"[{string.Join(",", items.Cast<object?>().Select(Describe))}]",
-        CompactInner or CompactReadonly or CompactPrivate or PlainPair or CompactSelf or Vector3 or Circle or Child
+        CompactSample or CompactForeign or CompactInner or CompactReadonly or CompactPrivate or PlainPair or CompactSelf or Vector3 or Circle or Child
             or System.Runtime.CompilerServices.ITuple => value.GetType().Name
                                                          + "{"
                                                          + string.Join(

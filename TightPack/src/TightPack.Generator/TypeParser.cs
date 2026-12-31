@@ -527,7 +527,7 @@ internal static class TypeParser
                 }
 
                 if (!membersOnly
-                    && memberModel.Compact is not { Delta: true }
+                    && memberModel.Compact is not { DeltaOrder: not 0 }
                     && HasAttribute(member, "TightPackDeltaAttribute"))
                 {
                     context.ReportDiagnostic(
@@ -1333,6 +1333,23 @@ internal static class TypeParser
             .Any(f => f.IsStatic && f.Type.Equals(formatterType, SymbolEqualityComparer.Default));
 
         return hasDefault ? $"{name}.Default" : $"new {name}()";
+    }
+
+    /// <summary>The order in <c>[TightPackDelta]</c>, or 0 without the attribute.</summary>
+    internal static int GetDeltaOrder(ISymbol member)
+    {
+        foreach (AttributeData attribute in member.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() == Namespace + ".TightPackDeltaAttribute")
+            {
+                return attribute.ConstructorArguments.Length == 1
+                       && attribute.ConstructorArguments[0].Value is int order
+                    ? order
+                    : 1;
+            }
+        }
+
+        return 0;
     }
 
     private static int? GetOrder(ISymbol member)

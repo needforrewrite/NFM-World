@@ -480,7 +480,7 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int ReadCompactInt32() => ToInt32(ReadCompactInt64());
+    public int ReadCompactInt32() => TightPackCompact.ToInt32(ReadCompactInt64());
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort ReadCompactUInt16()
@@ -496,7 +496,7 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public short ReadCompactInt16() => ToInt16(ReadCompactInt64());
+    public short ReadCompactInt16() => TightPackCompact.ToInt16(ReadCompactInt64());
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public char ReadCompactChar() => (char)ReadCompactUInt16();
@@ -529,65 +529,6 @@ public ref struct TightPackReader(ReadOnlySpan<byte> buffer, TightPackReaderStat
             (signAndScale & 0x80) != 0,
             (byte)(signAndScale & 0x7F)
         );
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public long ReadCompactDeltaInt64(ref long previous) =>
-        previous = unchecked(previous + ReadCompactInt64());
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ulong ReadCompactDeltaUInt64(ref long previous) => unchecked((ulong)ReadCompactDeltaInt64(ref previous));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int ReadCompactDeltaInt32(ref long previous) => ToInt32(ReadCompactDeltaInt64(ref previous));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public short ReadCompactDeltaInt16(ref long previous) => ToInt16(ReadCompactDeltaInt64(ref previous));
-
-    public uint ReadCompactDeltaUInt32(ref long previous)
-    {
-        long value = ReadCompactDeltaInt64(ref previous);
-
-        if ((ulong)value > uint.MaxValue)
-        {
-            TightPackSerializationException.ThrowVarIntRange("UInt32");
-        }
-
-        return (uint)value;
-    }
-
-    public ushort ReadCompactDeltaUInt16(ref long previous)
-    {
-        long value = ReadCompactDeltaInt64(ref previous);
-
-        if ((ulong)value > ushort.MaxValue)
-        {
-            TightPackSerializationException.ThrowVarIntRange("UInt16");
-        }
-
-        return (ushort)value;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ToInt32(long value)
-    {
-        if (value != (int)value)
-        {
-            TightPackSerializationException.ThrowVarIntRange("Int32");
-        }
-
-        return (int)value;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static short ToInt16(long value)
-    {
-        if (value != (short)value)
-        {
-            TightPackSerializationException.ThrowVarIntRange("Int16");
-        }
-
-        return (short)value;
     }
 
     /// <summary>Reads the length of a sequence whose elements take at least a byte. False means null.</summary>

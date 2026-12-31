@@ -50,6 +50,11 @@ internal sealed class CompactParser(
             return node;
         }
 
+        if (FindSurrogate(type) is { } surrogate)
+        {
+            return ApplySurrogate(node, type, surrogate) ? node : null;
+        }
+
         ITypeSymbol scalar = type;
 
         if (type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } underlying })
@@ -116,7 +121,10 @@ internal sealed class CompactParser(
 
     private CompactNode? Sequence(CompactNode node, ITypeSymbol elementType, ISymbol? owner, bool isArray)
     {
-        if (Build(elementType, null, node.FixedWidth, isElement: true) is not { } element)
+        int order = owner is null ? 0 : TypeParser.GetDeltaOrder(owner);
+
+        // A compact struct writes itself unless its members have to be compared with the last one's.
+        if (Build(elementType, null, node.FixedWidth, isElement: order == 0) is not { } element)
         {
             return null;
         }
@@ -124,16 +132,60 @@ internal sealed class CompactParser(
         node.Kind = CompactKind.Sequence;
         node.IsArray = isArray;
         node.Children.Add(("", element));
-        node.Delta = owner is not null
-                     && TypeParser.HasAttribute(owner, "TightPackDeltaAttribute")
-                     && element is
-                     {
-                         Kind: CompactKind.Scalar,
-                         EnumUnderlying: null,
-                         Method: "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64",
-                     };
+
+        if (order is 1 or 2
+            && (element.Kind is CompactKind.Tuple or CompactKind.Struct
+                || (element is { IsInteger: true, EnumUnderlying: null } && element.Method is not ("Byte" or "SByte" or "Char"))))
+        {
+            node.DeltaOrder = order;
+        }
 
         return node;
+    }
+
+    private AttributeData? FindSurrogate(ITypeSymbol type)
+    {
+        foreach (AttributeData attribute in root.ContainingAssembly.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() == "TightPack.TightPackSurrogateAttribute"
+                && attribute.ConstructorArguments.Length == 3
+                && SymbolEqualityComparer.Default.Equals(attribute.ConstructorArguments[0].Value as ITypeSymbol, type))
+            {
+                return attribute;
+            }
+        }
+
+        return null;
+    }
+
+    private bool ApplySurrogate(CompactNode node, ITypeSymbol type, AttributeData attribute)
+    {
+        string member = attribute.ConstructorArguments[1].Value as string ?? "";
+        string factory = attribute.ConstructorArguments[2].Value as string ?? "";
+        ITypeSymbol? integer = type.GetMembers(member).FirstOrDefault() switch
+        {
+            IFieldSymbol { IsStatic: false } field when compilation.IsSymbolAccessibleWithin(field, root) => field.Type,
+            IPropertySymbol { IsStatic: false, GetMethod: not null } property
+                when compilation.IsSymbolAccessibleWithin(property, root) => property.Type,
+            _ => null,
+        };
+
+        if (integer is null
+            || !TypeParser.TryGetScalarMethod(integer, out node.Method)
+            || !type.GetMembers(factory).OfType<IMethodSymbol>().Any(m =>
+                m is { IsStatic: true, Parameters.Length: 1 }
+                && compilation.IsSymbolAccessibleWithin(m, root)
+                && SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, integer)
+                && SymbolEqualityComparer.Default.Equals(m.ReturnType, type)
+            ))
+        {
+            return false;
+        }
+
+        node.Kind = CompactKind.Scalar;
+        node.Surrogate = (member, $"{TypeParser.FullName(type)}.{factory}");
+
+        return node.IsInteger;
     }
 
     private CompactNode? Flatten(CompactNode node, INamedTypeSymbol type, bool fixedWidth, bool isElement)

@@ -521,13 +521,6 @@ public ref struct TightPackWriter<TBufferWriter>
         WriteCompactUInt64((uint)bits[2]);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void WriteCompactDelta(long value, ref long previous)
-    {
-        WriteCompactInt64(unchecked(value - previous));
-        previous = value;
-    }
-
     /// <summary>Writes a length, or -1 for null, as a varint one higher.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteCompactLength(int length) => WriteCompactUInt64((ulong)(length + 1L));
