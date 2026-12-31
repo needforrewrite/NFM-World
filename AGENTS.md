@@ -478,7 +478,8 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
   `BackendStage.CollapseArena(radius)` breaks those further out. `WarnArena(radius)` marks them (`AboutToCollapse`) and
   they blink red; Sumo does so five seconds ahead.
 - **Bots** — `BotObjectiveFor` (race, attack, stunt, flee) and `BotMayAttack` steer the Classic AI. `Default` leaves it
-  as it was. With an objective it also brakes before driving into the sea (`ClassicAi.Edges.cs`). `Flee` (Zombie's
+  as it was. With an objective it also brakes before driving into the sea (`ClassicAi.Edges.cs`). That check
+  asks `IsWaterAt`; `HasGroundAt` is also false at walls, and bots that braked for walls wedged there. `Flee` (Zombie's
   survivors, the Juggernaut) drives the course, since that keeps speed and power up, dodges a car that will pass within
   `DodgeWidth` in the next `DodgeTicks`, and rams at speed when `MayAttack` allows it (`ClassicAi.Flee.cs`). `IsHuntedBy`
   is `BotMayAttack` the other way round. Leaving the course for open ground or a power ramp was measured worse than
@@ -487,8 +488,9 @@ Knockout, Bomb, Stunts, Gauntlet, Escort, Sumo, TeamSumo, Zombie, Random, Jugger
   `cars` option spreads that many over it, always from M A S H E E N to Formula 7. It ignores car restrictions.
 - **Undead Uprising** — `BackendCar.Undead` marks a dead car still driving: `CarVisual` burns it, `MadSfx.MuteEngine`
   silences its engine, radar markers skip it and `LockTargetHelper` never targets it. `MatchGamemode.IsUndead(slot)` sets
-  it from the racer's role; the server revives wasted cars as undead with `Assign(..., repaired: true)` and ends the
-  match when one living racer is left, eliminating the undead first.
+  it from the racer's role; the server revives wasted cars as undead with `Assign(..., repaired: true)`. It is a race:
+  the first living car to finish wins, or the last one left, and the undead are eliminated first. Undead laps do not
+  count (`Races`). Living bots race and dodge (`Flee`), undead ones hunt.
 - **Head start** — `MatchServerGamemode.Hold(racers, seconds)` holds cars in place (`MatchRacerState.HeldSeconds`,
   `CarPhysics.Halted`) and calls `OnReleased`; clients show it with `HeadStartReadout()`. The `headstart` option (default
   5 s) of Zombie holds the first zombie, Escort's the escorts, and Pass the Bomb's whoever is handed a new bomb, whose

@@ -494,7 +494,8 @@ public abstract class MatchGamemode : PluginGamemode
 
     private void UpdateHud(MatchState state)
     {
-        if (Racing)
+        // Checkpoints say nothing about the place of somebody who does not race.
+        if (Racing && Players.All(player => Races(player.Index)))
             CheckPointHelper.CalculatePositions(CurrentStage, Players);
         else
             foreach (var player in Players)

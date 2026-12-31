@@ -1,5 +1,4 @@
 using JetBrains.Annotations;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
@@ -10,8 +9,14 @@ using NFMWorldLibrary.Util;
 
 [assembly: Gamemode(
     Name = "Undead Uprising",
-    Description = "Wasted cars don't die: they drive on, on fire, silent, unseen on the minimap and impossible to lock on. When one living car remains, the undead fall and the survivor wins."
+    Description = "Finish the race alive. Wasted cars drive on as undead: on fire, silent, unseen on the minimap and impossible to lock on. The first living car to finish wins, or the last one left."
 )]
+
+// The menus take any number between the smallest and largest option.
+[assembly: GamemodeConfigProperty(Name = "laps", Type = typeof(int), Label = "Laps (0 = stage default)", Description =
+    "Laps to finish.")]
+[assembly: GamemodeConfigPropertyOption("laps", Label = "0", Value = "0")]
+[assembly: GamemodeConfigPropertyOption("laps", Label = "20", Value = "20")]
 
 namespace NFMWorld.Gamemode.Undead;
 
@@ -30,7 +35,11 @@ public class UndeadServerGamemode(
     Dictionary<string, object>? config = null
 ) : MatchServerGamemode(parameters, context, gamemodeId, config)
 {
+    public override bool Racing => true;
+    public override int Laps => Option("laps", 0, 1, 20) is > 0 and var laps ? laps : base.Laps;
     public override bool EndsWithLastStanding => false;
+
+    public override bool Races(MatchRacer racer) => !IsUndead(racer);
 
     private static bool IsUndead(MatchRacer racer) => racer.Role == UndeadRules.Undead;
 
@@ -52,16 +61,28 @@ public class UndeadServerGamemode(
 
     public override void OnLeft(MatchRacer racer) => CheckEnd();
 
+    public override void OnFinished(MatchRacer racer)
+    {
+        EliminateUndead();
+        EndMatch(new[] { racer }, $"{racer.Name} outran the undead!");
+    }
+
+    private void EliminateUndead()
+    {
+        foreach (var undead in Racers.Where(racer => !racer.Out && IsUndead(racer)))
+            Eliminate(undead);
+    }
+
     private void CheckEnd()
     {
-        if (Phase != MatchPhase.InProgress || Racers.Length < 2)
+        if (Phase != MatchPhase.InProgress)
             return;
         var living = Racers.Where(racer => !racer.Out && !IsUndead(racer)).ToArray();
 
-        if (living.Length > 1)
+        // Somebody playing alone still has a race to finish.
+        if (living.Length > (Racers.Length < 2 ? 0 : 1))
             return;
-        foreach (var undead in Racers.Where(racer => !racer.Out && IsUndead(racer)))
-            Eliminate(undead);
+        EliminateUndead();
         if (living.Length == 1)
             EndMatch(living, $"{living[0].Name} outlasted the undead!");
         else
@@ -83,7 +104,9 @@ public class UndeadGamemode(
     private static readonly HudTeam Living = new("Living", new Color3(70, 150, 255), "Living");
     private static readonly HudTeam Undead = new("Undead", new Color3(255, 100, 40), "Undead");
 
-    public override bool ShowsScores => false;
+    public override bool Racing => true;
+
+    public override bool Races(int slot) => !IsUndead(slot);
 
     public override bool FixHoopsEnabled => false;
 
@@ -97,13 +120,12 @@ public class UndeadGamemode(
     public override bool BotMayAttack(ClientSidePlayer player, ClientSidePlayer target)
         => IsUndead(player.Index) && !IsUndead(target.Index);
 
-    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => new[]
-    {
+    public override IEnumerable<GamemodeHudWidget> BuildWidgets() => [
         OwnReadout(
             "YOU ARE",
             () => ClientPlayer is not { } player ? "WATCHING" : IsUndead(player.Index) ? "UNDEAD" : "LIVING"
         ),
         CountReadout(Living),
         CountReadout(Undead)
-    };
+    ];
 }

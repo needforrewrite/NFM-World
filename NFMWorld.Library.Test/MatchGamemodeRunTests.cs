@@ -154,11 +154,17 @@ public class MatchGamemodeRunTests
             }
         }
 
-        race.Seconds(20);
-        Assert.IsTrue(
-            Enumerable.Range(1, 3).All(slot => (race.Car(slot).Position - starts[slot]).Magnitude > 500),
-            "the bots play"
-        );
+        // A fast bot may be passing its start again by the end, so what counts is how far it got.
+        var played = new bool[4];
+
+        for (var second = 0; second < 20; second++)
+        {
+            race.Seconds(1);
+            for (var slot = 1; slot < 4; slot++)
+                played[slot] |= (race.Car(slot).Position - starts[slot]).Magnitude > 500;
+        }
+
+        Assert.IsTrue(played[1] && played[2] && played[3], "the bots play");
         Assert.IsNotEmpty(race.Gamemode.GetHudWidgets().Select(widget => widget.Readout?.Invoke() ?? "").ToArray());
     }
 
@@ -174,6 +180,7 @@ public class MatchGamemodeRunTests
     [TestMethod]
     [DataRow(DefaultGamemodes.Knockout)]
     [DataRow(DefaultGamemodes.TeamSumo)]
+    [DataRow(DefaultGamemodes.Undead)]
     public void Bots_PlayAMatchToItsEnd(string id)
     {
         using var race = new Race(id, GamemodeCatalog.Info(id)!.Arena ?? "nfm1/1_introductory", 4);
@@ -299,9 +306,11 @@ public class MatchGamemodeRunTests
             ("2", "1"),
             (widgets.Single(w => w.Label == "LIVING").Readout!(), widgets.Single(w => w.Label == "UNDEAD").Readout!())
         );
+        Assert.IsFalse(race.Gamemode.Races(victim), "its laps no longer count");
         var start = race.Car(victim).Position;
         race.Seconds(1);
         Assert.IsGreaterThan(100, (race.Car(victim).Position - start).Magnitude, "keeps driving");
+        Assert.AreEqual(2, race.Car(victim).Placement, "behind the living");
 
         using var end = new Race(DefaultGamemodes.Undead, "nfm1/1_introductory", 3);
         end.Waste(1);
@@ -337,6 +346,54 @@ public class MatchGamemodeRunTests
         Assert.IsFalse(race.Car(0).CarPhysics.Wasted);
         Assert.IsFalse(race.Car(1).CarPhysics.Wasted);
         Assert.AreEqual("Formula 7", race.Car(0).Stats.Name, "a respawn keeps the car");
+    }
+
+    [TestMethod]
+    public void AttackingBots_DoNotStayWedged()
+    {
+        using var race = new Race(DefaultGamemodes.CarGame, "nfm1/1_introductory", 4);
+        var anchors = Enumerable.Range(0, 4).Select(slot => race.Car(slot).Position).ToArray();
+        var ticks = new int[4];
+
+        for (var tick = 0; tick < 63 * 150 && race.Results is null; tick++)
+        {
+            race.Tick();
+
+            for (var slot = 1; slot < 4; slot++)
+            {
+                var car = race.Car(slot);
+
+                if (car.CarPhysics.Wasted || (car.Position - anchors[slot]).Magnitude > 700)
+                {
+                    anchors[slot] = car.Position;
+                    ticks[slot] = 0;
+                }
+                else
+                    Assert.IsLessThan(63 * 30, ++ticks[slot], $"bot {slot} is stuck at {car.Position}");
+            }
+        }
+    }
+
+    [TestMethod]
+    public void IsWaterAt_TellsWallsFromTheSea()
+    {
+        var walled = new BackendStage("nfm1/1_introductory");
+        var navigation = walled.Navigation;
+        var walls = 0;
+
+        for (var z = navigation.WallMinZ; z < navigation.WallMaxZ; z += 100)
+        {
+            var x = navigation.WallMaxX;
+            Assert.IsFalse(navigation.IsWaterAt(x, z), "a wall is not water");
+            if (!navigation.TryGetSupportNear(x, z, World.Ground, out _))
+                walls++;
+        }
+
+        Assert.IsGreaterThan(0, walls, "the wall was probed");
+
+        var arena = new BackendStage("arenas/sumo").Navigation;
+        Assert.IsFalse(arena.IsWaterAt(0, 0), "the platform stands over the sea");
+        Assert.IsTrue(arena.IsWaterAt(30_000, 0));
     }
 
     [TestMethod]

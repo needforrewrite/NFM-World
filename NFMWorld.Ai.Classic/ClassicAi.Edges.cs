@@ -1,5 +1,3 @@
-using FixedMathSharp;
-using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Gamemodes;
 
@@ -40,7 +38,7 @@ public sealed partial class ClassicAi
         => MayAttack(target)
            && (_objective == BotObjective.Default
                || target.Car is not { } car
-               || HasGroundAt(car.Position.X, car.Position.Z));
+               || !IsWaterAt(car.Position.X, car.Position.Z));
 
     private void LookForEdge(BackendCar car)
     {
@@ -52,7 +50,7 @@ public sealed partial class ClassicAi
         var z = (double)nose.Z * sign;
         var reach = Math.Min(500 + speed * speed / 8, 7000);
 
-        _edgeAhead = !HasGround(car, x, z, 300) || !HasGround(car, x, z, reach * 0.5) || !HasGround(car, x, z, reach);
+        _edgeAhead = IsWater(car, x, z, 300) || IsWater(car, x, z, reach * 0.5) || IsWater(car, x, z, reach);
 
         if (!_edgeAhead)
             return;
@@ -74,6 +72,9 @@ public sealed partial class ClassicAi
                 return;
             }
     }
+
+    private bool IsWater(BackendCar car, double x, double z, double distance)
+        => IsWaterAt(car.Position.X + (fix64)(x * distance), car.Position.Z + (fix64)(z * distance));
 
     private bool HasGround(BackendCar car, double x, double z, double distance)
         => HasGroundAt(car.Position.X + (fix64)(x * distance), car.Position.Z + (fix64)(z * distance));

@@ -422,6 +422,33 @@ public class MatchGamemodeTests
     }
 
     [TestMethod]
+    public void Undead_FirstLivingCarToFinishWins()
+    {
+        using var server = new Server(DefaultGamemodes.Undead, 4, 0, ("laps", "2"));
+        server.Lap(0, 1);
+        server.Waste(0);
+        Assert.AreEqual(3, server.State.Racers[0].Place, "the undead rank behind the living");
+        server.Lap(0, 2);
+        Assert.AreEqual(MatchPhase.InProgress, server.State.Phase, "an undead car's finish is worth nothing");
+        server.Lap(2, 1);
+        server.Lap(2, 2);
+        server.AssertWon(2);
+        Assert.IsTrue(server.State.Racers[0].Out, "the undead die");
+        Assert.IsFalse(server.State.Racers[1].Out, "the living only lost");
+    }
+
+    [TestMethod]
+    public void Undead_AloneEndsWhenWasted()
+    {
+        using var server = new Server(DefaultGamemodes.Undead, 1);
+        server.Seconds(2);
+        Assert.AreEqual(MatchPhase.InProgress, server.State.Phase, "one car can still race");
+        server.Waste(0);
+        Assert.AreEqual(MatchPhase.Finished, server.State.Phase);
+        Assert.IsEmpty(server.State.Winners);
+    }
+
+    [TestMethod]
     public void Undead_LastLivingWinsWhenAnotherLeaves()
     {
         using var server = new Server(DefaultGamemodes.Undead, 3);

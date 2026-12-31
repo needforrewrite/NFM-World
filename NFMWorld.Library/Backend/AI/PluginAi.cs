@@ -1,5 +1,4 @@
 using NFMWorld.PluginSystem;
-using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Navigation;
@@ -57,10 +56,14 @@ public abstract class PluginAi(ClientSidePlayer player, string aiId, BaseClientG
     [PluginVisible]
     public NavigationDriver CreateNavigationDriver() => new(CurrentStage, Player);
 
-    /// <summary>Whether there is anything to land on at that place; water is not.</summary>
+    /// <summary>Whether a car can stand at that place: not in water, nor inside a wall.</summary>
     [PluginVisible]
     public bool HasGroundAt(fix64 x, fix64 z)
         => CurrentStage.Navigation.TryGetSupportNear(x, z, Car?.Position.Y ?? 0, out _);
+
+    /// <summary>Whether a car would drown at that place. A wall is not water.</summary>
+    [PluginVisible]
+    public bool IsWaterAt(fix64 x, fix64 z) => CurrentStage.Navigation.IsWaterAt(x, z);
 
     /// <summary>Called by the host during countdown to warm searches/profiles. Returns true when warm.</summary>
     [PluginVisible]
