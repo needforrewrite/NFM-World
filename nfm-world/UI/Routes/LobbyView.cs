@@ -70,6 +70,8 @@ public static class LobbyView
         Action<uint> PreviewStage,
         /// <summary>Puts a player or bot of a game on a team.</summary>
         Action<uint, Guid, byte> SetTeam,
+        /// <summary>Opens the car picker for a bot of the host's game.</summary>
+        Action<uint, Guid> ChangeBotCar,
         Action BrowseGamemodes
     );
 
@@ -442,13 +444,13 @@ public static class LobbyView
                             text: () => player.Name
                         ),
                         Sx.Show(
-                            () => player.Role >= NFMWorldLibrary.Multiplayer.UserRole.Moderator,
+                            () => player.Role >= UserRole.Moderator,
                             () => Sx.Text(
                                 style: () => Sx.TextStyles(
                                     fontSize: 11,
                                     foregroundColor: player.IsSelf ? SignPalette.Ink : Theme.MenuDim
                                 ),
-                                text: () => player.Role == NFMWorldLibrary.Multiplayer.UserRole.Admin
+                                text: () => player.Role == UserRole.Admin
                                     ? "[ADMIN]"
                                     : "[MOD]"
                             )
@@ -815,6 +817,7 @@ public static class LobbyView
                             Session,
                             openKickMenu,
                             actions.SetTeam,
+                            actions.ChangeBotCar,
                             () => actions.Join(lobby.ViewedSessionId.Value ?? 0),
                             () => showInvites.Value = true
                         ),
@@ -876,6 +879,7 @@ public static class LobbyView
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
         Action<uint, Guid, byte> setTeam,
+        Action<uint, Guid> changeBotCar,
         Action join,
         Action openInvites
     )
@@ -930,7 +934,7 @@ public static class LobbyView
                     ),
                     children: Sx.For(
                         each: () => session()?.Slots ?? [],
-                        row: (slot, _) => SlotRow(slot, session, openKickMenu, setTeam, join, openInvites)
+                        row: (slot, _) => SlotRow(slot, session, openKickMenu, setTeam, changeBotCar, join, openInvites)
                     )
                 )
             ]
@@ -942,6 +946,7 @@ public static class LobbyView
         Func<UiState.LobbySession?> session,
         Action<uint, UiState.LobbySessionSlot, Vector2> openKickMenu,
         Action<uint, Guid, byte> setTeam,
+        Action<uint, Guid> changeBotCar,
         Action join,
         Action openInvites
     )
@@ -1003,6 +1008,22 @@ public static class LobbyView
                     () => Sx.Text(
                         style: () => Signs.Label(15, Theme.Warning, 1.5f),
                         text: () => "BOT"
+                    )
+                ),
+                Sx.Show(
+                    () => slot.IsBot
+                          && UiState.Lobby.Connected.Value
+                          && session() is { CanManage: true }
+                          && !GamemodePicksCars(),
+                    () => ActionButton(
+                        "CHANGE CAR",
+                        () =>
+                        {
+                            if (session() is { CanManage: true } match)
+                                changeBotCar(match.Id, slot.PlayerId);
+                        },
+                        small: true,
+                        name: () => $"Lobby bot car {slot.Slot + 1}"
                     )
                 ),
                 Sx.Show(
@@ -1371,7 +1392,7 @@ public static class LobbyView
                             )
                         )
                     }
-                    : new Node[]
+                    : new[]
                     {
                         StandingLabel(PositionLabel(standing.Position + 1), 16, TextBlue),
                         StandingLabel(

@@ -1,5 +1,4 @@
-﻿using System.Net.Http;
-using NFMWorld.Accounts;
+﻿using NFMWorld.Accounts;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorld.UI.Components;
@@ -60,6 +59,7 @@ internal sealed partial class GarageController
     private readonly Func<BackendCar, CarVisual?>? _visualOf;
     private readonly bool _quickSelect;
     private readonly string _confirmLabel;
+    private readonly bool _ownCar;
     private readonly Func<string, string?>? _getSelectionError;
     private readonly MultiplayerCarRestriction? _carRestriction;
     private readonly Func<string, bool>? _carFilter;
@@ -90,9 +90,12 @@ internal sealed partial class GarageController
         IReadOnlyList<Rad3d>? pool = null,
         RoleCarFilter? roleFilter = null,
         string gamemodeName = "",
-        IReadOnlyList<(string Role, RoleCarFilter Filter)>? roles = null
+        IReadOnlyList<(string Role, RoleCarFilter Filter)>? roles = null,
+        bool ownCar = true
     )
     {
+        // Another driver's car is only picked: it is shown as it was made and does not become the player's own.
+        _ownCar = ownCar;
         _sceneCars = sceneCars;
         _backendCar = currentCar;
         _visualOf = visualOf;
@@ -324,8 +327,8 @@ internal sealed partial class GarageController
             case Key.Up: MoveCategory(-1); break;
             case Key.Down: MoveCategory(1); break;
             case Key.Enter: SelectedCar(); break;
-            case Key.C: SetPage(GaragePage.Colors); break;
-            case Key.I: SetPage(GaragePage.Inventory); break;
+            case Key.C when _ownCar: SetPage(GaragePage.Colors); break;
+            case Key.I when _ownCar: SetPage(GaragePage.Inventory); break;
             case Key.Escape:
                 if (!GarageView.ClearSearch())
                     SelectionCancelled();
@@ -471,13 +474,20 @@ internal sealed partial class GarageController
         );
 
         return _quickSelect
-            ? GarageView.BuildQuickSelect(actions, _confirmLabel, thumbnailPreview: _visualOf is null)
+            ? GarageView.BuildQuickSelect(actions, _confirmLabel, thumbnailPreview: _visualOf is null, customizable: _ownCar)
             : GarageView.Build(actions);
     }
+
+    private CarCosmetics WornCosmetics(string identity) => _ownCar ? CarCosmeticsStore.Get(identity) : new CarCosmetics();
+
+    private string ThumbnailKey(string identity) => _ownCar ? identity : CarThumbnails.StockKey(identity);
+
+    private void RequestThumbnail(string identity, Rad3d rad) => CarThumbnails.Request(ThumbnailKey(identity), rad);
 
     public void Enter()
     {
         CarThumbnails.BeginUse(this);
+        UiState.Garage.StockLook = !_ownCar;
         GarageView.NavigatingCategories.Value = false;
         GarageView.ClearSearch();
         _selectionReady = true;
@@ -505,8 +515,9 @@ internal sealed partial class GarageController
             // The committed car can be an archive model the collection arrays do not hold,
             // so its identity has to come from the car itself.
             _selectedCarIdentity ??= _backendCar.Rad.FileName;
-            _backendCar.Cosmetics = CarCosmeticsStore.Get(_selectedCarIdentity);
-            CarPaint.Apply(_backendCar.Rad, _selectedCarIdentity);
+            _backendCar.Cosmetics = WornCosmetics(_selectedCarIdentity);
+            if (_ownCar)
+                CarPaint.Apply(_backendCar.Rad, _selectedCarIdentity);
             _visualOf?.Invoke(_backendCar)?.RefreshCosmetics();
             PushCurrentCar();
             PushColorSlots();
@@ -732,7 +743,7 @@ internal sealed partial class GarageController
             UiState.Garage.Collections.Value = [new CarCollectionViewModel(category, DrivableViews(_pool, category))];
 
             foreach (var car in _pool.Where(IsBrowsableCar))
-                CarThumbnails.Request(car.FileName, car);
+                RequestThumbnail(car.FileName, car);
 
             return;
         }
@@ -776,12 +787,12 @@ internal sealed partial class GarageController
                 && UiState.Garage.CurrentCar.Value is { } selected
                 && AllowsCar(selected.FileName)
                 && !RadpackReader.IsArchiveId(selected.FileName)
-                && !UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars)
-                .Any(car => car.FileName == selected.FileName))
+                && UiState.Garage.Collections.Value.SelectMany(collection => collection.Cars)
+                .All(car => car.FileName != selected.FileName))
                 AppendCarToAll(selected);
 
             foreach (var car in BackendGameSparker.cars.Values.SelectMany(cars => cars).Where(IsBrowsableCar))
-                CarThumbnails.Request(car.FileName, car);
+                RequestThumbnail(car.FileName, car);
 
             _ = LoadSavedCarsAsync();
 
@@ -800,7 +811,7 @@ internal sealed partial class GarageController
         ];
 
         foreach (var car in cars.Where(IsBrowsableCar))
-            CarThumbnails.Request(car.FileName, car);
+            RequestThumbnail(car.FileName, car);
     }
 
     private void AppendCarToAll(CarStatsViewModel car)
@@ -871,7 +882,7 @@ internal sealed partial class GarageController
     private bool IsBrowsableCar(Rad3d car) => BackendCar.IsDrivable(car) && AllowsCar(car.FileName);
 
     private CarStatsViewModel[] DrivableViews(IEnumerable<Rad3d> cars, string collection)
-        => cars
+        => [.. cars
             .Where(car => IsBrowsableCar(car) && IsShown(car.FileName))
             .Select(car => new CarStatsViewModel(
                     car.FileName,
@@ -887,8 +898,7 @@ internal sealed partial class GarageController
                     0,
                     0
                 )
-            )
-            .ToArray();
+            )];
 
     /// <summary>Moves the highlighted car through the list the view is showing.</summary>
     private void MoveSelection(int delta)
@@ -991,8 +1001,10 @@ internal sealed partial class GarageController
         if (force || _previewSource != rad || _backendCar is null)
         {
             SetPreview(false, false);
-            var instance = CarPaint.CreateInstance(rad, skin: CarCosmeticsStore.Get(identity).Skin);
-            CarPaint.Apply(instance, identity);
+            var cosmetics = WornCosmetics(identity);
+            var instance = CarPaint.CreateInstance(rad, skin: cosmetics.Skin);
+            if (_ownCar)
+                CarPaint.Apply(instance, identity);
             var previous = _backendCar;
 
             try
@@ -1005,7 +1017,7 @@ internal sealed partial class GarageController
                     true
                 )
                 {
-                    Cosmetics = CarCosmeticsStore.Get(identity)
+                    Cosmetics = cosmetics
                 };
             }
             catch (Exception ex)
@@ -1026,7 +1038,7 @@ internal sealed partial class GarageController
 
         PushCurrentCar();
         PushColorSlots();
-        CarThumbnails.Request(identity, rad);
+        RequestThumbnail(identity, rad);
     }
 
     private void PushCurrentCar()
@@ -1080,7 +1092,7 @@ internal sealed partial class GarageController
         };
     }
 
-    private string? CurrentIdentity()
+    internal string? CurrentIdentity()
         => _selectedCarIdentity ?? _backendCar?.Rad.FileName;
 
     // ── Paint ─────────────────────────────────────────────────────────
@@ -1322,13 +1334,13 @@ internal sealed partial class GarageController
         {
             var shown = GarageView.VisibleCollections()
                 .SelectMany(collection => collection.Cars)
-                .Select(car => car.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                .Select(car => ThumbnailKey(car.FileName)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             if (_backendCar is { } car && CurrentIdentity() is { } identity)
             {
                 // The selected-car panel stays visible when the grid filters this car out.
-                shown.Add(identity);
-                CarThumbnails.Request(identity, car.Rad);
+                shown.Add(ThumbnailKey(identity));
+                RequestThumbnail(identity, car.Rad);
             }
 
             CarThumbnails.RenderPending(cb, shown.Contains);
@@ -1514,7 +1526,7 @@ internal sealed partial class GarageController
     }
 
     private static CarCollectionViewModel[] GroupSavedCars(IEnumerable<CarStatsViewModel> cars)
-        => cars.GroupBy(
+        => [.. cars.GroupBy(
             car => string.IsNullOrEmpty(car.SavedCategory) ? "Uncategorized" : car.SavedCategory,
             StringComparer.OrdinalIgnoreCase
         )
@@ -1523,8 +1535,7 @@ internal sealed partial class GarageController
                     group.Key!,
                     group.OrderBy(car => car.Name, StringComparer.OrdinalIgnoreCase).ToArray()
                 )
-            )
-            .ToArray();
+            )];
 
     private async Task<string?> UpdateSavedCarAsync(int assetId, string? category)
     {
@@ -1583,7 +1594,7 @@ internal sealed partial class GarageController
         => new(
             identity,
             asset.Name,
-            MultiplayerContentPolicy.IsStockCar(identity) ? Collection.NFMM.ToString() : GarageView.SavedCategory,
+            MultiplayerContentPolicy.IsStockCar(identity) ? nameof(Collection.NFMM) : GarageView.SavedCategory,
             0,
             0,
             0,
@@ -1739,7 +1750,7 @@ internal sealed partial class GarageController
         );
 
         if ((UiState.Garage.Category.Value == GarageView.SavedCategory || ShowsAll(UiState.Garage.Category.Value))
-            && !UiState.Garage.Collections.Value.SelectMany(group => group.Cars).Any(car => car.FileName == identity))
+            && UiState.Garage.Collections.Value.SelectMany(group => group.Cars).All(car => car.FileName != identity))
             return;
         var (_, rad) = BackendGameSparker.GetCar(identity);
 
@@ -1790,7 +1801,8 @@ internal sealed partial class GarageController
         }
 
         FlushSaves();
-        MenuHistory.Remember(car: identity);
+        if (_ownCar)
+            MenuHistory.Remember(car: identity);
         SetPage(GaragePage.Home);
         CarSelected.Invoke(this, _backendCar!.Rad);
     }

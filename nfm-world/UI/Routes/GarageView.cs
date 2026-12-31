@@ -632,7 +632,10 @@ public static partial class GarageView
             onmouseleave: _ => hovered.Value = false,
             children:
             [
-                CarThumbnail(car.FileName, RadpackReader.IsArchiveId(car.FileName) ? actions.RequestOnlineThumbnail : null),
+                CarThumbnail(
+                    ThumbnailKey(car.FileName),
+                    RadpackReader.IsArchiveId(car.FileName) ? actions.RequestOnlineThumbnail : null
+                ),
                 Sx.Text(
                     style: () => Sx.WrappingText().Over(UiThemes.Lettering(17, isSelected())),
                     layout: () => Sx.Styles(width: 100.Percent(), height: 32, padding: (6, 10, 0, 10), overflow: Overflow.Hidden),
@@ -766,6 +769,8 @@ public static partial class GarageView
             ]
         );
     }
+
+    private static string ThumbnailKey(string car) => UiState.Garage.StockLook ? CarThumbnails.StockKey(car) : car;
 
     /// <summary>
     /// The card's car image. A model is baked to a texture a couple of times a frame, so the
@@ -925,7 +930,7 @@ public static partial class GarageView
                                     borderColor: SignPalette.Ink,
                                     backgroundColor: SignPalette.QuietTop
                                 ),
-                                children: [(Func<Node>)(() => CarThumbnail(UiState.Garage.CurrentCar.Value!.FileName))]
+                                children: [(() => CarThumbnail(UiState.Garage.CurrentCar.Value!.FileName))]
                             ),
                             SelectedCarHeading()
                         ]

@@ -2,6 +2,7 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
+using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Rad;
 
 namespace NFMWorld.Library.Test;
@@ -170,6 +171,86 @@ public class LobbySessionTimeoutTests
         finally
         {
             MultiplayerCarLists.Replace([]);
+        }
+    }
+
+    [TestMethod, DoNotParallelize]
+    public void SetBotCar_IsForTheHostOfAnOpenGame_AndOnlyTakesAllowedCars()
+    {
+        const string firstList = "0123456789abcdef0123456789abcdef";
+        const string secondList = "fedcba9876543210fedcba9876543210";
+        const string rule = MultiplayerCarRestriction.RuleName;
+        var a = "archive/" + new string('a', 64);
+        var b = "archive/" + new string('b', 64);
+        var c = "archive/" + new string('c', 64);
+        MultiplayerCarLists.Replace(
+            [new MultiplayerCarList(firstList, "First", [a, b]), new MultiplayerCarList(secondList, "Second", [c, b])]
+        );
+
+        try
+        {
+            var players = new PlayerRegistry();
+            var host = players.GetOrAdd(1, ClientState.Connected);
+            players.GetOrAdd(2, ClientState.Connected);
+            var sessions = new SessionManager(new StubTransport(), players);
+            var session = sessions.CreateSession(
+                1,
+                "nfmm/road",
+                4,
+                DefaultGamemodes.PvP,
+                new() { [rule] = MultiplayerCarLists.RestrictionId(firstList) },
+                bots: 2
+            )!;
+            sessions.JoinSession(2, session.Id);
+            var first = session.Bots[1];
+            var second = session.Bots[2];
+            Assert.AreEqual(a, first.CarName);
+
+            Assert.IsFalse(sessions.SetBotCar(2, session.Id, first.Id, b), "only the host");
+            Assert.IsFalse(sessions.SetBotCar(1, session.Id, host.Id, b), "not a person");
+            Assert.IsFalse(sessions.SetBotCar(1, session.Id, Guid.Empty, b));
+            Assert.IsFalse(sessions.SetBotCar(1, session.Id, first.Id, c), "outside the restriction");
+            Assert.IsFalse(sessions.SetBotCar(1, session.Id, first.Id, "user/mine"));
+            Assert.IsFalse(sessions.SetBotCar(1, session.Id, first.Id, null!));
+            Assert.IsFalse(sessions.SetBotCar(1, session.Id, first.Id, a), "unchanged");
+
+            Assert.IsTrue(sessions.SetBotCar(1, session.Id, first.Id, b));
+            Assert.AreEqual(first with { CarName = b }, session.Bots[1]);
+            Assert.AreEqual(second, session.Bots[2]);
+
+            // A rule change keeps the picks it still allows.
+            Assert.IsTrue(sessions.SetGameRule(1, session.Id, rule, MultiplayerCarLists.RestrictionId(secondList)));
+            Assert.AreEqual(b, session.Bots[1].CarName);
+            Assert.AreEqual(c, session.Bots[2].CarName);
+            session.State = SessionState.Started;
+            Assert.IsFalse(sessions.SetBotCar(1, session.Id, first.Id, c), "already started");
+        }
+        finally
+        {
+            MultiplayerCarLists.Replace([]);
+        }
+    }
+
+    [TestMethod]
+    public void SetBotCar_IsRefusedWhenTheGamemodePicksTheCars()
+    {
+        var players = new PlayerRegistry();
+        players.GetOrAdd(1, ClientState.Connected);
+        var sessions = new SessionManager(new StubTransport(), players);
+        var gamemode = "archive/" + new string('d', 64);
+        var car = "archive/" + new string('a', 64);
+
+        foreach (var picksCars in new[] { false, true })
+        {
+            var session = sessions.CreateSession(
+                1,
+                "nfmm/road",
+                4,
+                gamemode,
+                bots: 1,
+                gamemodeInfo: new GamemodeInfo("Mode", PicksCars: picksCars)
+            )!;
+            Assert.AreEqual(!picksCars, sessions.SetBotCar(1, session.Id, session.Bots[1].Id, car));
         }
     }
 

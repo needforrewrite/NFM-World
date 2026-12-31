@@ -12,15 +12,21 @@ public static partial class GarageView
     private const int QuickSidebarWidth = 220;
     private static bool _compactPreview;
 
-    public static Node BuildQuickSelect(Actions actions, string confirmLabel = "Race", bool thumbnailPreview = false)
+    public static Node BuildQuickSelect(
+        Actions actions,
+        string confirmLabel = "Race",
+        bool thumbnailPreview = false,
+        bool customizable = true
+    )
         => Sx.Show(
             when: () => UiState.Garage.Page.Value is GaragePage.Colors or GaragePage.Inventory,
             then: () => Build(actions, thumbnailPreview),
-            otherwise: () => QuickSelectPanels(actions, confirmLabel, thumbnailPreview)
+            otherwise: () => QuickSelectPanels(actions, confirmLabel, thumbnailPreview, customizable)
         );
 
-    private static Node QuickSelectPanels(Actions actions, string confirmLabel, bool thumbnailPreview)
+    private static Node QuickSelectPanels(Actions actions, string confirmLabel, bool thumbnailPreview, bool customizable)
     {
+        var customizeHint = customizable ? "  ·  C customize  ·  I items" : "";
         _compactPreview = true;
         var sidebar = Sx.View(
             name: () => "Quick car details",
@@ -42,7 +48,7 @@ public static partial class GarageView
             ),
             children:
             [
-                SignUi.Heading(() => "CHOOSE YOUR CAR", 19),
+                SignUi.Heading(() => customizable ? "CHOOSE YOUR CAR" : "CHOOSE A CAR", 19),
                 SelectedCarHeading(QuickSidebarWidth - 28),
                 Sx.View(
                     style: () => Sx.Styles(
@@ -61,13 +67,13 @@ public static partial class GarageView
                     textStyle: () => Sx.TextStyles(fontSize: 22),
                     name: () => "Quick car confirm"
                 ),
-                Button.Create(
+                !customizable ? null : Button.Create(
                     () => "Customize",
                     () => actions.Navigate(GaragePage.Colors),
                     size: ButtonSize.Sm,
                     fullWidth: true
                 ),
-                Button.Create(
+                !customizable ? null : Button.Create(
                     () => "Inventory",
                     () => actions.Navigate(GaragePage.Inventory),
                     size: ButtonSize.Sm,
@@ -142,8 +148,8 @@ public static partial class GarageView
                         style: () => SignUi.Hint,
                         layout: () => Sx.Styles(flexGrow: 1, minWidth: 0),
                         text: () => HasCategoryChoice()
-                            ? $"← → car  ·  ↑ ↓ category  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  I items  ·  Esc back"
-                            : $"← → car  ·  Enter {confirmLabel.ToLowerInvariant()}  ·  C customize  ·  I items  ·  Esc back"
+                            ? $"← → car  ·  ↑ ↓ category  ·  Enter {confirmLabel.ToLowerInvariant()}{customizeHint}  ·  Esc back"
+                            : $"← → car  ·  Enter {confirmLabel.ToLowerInvariant()}{customizeHint}  ·  Esc back"
                     ),
                     Sx.Show(HasCategoryChoice, () => QuickCategoryPicker(actions)),
                     BrowseArchiveButton(actions),
@@ -201,7 +207,7 @@ public static partial class GarageView
                 children: [
                     Sx.For(
                         () => UiState.Garage.CurrentCar.Value is { } car ? new[] { car.FileName } : [],
-                        (identity, _) => CarThumbnail(identity)
+                        (identity, _) => CarThumbnail(ThumbnailKey(identity))
                     )
                 ]
             )]

@@ -41,7 +41,7 @@ internal static class CarThumbnails
         new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Queue<(string Id, Rad3d Rad, int Version, long ReadyAfterFrame)> Pending = new();
-    private static readonly List<(IRenderTarget Target, long AfterFrame)> Retired = new();
+    private static readonly List<(IRenderTarget Target, long AfterFrame)> Retired = [];
     private static readonly Dictionary<string, int> Versions = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Queued = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<object> Users = new(ReferenceEqualityComparer.Instance);
@@ -93,15 +93,26 @@ internal static class CarThumbnails
         Pending.Enqueue((id, rad, version, LoadingWork.FrameId + 1));
     }
 
+    private const string StockPrefix = "$stock/";
+
+    /// <summary>The image of a car as it was made, without the player's paint and cosmetics.</summary>
+    public static string StockKey(string id) => StockPrefix + id;
+
+    private static bool IsStockKey(string key) => key.StartsWith(StockPrefix, StringComparison.Ordinal);
+
+    private static string CarId(string key) => IsStockKey(key) ? key[StockPrefix.Length..] : key;
+
     public static bool RequestKnown(string id, ArchiveContentClient? archive = null)
     {
+        var car = CarId(id);
+
         if (Cache.ContainsKey(id) || Queued.Contains(id) || LoadingModels.Contains(id))
             return true;
 
         if (FailedModels.Contains(id))
             return false;
 
-        if (BackendGameSparker.FindLoadedCar(id) is { } model)
+        if (BackendGameSparker.FindLoadedCar(car) is { } model)
         {
             Request(id, model);
 
@@ -109,8 +120,8 @@ internal static class CarThumbnails
         }
 
         if (Users.Count > 0
-            && RadpackReader.IsArchiveId(id)
-            && (archive is null ? ContentCache.IsPrepared(id) : LoadingModels.Count < MaxOnlineModelLoads))
+            && RadpackReader.IsArchiveId(car)
+            && (archive is null ? ContentCache.IsPrepared(car) : LoadingModels.Count < MaxOnlineModelLoads))
         {
             LoadingModels.Add(id);
             _modelLoads ??= new CancellationTokenSource();
@@ -123,6 +134,7 @@ internal static class CarThumbnails
     private static async Task LoadModelAsync(string id, ArchiveContentClient? archive, CancellationToken cancellation)
     {
         using var loading = archive is null ? LoadingWork.Begin("Loading car preview...") : null;
+        var car = CarId(id);
         Rad3d? model = null;
 
         try
@@ -132,7 +144,7 @@ internal static class CarThumbnails
                 {
                     if (archive is not null)
                     {
-                        var prepared = await ContentCache.PrepareAsync(archive, id, AssetKind.Car, cancellation);
+                        var prepared = await ContentCache.PrepareAsync(archive, car, AssetKind.Car, cancellation);
 
                         if (!prepared.Ok)
                             throw new InvalidDataException(prepared.Error);
@@ -140,7 +152,7 @@ internal static class CarThumbnails
 
                     cancellation.ThrowIfCancellationRequested();
 
-                    return RadpackReader.TryReadModel(id, RadpackType.Car, out _);
+                    return RadpackReader.TryReadModel(car, RadpackType.Car, out _);
                 },
                 cancellation
             );
@@ -509,14 +521,14 @@ internal static class CarThumbnails
         }
 
         var square = id.StartsWith("$wheel/", StringComparison.Ordinal);
+        var cosmetics = square || IsStockKey(id) ? null : CarCosmeticsStore.Get(id);
 
-        if (!square)
+        if (cosmetics is not null)
         {
-            rad = CarPaint.CreateInstance(rad, skin: CarCosmeticsStore.Get(id).Skin);
+            rad = CarPaint.CreateInstance(rad, skin: cosmetics.Skin);
             CarPaint.Apply(rad, id);
         }
 
-        var cosmetics = square ? null : CarCosmeticsStore.Get(id);
         var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f), cosmetics);
         Store(id, target, rad);
     }
@@ -560,7 +572,8 @@ internal static class CarThumbnails
             cb.SetScissorRect(new ScissorRect(0, 0, renderWidth, renderHeight));
             cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
 
-            using var mesh = new Mesh(rad) { Cosmetics = cosmetics };
+            using var mesh = new Mesh(rad);
+            mesh.Cosmetics = cosmetics;
             var body = new MeshedGameObject(mesh) { GetsShadowed = false };
             var wheels = new List<MeshedGameObject>();
             var oldSnap = World.Snap;

@@ -709,6 +709,8 @@ coverage is `CarPhysicsArcadeHookTests` and `RocketArcadeBehaviourTests`.
   and are excluded from the GM's `PlayerCount` — a bot never sends `C2S_RaceLoaded`. Their state is relayed by their
   owner under the *bot's* id (`C2S_PlayerState.PlayerId`), and the GM accepts it only when
   `PlayerInfos[id].IsBot && OwnerId == sender`. A receiving client must not apply relayed state to a car it simulates.
+  The host changes a bot's car in the match lobby (`C2S_SetBotCar`, checked by `SessionManager.SetBotCar`). The picker is
+  the player's own with `ownCar: false`, which hides customization, shows stock colours and leaves the garage car alone.
 - **Build** — `Plugin.props` is imported by each plugin project; `Plugin.Plugins.targets` is imported by each *host*
   (`NFMWorld`, `nfm-world`, `NFMWorld.Server.Game`, `NFMWorld.Library.Test`) and builds the plugins, passing its own
   output dir down so each plugin copies only its own output. `PluginOutputRoot` is the only property handed down: it

@@ -8,6 +8,7 @@ using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
+using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Radpack;
@@ -35,6 +36,9 @@ public partial class LobbyPhase
     private long _carAction;
     private GarageController? _carPicker;
     private (string? Gamemode, string? Restriction) _pickerRules;
+
+    /// <summary>The bot the open picker chooses for, or null when it is the player's own car.</summary>
+    private (uint SessionId, Guid BotId)? _pickerBot;
 
     private Node BuildLobbyUi() => Sx.View(
         style: () => Sx.Styles(position: Position.Absolute, left: 0, top: 0, right: 0, bottom: 0),
@@ -107,6 +111,7 @@ public partial class LobbyPhase
            && Lobby.Connected.Value
            && _stagePreview.Value is null
            && !_gamemodePicker.IsOpen
+           && _pickerBot is null
            && !UI.Routes.LobbyView.GamemodePicksCars()
             ? item =>
             {
@@ -119,11 +124,21 @@ public partial class LobbyPhase
 
     private static byte[] WornCosmetics(string identity) => TightPackSerializer.Serialize(CarCosmeticsStore.Get(identity));
 
-    private async void OpenCarPicker(NFMWorldLibrary.Cosmetics.CosmeticItem? customize = null)
+    private async void OpenCarPicker(
+        NFMWorldLibrary.Cosmetics.CosmeticItem? customize = null,
+        (uint SessionId, Guid BotId)? bot = null
+    )
     {
         if (!_carsActive || _carPicker is not null || UI.Routes.LobbyView.GamemodePicksCars())
             return;
-        OnSetReady(false);
+
+        var savedIdentity = bot is { } target ? BotCar(target) : MenuHistory.LastPlayed.Car;
+
+        if (savedIdentity is null)
+            return;
+
+        if (bot is null)
+            OnSetReady(false);
 
         CancelCarAction();
         var action = _carAction;
@@ -131,7 +146,6 @@ public partial class LobbyPhase
         var restriction = CarPickerRestriction();
         var rules = CarPickerRules();
         var gamemode = rules.Gamemode;
-        var savedIdentity = MenuHistory.LastPlayed.Car;
         var identity = restriction?.ResolveSavedCar(savedIdentity) ?? savedIdentity;
         var originalColors = CarPaint.SavedColors(identity);
         var originalWheels = CarWheels.Get(identity);
@@ -196,13 +210,23 @@ public partial class LobbyPhase
 
         if (CarPickerRules() != rules)
         {
-            OpenCarPicker(customize);
+            OpenCarPicker(customize, bot);
 
             return;
         }
 
+        if (bot is { } listed && BotCar(listed) is null)
+            return;
+
         var current = rad is not null && BackendCar.IsDrivable(rad)
-            ? new BackendCar(CarPaint.CreateInstance(rad, skin: CarCosmeticsStore.Get(rad.FileName).Skin), 0, 0, 0, true) : null;
+            ? new BackendCar(
+                CarPaint.CreateInstance(rad, skin: bot is null ? CarCosmeticsStore.Get(rad.FileName).Skin : null),
+                0,
+                0,
+                0,
+                true
+            )
+            : null;
 
         if (restriction is not null && current is null)
         {
@@ -220,18 +244,26 @@ public partial class LobbyPhase
             carRestriction: restriction,
             roleFilter: filter,
             gamemodeName: gamemode is null ? "" : GamemodeCatalog.DisplayName(gamemode),
-            roles: roles
+            roles: roles,
+            ownCar: bot is null
         );
         _pickerRules = rules;
+        _pickerBot = bot;
         _carPicker.CarSelected += (_, _) =>
         {
+            var selected = _carPicker?.CurrentIdentity();
             CloseCarPicker();
-            IdentityChanged();
+
+            if (bot is not { } chosenFor)
+                IdentityChanged();
+            else if (selected is not null)
+                SetBotCar(chosenFor, selected);
         };
         _carPicker.CarSelectionCancelled += (_, _) =>
         {
             CloseCarPicker();
-            if (_carsActive
+            if (bot is null
+                && _carsActive
                 && (!originalColors.SequenceEqual(CarPaint.SavedColors(identity))
                     || !Equals(originalWheels, CarWheels.Get(identity))
                     || !originalCosmetics.AsSpan().SequenceEqual(WornCosmetics(identity))))
@@ -250,15 +282,52 @@ public partial class LobbyPhase
         _carPicker?.End();
         _carPicker = null;
         _pickerRules = default;
+        _pickerBot = null;
     }
 
     private void RefreshCarPickerRestriction()
     {
-        if (_carPicker is null || _pickerRules == CarPickerRules())
+        if (_carPicker is null)
+            return;
+
+        var bot = _pickerBot;
+        var botGone = bot is { } target && BotCar(target) is null;
+
+        if (!botGone && _pickerRules == CarPickerRules())
             return;
 
         CloseCarPicker();
-        OpenCarPicker();
+        if (!botGone)
+            OpenCarPicker(bot: bot);
+    }
+
+    /// <summary>The car of a bot this player can change, or null when it is not theirs to change (any more).</summary>
+    private string? BotCar((uint SessionId, Guid BotId) target)
+    {
+        if (!CanManageGame(target.SessionId))
+            return null;
+
+        foreach (var session in _activeSessions)
+        {
+            if (session.Id != target.SessionId)
+                continue;
+
+            foreach (var bot in session.Bots.Values)
+                if (bot.Id == target.BotId)
+                    return bot.CarName;
+        }
+
+        return null;
+    }
+
+    private void SetBotCar((uint SessionId, Guid BotId) target, string car)
+    {
+        if (BotCar(target) is null)
+            SetStatus("That bot's car can no longer be changed.");
+        else
+            Transport.SendPacketToServer(
+                new C2S_SetBotCar { SessionId = target.SessionId, BotId = target.BotId, CarName = car }
+            );
     }
 
     /// <summary>
@@ -332,12 +401,12 @@ public partial class LobbyPhase
             : [];
 
     private static CarColorSlot[] EffectiveColors(CarDetails details, IReadOnlyList<Color3?>? overrides)
-        => details.Colors.Select(slot => new CarColorSlot(
+        => [.. details.Colors.Select(slot => new CarColorSlot(
                 slot.Slot,
                 overrides is not null && slot.Slot < overrides.Count && overrides[slot.Slot] is { } color
                     ? CarPaint.ClampBodyColor(color) : slot.Color
             )
-        ).ToArray();
+        )];
 
     private IEnumerable<string> LobbyCarIdentities()
         => _players.Select(player => player.CarName)
@@ -450,7 +519,7 @@ public partial class LobbyPhase
         var loaded = BackendGameSparker.FindLoadedCar(identity);
 
         return loaded is not null
-            ? Task.FromResult<Rad3d?>(loaded)
+            ? Task.FromResult(loaded)
             : Task.Run(() => ReadCarAsync(identity, cancellation), cancellation);
     }
 

@@ -100,10 +100,15 @@ public partial class WorldGame
             "stage-editor" => new StageEditorPhase(game._device),
             "model-editor" => new ModelEditorPhase(game._device),
             "garage" => new FixturePhase(GarageFixture),
-            "garage-inventory-live" => new GarageInventoryPhase(achievements: false),
-            "garage-achievements" => new GarageInventoryPhase(achievements: true),
-            "car-picker" => new GarageInventoryPhase(achievements: false, gamemode: config.GetProperty("gamemode").GetString()),
-            "garage-unlocks" => new GarageInventoryPhase(achievements: false, unlocks: true),
+            "garage-inventory-live" => new GarageInventoryPhase(sandbox, achievements: false),
+            "garage-achievements" => new GarageInventoryPhase(sandbox, achievements: true),
+            "car-picker" => new GarageInventoryPhase(
+                sandbox,
+                achievements: false,
+                gamemode: config.GetProperty("gamemode").GetString(),
+                ownCar: !config.TryGetProperty("forBot", out var forBot) || !forBot.GetBoolean()
+            ),
+            "garage-unlocks" => new GarageInventoryPhase(sandbox, achievements: false, unlocks: true),
             "campaign" => new FixturePhase(CampaignFixture),
             "stage-select" => new FixturePhase(StageSelectFixture),
             "stage-select-preview" => new FixturePhase(StageSelectPreviewFixture),
@@ -472,6 +477,8 @@ public partial class WorldGame
             // Bakes the car pictures; the phase draws nothing else.
             if (phase is CampaignEditorPhase)
                 phase.Render(cb, 1);
+            else if (phase is GarageInventoryPhase { PicksCar: true } picker)
+                picker.RenderThumbnails(cb);
             else if (phase is GarageInventoryPhase || UiState.Garage.Page.Value is GaragePage.Inventory or GaragePage.Colors)
             {
                 CarThumbnails.RenderNotices(cb);
@@ -1012,10 +1019,27 @@ public partial class WorldGame
         private readonly GarageController _garage;
         private readonly bool _unlocks;
 
-        public GarageInventoryPhase(bool achievements, bool unlocks = false, string? gamemode = null)
+        public bool PicksCar { get; }
+
+        public void RenderThumbnails(ICommandBuffer cb)
         {
+            CarThumbnails.RenderNotices(cb);
+            _garage.RenderThumbnails(cb);
+        }
+
+        public GarageInventoryPhase(
+            string sandbox,
+            bool achievements,
+            bool unlocks = false,
+            string? gamemode = null,
+            bool ownCar = true
+        )
+        {
+            PicksCar = gamemode is not null;
             var backend = IBackend.Backend;
             BackendGameSparker.Load();
+            // Loading the game points writes at the working directory, where the developer's own saves are.
+            VFS.MountWriteDestination(sandbox);
             IBackend.Backend = backend;
             _ = GameSparker.AccountManager;
 
@@ -1044,6 +1068,9 @@ public partial class WorldGame
                 );
             _unlocks = unlocks;
             CarCosmeticsStore.Set(car, new CarCosmetics());
+            // A bot's picker has to ignore the player's paint, so give it some to ignore.
+            if (!ownCar)
+                CarPaint.Set(car, 0, new Color3(255, 0, 255));
 
             var backendCar = new NFMWorldLibrary.Backend.BackendCar(BackendGameSparker.GetCar(car).Rad!, 0, 0, 0, true);
 
@@ -1063,7 +1090,8 @@ public partial class WorldGame
                     confirmLabel: "Select car",
                     roleFilter: RoleCarFilter.Create(summary, null, Read),
                     gamemodeName: GamemodeCatalog.DisplayName(gamemode),
-                    roles: RoleCarFilter.ForRoles(summary, null, Read)
+                    roles: RoleCarFilter.ForRoles(summary, null, Read),
+                    ownCar: ownCar
                 );
             }
 
@@ -1676,6 +1704,7 @@ public partial class WorldGame
                 CopyColors: _ => { },
                 PreviewStage: _ => { },
                 SetTeam: (_, _, _) => { },
+                ChangeBotCar: (_, _) => { },
                 BrowseGamemodes: () => { }
             )
         );
@@ -2124,6 +2153,15 @@ public partial class WorldGame
                     ? session with
                     {
                         Slots = [.. session.Slots.Select(slot => slot.PlayerId == playerId ? slot with { Team = team } : slot)]
+                    }
+                    : session)
+            ],
+            ChangeBotCar: (id, botId) => lobby.Sessions.Value =
+            [
+                .. lobby.Sessions.Value.Select(session => session.Id == id
+                    ? session with
+                    {
+                        Slots = [.. session.Slots.Select(slot => slot.PlayerId == botId ? slot with { Car = "Changed car" } : slot)]
                     }
                     : session)
             ],

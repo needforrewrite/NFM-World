@@ -17,6 +17,8 @@
     { "action": "click", "target": "Lobby game rule constraint" },
     { "action": "click", "target": "Racing", "capture": "game-rule-updated" },
     { "action": "click", "target": "Lobby match overlay close" },
+    { "action": "assert-count", "prefix": "Lobby bot car ", "count": 1 },
+    { "action": "click", "target": "Lobby bot car 4", "capture": "bot-car-changed" },
     { "action": "click", "target": "Lobby match slot 4", "button": "secondary" },
     { "action": "click", "target": "Remove bot" },
     { "action": "assert-visible", "target": "Lobby invite slot 4" },

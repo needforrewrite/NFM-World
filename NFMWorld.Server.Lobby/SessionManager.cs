@@ -3,7 +3,6 @@ using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Multiplayer.Packets.C2S;
 using NFMWorldLibrary.Multiplayer.Packets.S2C;
 using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Plugins;
 using NFMWorldLibrary.Util;
 
@@ -63,11 +62,11 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         {
             var open = _sessions.Values.Where(session => session.State == SessionState.NotStarted).ToArray();
 
-            return players.All.Select(entry => entry.Value)
+            return [.. players.All.Select(entry => entry.Value)
                 .Where(player => player.IsAuthenticated && !player.IsInGame).Select(player => player.Vehicle)
                 .Concat(open.Select(session => session.StageName))
                 .Concat(open.SelectMany(session => session.Bots.Values.Select(bot => bot.CarName)))
-                .Where(MultiplayerContentPolicy.IsCanonicalArchiveId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                .Where(MultiplayerContentPolicy.IsCanonicalArchiveId).Distinct(StringComparer.OrdinalIgnoreCase)];
         }
     }
 
@@ -491,6 +490,33 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
         }
     }
 
+    /// <summary>The host picks a bot's car, from those the game allows.</summary>
+    public bool SetBotCar(uint clientIndex, uint sessionId, Guid botId, string carName)
+    {
+        lock (_lock)
+        {
+            if (botId == Guid.Empty
+                || OpenGameOwnedBy(clientIndex, sessionId) is not { } session
+                || session.GamemodeInfo.PicksCars
+                || MultiplayerCarRestriction.Find(
+                    session.GamemodeParameters.GetValueOrDefault(MultiplayerCarRestriction.RuleName)
+                )?.Allows(carName)
+                != true)
+                return false;
+
+            var (slot, bot) = session.Bots.FirstOrDefault(entry => entry.Value.Id == botId);
+            var car = MultiplayerContentPolicy.CoerceCar(carName);
+
+            if (bot.Id != botId || bot.CarName == car)
+                return false;
+
+            // Lobby snapshots can read the old dictionary while the car is being changed.
+            session.Bots = new Dictionary<byte, ServerSidePlayerInfo>(session.Bots) { [slot] = bot with { CarName = car } };
+
+            return true;
+        }
+    }
+
     public bool SetGameRule(uint clientIndex, uint sessionId, string name, string value)
     {
         lock (_lock)
@@ -517,7 +543,10 @@ public class SessionManager(IMultiplayerServerTransport transport, PlayerRegistr
                     if (restriction.PickBotCar() is not { } botCar)
                         return false;
 
-                    session.Bots = session.Bots.ToDictionary(slot => slot.Key, slot => slot.Value with { CarName = botCar });
+                    session.Bots = session.Bots.ToDictionary(
+                        slot => slot.Key,
+                        slot => restriction.Allows(slot.Value.CarName) ? slot.Value : slot.Value with { CarName = botCar }
+                    );
                 }
             }
 

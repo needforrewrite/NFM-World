@@ -1,0 +1,17 @@
+{
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-car-picker-bot-captures",
+  "view": "car-picker",
+  "gamemode": "nfmm/pvp",
+  "forBot": true,
+  "steps": [
+    { "action": "frames", "value": 120, "capture": "picker" },
+    { "action": "assert-pixel", "target": "Garage paint chip 0", "u": 0.5, "v": 0.5, "rgb": [255, 0, 255], "exclude": true },
+    { "action": "assert-visible", "target": "Quick car confirm" },
+    { "action": "assert-count", "prefix": "Quick car inventory", "count": 0 },
+    { "action": "key", "value": "C" },
+    { "action": "assert-visible", "target": "Quick car confirm" }
+  ]
+}
