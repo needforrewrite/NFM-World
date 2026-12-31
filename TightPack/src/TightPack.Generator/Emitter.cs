@@ -157,6 +157,32 @@ internal static class Emitter
             + " value)"
         );
 
+    /// <summary>Emits the body of the branch that read a null header, and closes it.</summary>
+    private static void EmitNullPayload(CodeWriter w, TypeModel model)
+    {
+        if (model.NullChecks && model.IsValueType)
+        {
+            w.Line($"global::TightPack.TightPackSerializationException.ThrowNullStruct(typeof({model.TypeName}));");
+        }
+
+        w.Line("value = default;");
+        w.Line("return;");
+        w.Close();
+    }
+
+    private static void EmitNullChecks(CodeWriter w, TypeModel model, string target, MemberModel member)
+    {
+        foreach (string path in member.NonNullPaths)
+        {
+            w.Open($"if ({target}{path} is null)");
+            w.Line(
+                "global::TightPack.TightPackSerializationException.ThrowNullMember("
+                + $"typeof({model.TypeName}), \"{member.Name}{path}\");"
+            );
+            w.Close();
+        }
+    }
+
     // ----- blittable -----
 
     private static void EmitBlittable(CodeWriter w, TypeModel model)
@@ -169,9 +195,7 @@ internal static class Emitter
 
         BeginDeserialize(w, model);
         w.Open("if (!reader.TryReadObjectHeader(out byte __header))");
-        w.Line("value = default;");
-        w.Line("return;");
-        w.Close();
+        EmitNullPayload(w, model);
         w.Blank();
         w.Open($"if (__header != {model.Members.Count})");
         w.Line(
@@ -181,6 +205,12 @@ internal static class Emitter
         w.Close();
         w.Blank();
         w.Line($"value = reader.ReadBlittable<{model.TypeName}>({model.BlittableSize});");
+
+        foreach (int offset in model.BooleanOffsets)
+        {
+            w.Line($"global::TightPack.TightPackBlit.NormalizeBoolean(ref value, {offset});");
+        }
+
         w.Close();
     }
 
@@ -282,9 +312,7 @@ internal static class Emitter
         else
         {
             w.Open("if (!reader.TryReadObjectHeader(out byte __header))");
-            w.Line("value = default;");
-            w.Line("return;");
-            w.Close();
+            EmitNullPayload(w, model);
             w.Blank();
 
             if (!tolerant)
@@ -344,6 +372,7 @@ internal static class Emitter
         for (int i = 0; i < model.Members.Count; i++)
         {
             EmitValueRead(w, $"__m{i}", model.Members[i]);
+            EmitNullChecks(w, model, $"__m{i}", model.Members[i]);
         }
 
         w.Blank();
@@ -398,6 +427,12 @@ internal static class Emitter
         w.Line("reader.Skip(__length - __used);");
         w.Close();
         w.Blank();
+
+        // After the loop, so that a member the payload lacks is caught too.
+        for (int i = 0; i < model.Members.Count; i++)
+        {
+            EmitNullChecks(w, model, $"__m{i}", model.Members[i]);
+        }
 
         if (inPlace)
         {
@@ -508,7 +543,7 @@ internal static class Emitter
             w.Open($"case {unionCase.Tag}:");
             w.Line($"{unionCase.TypeName} __case = default;");
             w.Line("reader.ReadPackable(ref __case);");
-            w.Line($"value = __case;");
+            w.Line("value = __case;");
             w.Line("return;");
             w.Close();
         }
@@ -545,13 +580,12 @@ internal static class Emitter
 
         BeginDeserialize(w, model);
         w.Open("if (!reader.TryReadCollectionHeader(out int __count))");
-        w.Line("value = default;");
-        w.Line("return;");
-        w.Close();
+        EmitNullPayload(w, model);
         w.Line($"var __result = new {model.TypeName}();");
         w.Open("for (int __i = 0; __i < __count; __i++)");
         w.Line($"{elementType} __item = default;");
         EmitValueRead(w, "__item", element);
+        EmitNullChecks(w, model, "__item", element);
         w.Line("__result.Add(__item);");
         w.Close();
         w.Line("value = __result;");

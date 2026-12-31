@@ -1,12 +1,10 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace TightPack;
 
 /// <summary>
-/// Size helpers for generated code. This is the only place the library asks a question whose answer
-/// is a compile-time constant; <see cref="Unsafe.SizeOf{T}"/> performs no memory access, so it cannot
-/// read out of bounds. Nothing here reinterprets memory.
+/// Helpers for generated blitting code. <see cref="Unsafe.SizeOf{T}"/> performs no memory access and
+/// <see cref="NormalizeBoolean{T}"/> indexes a span, so nothing here can reach out of bounds.
 /// </summary>
 public static class TightPackBlit
 {
@@ -31,6 +29,24 @@ public static class TightPackBlit
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Makes the <see cref="bool"/> at <paramref name="offset"/> 0 or 1. A blitted payload can hold any
+    /// byte there, and two true values with different bytes do not compare equal.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void NormalizeBoolean<T>(ref T value, int offset)
+        where T : unmanaged
+    {
+        Span<byte> image = TightPackSpan.AsBytes(
+            System.Runtime.InteropServices.MemoryMarshal.CreateSpan(ref value, 1)
+        );
+
+        if (image[offset] > 1)
+        {
+            image[offset] = 1;
+        }
     }
 
     private static class SizeCache<T>

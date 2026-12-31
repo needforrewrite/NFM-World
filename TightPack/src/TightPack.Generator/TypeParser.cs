@@ -147,6 +147,7 @@ internal static class TypeParser
             Containers = containers,
             Kind = kind,
             IsValueType = symbol.IsValueType,
+            NullChecks = HasAttribute(compilation.Assembly, "TightPackNullChecksAttribute"),
             HintName = BuildHintName(symbol),
             Declaration = BuildDeclaration(symbol),
             SimpleName = symbol.Name,
@@ -206,10 +207,11 @@ internal static class TypeParser
         if (kind == GenerateKind.Object
             && symbol.IsValueType
             && IsBlitShaped(symbol, model)
-            && LayoutProver.TryProve(symbol, compilation, cancellationToken, out int size))
+            && LayoutProver.TryProve(symbol, compilation, cancellationToken, out int size, out List<int> booleanOffsets))
         {
             model.Blittable = true;
             model.BlittableSize = size;
+            model.BooleanOffsets = booleanOffsets;
 
             // A callback would have to run after the image write, and the generated deserialize path
             // returns the blitted value as-is. Refusing keeps the shape honest rather than dropping them.
@@ -333,9 +335,31 @@ internal static class TypeParser
             return false;
         }
 
+        if (model.NullChecks)
+        {
+            CollectNonNullPaths(element, "", member.NonNullPaths);
+        }
+
+        // Only the elements are written, not properties such as List<T>.Capacity.
+        model.Members.Clear();
         model.Members.Add(member);
 
         return true;
+    }
+
+    private static void CollectNonNullPaths(ITypeSymbol type, string path, List<string> paths)
+    {
+        if (type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.NotAnnotated })
+        {
+            paths.Add(path);
+        }
+        else if (type is INamedTypeSymbol { IsTupleType: true } tuple)
+        {
+            for (int i = 0; i < tuple.TupleElements.Length; i++)
+            {
+                CollectNonNullPaths(tuple.TupleElements[i].Type, $"{path}.Item{i + 1}", paths);
+            }
+        }
     }
 
     private static bool ParseMembers(
@@ -470,6 +494,11 @@ internal static class TypeParser
                     );
 
                     return false;
+                }
+
+                if (model.NullChecks)
+                {
+                    CollectNonNullPaths(memberType, "", memberModel.NonNullPaths);
                 }
 
                 if (memberModel.WriteKind == MemberWriteKind.Formatter)
@@ -1221,7 +1250,7 @@ internal static class TypeParser
         return true;
     }
 
-    private static bool HasAttribute(ISymbol symbol, string attributeName) =>
+    internal static bool HasAttribute(ISymbol symbol, string attributeName) =>
         symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == Namespace + "." + attributeName);
 
     private static bool HasUnionAttribute(ISymbol symbol) =>

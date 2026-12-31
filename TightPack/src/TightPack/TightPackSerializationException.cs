@@ -46,6 +46,16 @@ public class TightPackSerializationException : Exception
         );
 
     [DoesNotReturn]
+    public static void ThrowNullStruct(Type type) =>
+        throw new TightPackSerializationException($"{type.FullName} is a struct but the payload holds null.");
+
+    [DoesNotReturn]
+    public static void ThrowNullMember(Type type, string member) =>
+        throw new TightPackSerializationException(
+            $"{type.FullName}.{member} is not nullable but the payload holds null or lacks it."
+        );
+
+    [DoesNotReturn]
     public static void ThrowDepthLimit(Type type) =>
         throw new TightPackSerializationException(
             $"Serializing {type.FullName} reached the depth limit of {TightPackCode.DepthLimit}; the graph is cyclic."
@@ -73,6 +83,13 @@ public class TightPackSerializationException : Exception
     public static void ThrowInvalidCollection(int length, int remaining) =>
         throw new TightPackSerializationException(
             $"Collection declares {length} element(s) but only {remaining} byte(s) remain, so the payload is corrupt."
+        );
+
+    [DoesNotReturn]
+    public static void ThrowTooManyElements(int length, int claimable) =>
+        throw new TightPackSerializationException(
+            $"Collection declares {length} element(s) but the payload is only large enough for {claimable} more, "
+            + "so it is corrupt."
         );
 
     [DoesNotReturn]

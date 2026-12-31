@@ -1,5 +1,3 @@
-using TightPack;
-
 namespace TightPack.Tests;
 
 /// <summary>A plain reference type with a parameterless constructor and settable members.</summary>
@@ -84,9 +82,7 @@ public partial class Node
 [TightPackable(GenerateType.Union)]
 [TightPackUnion(1, typeof(Circle))]
 [TightPackUnion(2, typeof(Square))]
-public partial interface IShape
-{
-}
+public partial interface IShape;
 
 [TightPackable]
 public partial class Circle : IShape
@@ -196,6 +192,46 @@ public partial class ListsOfPackables
     public List<Child>? Children { get; set; }
     public List<int>? Primitives { get; set; }
     public List<string?>? Strings { get; set; }
+}
+
+/// <summary>Blittable, with bools at the top level, in a nested struct and in an inline array.</summary>
+[TightPackable]
+public partial struct BoolStruct
+{
+    public int Id;
+    public bool Flag;
+    public BoolPair Pair;
+    public System.Runtime.CompilerServices.InlineArray2<BoolPair> Pairs;
+    public byte Tail;
+}
+
+[TightPackable]
+public partial struct BoolPair
+{
+    public byte Before;
+    public bool Flag;
+}
+
+[TightPackable]
+public partial class BitArrayHolder
+{
+    public System.Collections.BitArray? Bits { get; set; }
+    public int After { get; set; }
+}
+
+/// <summary>Contains lists of itself.</summary>
+[TightPackable]
+public partial class SelfNested
+{
+    public List<SelfNested?>? Items { get; set; }
+}
+
+[TightPackable]
+public partial class MultiDimensional
+{
+    public byte[,]? Two { get; set; }
+    public byte[,,]? Three { get; set; }
+    public byte[,,,]? Four { get; set; }
 }
 
 /// <summary>Used by the array length guard: a blittable element type in a collection.</summary>

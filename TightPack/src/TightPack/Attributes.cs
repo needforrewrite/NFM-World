@@ -3,7 +3,7 @@ namespace TightPack;
 /// <summary>
 /// Marks a type for generated <see cref="ITightPackable{T}"/> serialization.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, AllowMultiple = false, Inherited =
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, Inherited =
     false)]
 public sealed class TightPackableAttribute : Attribute
 {
@@ -30,6 +30,33 @@ public sealed class TightPackableAttribute : Attribute
         SerializeLayout = serializeLayout;
     }
 }
+
+/// <summary>
+/// Makes the <see cref="TightPackableAttribute">TightPackable</see> types declared in this assembly
+/// throw on a null their declaration does not allow, instead of deserializing an invalid value.
+/// </summary>
+/// <remarks>
+/// A null struct payload throws, as does a null in a member (or tuple element of one) whose reference
+/// type is not annotated nullable. That includes a member an older version tolerant payload lacks, so
+/// declare members added later as nullable. Members in a <c>#nullable disable</c> context are not
+/// checked, and neither are the elements of a collection member. The wire format does not change.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Assembly)]
+public sealed class TightPackNullChecksAttribute : Attribute;
+
+/// <summary>
+/// Stops the structs declared in this assembly from being blitted when they contain a
+/// <see cref="DateOnly"/>, <see cref="TimeOnly"/> or <see cref="System.Text.Rune"/>, at any depth. A
+/// raw image can hold bits that are no valid value of those types; written member by member, they are
+/// rebuilt through constructors that reject them. A struct with a <see cref="decimal"/> is never blitted.
+/// </summary>
+/// <remarks>
+/// This changes the wire format of the affected structs, so both sides have to agree on it and stored
+/// data has to be written again. A struct that is no longer blitted also needs settable members or a
+/// matching constructor. An invalid value throws <see cref="ArgumentOutOfRangeException"/>.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Assembly)]
+public sealed class TightPackStrictBlittingAttribute : Attribute;
 
 public enum GenerateType
 {
@@ -79,7 +106,7 @@ public sealed class TightPackUnionAttribute : Attribute
 }
 
 /// <summary>Overrides the implicit (declaration) order of a member.</summary>
-[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
 public sealed class TightPackOrderAttribute : Attribute
 {
     public int Order { get; }
@@ -91,15 +118,15 @@ public sealed class TightPackOrderAttribute : Attribute
 }
 
 /// <summary>Excludes a member that would otherwise be serialized.</summary>
-[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
 public sealed class TightPackIgnoreAttribute : Attribute;
 
 /// <summary>Includes a non-public member that would otherwise be excluded.</summary>
-[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
 public sealed class TightPackIncludeAttribute : Attribute;
 
 /// <summary>Selects the constructor used to rebuild the value. Required when there is more than one.</summary>
-[AttributeUsage(AttributeTargets.Constructor, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Constructor, Inherited = false)]
 public sealed class TightPackConstructorAttribute : Attribute;
 
 /// <summary>
@@ -109,20 +136,19 @@ public sealed class TightPackConstructorAttribute : Attribute;
 /// </summary>
 [AttributeUsage(
     AttributeTargets.Field | AttributeTargets.Property | AttributeTargets.Class | AttributeTargets.Struct,
-    AllowMultiple = false,
     Inherited = false)]
 public sealed class TightPackAllowSerializeAttribute : Attribute;
 
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class TightPackOnSerializingAttribute : Attribute;
 
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class TightPackOnSerializedAttribute : Attribute;
 
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class TightPackOnDeserializingAttribute : Attribute;
 
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class TightPackOnDeserializedAttribute : Attribute;
 
 /// <summary>
@@ -130,7 +156,7 @@ public sealed class TightPackOnDeserializedAttribute : Attribute;
 /// <see cref="TightPackFormatter{T}"/> for the member type, and is instantiated through its
 /// static <c>Default</c> member when one exists, else through its parameterless constructor.
 /// </summary>
-[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
 public sealed class TightPackCustomFormatterAttribute : Attribute
 {
     public Type FormatterType { get; }

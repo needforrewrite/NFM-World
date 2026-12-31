@@ -28,7 +28,7 @@ public sealed class TwoDimensionalArrayFormatter<T> : TightPackFormatter<T[,]?>
 
     public override void Deserialize(ref TightPackReader reader, ref T[,]? value)
     {
-        if (!reader.TryReadCollectionHeader(out _))
+        if (!reader.TryReadCollectionHeader(out int length))
         {
             value = null;
 
@@ -37,11 +37,7 @@ public sealed class TwoDimensionalArrayFormatter<T> : TightPackFormatter<T[,]?>
 
         int rows = reader.ReadInt32();
         int columns = reader.ReadInt32();
-
-        if (rows < 0 || columns < 0)
-        {
-            TightPackSerializationException.ThrowMessage($"Invalid array dimensions {rows}x{columns}.");
-        }
+        MultiDimensionalArrays.CheckDimensions(length, [rows, columns]);
 
         var result = new T[rows, columns];
         MultiDimensionalArrays.Read(ref reader, result);
@@ -78,7 +74,7 @@ public sealed class ThreeDimensionalArrayFormatter<T> : TightPackFormatter<T[,,]
 
     public override void Deserialize(ref TightPackReader reader, ref T[,,]? value)
     {
-        if (!reader.TryReadCollectionHeader(out _))
+        if (!reader.TryReadCollectionHeader(out int length))
         {
             value = null;
 
@@ -88,11 +84,7 @@ public sealed class ThreeDimensionalArrayFormatter<T> : TightPackFormatter<T[,,]
         int x = reader.ReadInt32();
         int y = reader.ReadInt32();
         int z = reader.ReadInt32();
-
-        if (x < 0 || y < 0 || z < 0)
-        {
-            TightPackSerializationException.ThrowMessage($"Invalid array dimensions {x}x{y}x{z}.");
-        }
+        MultiDimensionalArrays.CheckDimensions(length, [x, y, z]);
 
         var result = new T[x, y, z];
         var formatter = TightPackFormatterProvider.GetFormatter<T>();
@@ -156,7 +148,7 @@ public sealed class FourDimensionalArrayFormatter<T> : TightPackFormatter<T[,,,]
 
     public override void Deserialize(ref TightPackReader reader, ref T[,,,]? value)
     {
-        if (!reader.TryReadCollectionHeader(out _))
+        if (!reader.TryReadCollectionHeader(out int elementCount))
         {
             value = null;
 
@@ -167,11 +159,7 @@ public sealed class FourDimensionalArrayFormatter<T> : TightPackFormatter<T[,,,]
         int y = reader.ReadInt32();
         int z = reader.ReadInt32();
         int w = reader.ReadInt32();
-
-        if (x < 0 || y < 0 || z < 0 || w < 0)
-        {
-            TightPackSerializationException.ThrowMessage($"Invalid array dimensions {x}x{y}x{z}x{w}.");
-        }
+        MultiDimensionalArrays.CheckDimensions(elementCount, [x, y, z, w]);
 
         var result = new T[x, y, z, w];
         var formatter = TightPackFormatterProvider.GetFormatter<T>();
@@ -202,6 +190,45 @@ public sealed class FourDimensionalArrayFormatter<T> : TightPackFormatter<T[,,,]
 
 internal static class MultiDimensionalArrays
 {
+    /// <summary>
+    /// Requires the dimensions to multiply to <paramref name="length"/>, which the collection header
+    /// already checked against the payload, so they are safe to size an allocation with.
+    /// </summary>
+    public static void CheckDimensions(int length, ReadOnlySpan<int> dimensions)
+    {
+        // Four 31-bit factors fit in 128 bits. Zeroes are left out of the product so that the other
+        // dimensions of an empty array stay bounded too.
+        UInt128 product = 1;
+        bool empty = false;
+
+        foreach (int dimension in dimensions)
+        {
+            if (dimension < 0)
+            {
+                ThrowInvalidDimensions(length, dimensions);
+            }
+
+            if (dimension == 0)
+            {
+                empty = true;
+            }
+            else
+            {
+                product *= (uint)dimension;
+            }
+        }
+
+        if (empty ? length != 0 || product > int.MaxValue : product != (uint)length)
+        {
+            ThrowInvalidDimensions(length, dimensions);
+        }
+    }
+
+    private static void ThrowInvalidDimensions(int length, ReadOnlySpan<int> dimensions) =>
+        TightPackSerializationException.ThrowMessage(
+            $"Invalid array dimensions {string.Join('x', dimensions.ToArray())} for {length} element(s)."
+        );
+
     public static void Write<T, TBufferWriter>(
         ref TightPackWriter<TBufferWriter> writer,
         int rows,
@@ -229,6 +256,11 @@ internal static class MultiDimensionalArrays
         var formatter = TightPackFormatterProvider.GetFormatter<T>();
         int rows = value.GetLength(0);
         int columns = value.GetLength(1);
+
+        if (columns == 0)
+        {
+            return;
+        }
 
         for (int i = 0; i < rows; i++)
         {

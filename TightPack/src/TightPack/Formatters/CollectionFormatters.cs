@@ -301,6 +301,7 @@ public sealed class KeyValuePairFormatter<TKey, TValue> : TightPackFormatter<Key
     }
 }
 
+/// <summary>Writes the bit count, then the bits packed eight to a byte.</summary>
 public sealed class BitArrayFormatter : TightPackFormatter<BitArray?>
 {
     public static readonly BitArrayFormatter Default = new();
@@ -315,32 +316,26 @@ public sealed class BitArrayFormatter : TightPackFormatter<BitArray?>
         }
 
         writer.WriteCollectionHeader(value.Length);
-        writer.WriteCollectionHeader(value.Count);
-        var bytes = new byte[(value.Length + 7) / 8];
+        var bytes = new byte[ByteCount(value.Length)];
         value.CopyTo(bytes, 0);
-        writer.WriteBlittableArray(bytes);
+        writer.WriteBytes(bytes);
     }
 
     public override void Deserialize(ref TightPackReader reader, ref BitArray? value)
     {
-        if (!reader.TryReadCollectionHeader(out int length))
+        if (!reader.TryReadPackedCollectionHeader(out int length))
         {
             value = null;
 
             return;
         }
 
-        byte[]? bytes = reader.ReadBlittableArray<byte>();
-        var result = new BitArray(length);
-
-        for (int i = 0; i < length; i++)
-        {
-            int index = i >> 3;
-            result[i] = index < (bytes?.Length ?? 0) && (bytes![index] & (1 << (i & 7))) != 0;
-        }
-
-        value = result;
+        // The read is bounds-checked, so a false length throws before anything is allocated.
+        byte[] bytes = [.. reader.ReadRawBytes(ByteCount(length))];
+        value = new BitArray(bytes) { Length = length };
     }
+
+    private static int ByteCount(int bits) => (int)(((uint)bits + 7) / 8);
 }
 
 /// <summary>

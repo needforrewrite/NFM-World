@@ -293,14 +293,26 @@ public sealed class GeneratorDiagnosticsTests
     /// <summary>Generated sources keyed by hint name, so a test can assert on one type's output.</summary>
     internal static ImmutableDictionary<string, string> RunAndGetSources(string body)
     {
-        (_, _, ImmutableDictionary<string, string> sources) = CompileAll(body);
+        (_, _, ImmutableDictionary<string, string> sources, _) = CompileAll(body);
 
         return sources;
     }
 
+    /// <summary>Compiles the source with its generated code, for assembly-wide options.</summary>
+    internal static System.Reflection.Assembly CompileAndLoad(string assemblyAttributes, string body)
+    {
+        (ImmutableArray<Diagnostic> diagnostics, _, _, Compilation compilation) = CompileAll(body, assemblyAttributes);
+        Assert.IsEmpty(diagnostics, Describe(diagnostics));
+
+        using var stream = new MemoryStream();
+        Assert.IsTrue(compilation.Emit(stream).Success);
+
+        return System.Reflection.Assembly.Load(stream.ToArray());
+    }
+
     internal static (ImmutableArray<Diagnostic> Diagnostics, string Generated) Compile(string body)
     {
-        (ImmutableArray<Diagnostic> diagnostics, string generated, _) = CompileAll(body);
+        (ImmutableArray<Diagnostic> diagnostics, string generated, _, _) = CompileAll(body);
 
         return (diagnostics, generated);
     }
@@ -308,10 +320,14 @@ public sealed class GeneratorDiagnosticsTests
     private static (
         ImmutableArray<Diagnostic> Diagnostics,
         string Generated,
-        ImmutableDictionary<string, string> Sources) CompileAll(string body)
+        ImmutableDictionary<string, string> Sources,
+        Compilation Compilation) CompileAll(string body, string assemblyAttributes = "")
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
         var syntaxTree = CSharpSyntaxTree.ParseText(Prelude + "\n" + body, parseOptions);
+
+        // Assembly attributes cannot follow the prelude's namespace.
+        var attributesTree = CSharpSyntaxTree.ParseText(assemblyAttributes, parseOptions);
 
         // The probe compiles for the running runtime, so it needs the whole trusted platform set.
         var references = new List<MetadataReference>();
@@ -328,7 +344,7 @@ public sealed class GeneratorDiagnosticsTests
 
         var compilation = CSharpCompilation.Create(
             "GeneratorProbe",
-            [syntaxTree],
+            [syntaxTree, attributesTree],
             references,
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
@@ -367,7 +383,7 @@ public sealed class GeneratorDiagnosticsTests
             sources[source.HintName] = source.SourceText.ToString();
         }
 
-        return (diagnostics.ToImmutable(), generated, sources.ToImmutable());
+        return (diagnostics.ToImmutable(), generated, sources.ToImmutable(), updated);
     }
 
     private static string Describe(ImmutableArray<Diagnostic> diagnostics) =>

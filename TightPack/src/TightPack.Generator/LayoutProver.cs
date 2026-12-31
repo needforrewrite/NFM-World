@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 
@@ -19,7 +18,9 @@ internal static class LayoutProver
 
     /// <summary>
     /// Types whose image is their serialized bytes on every host. <c>System.DateTime</c> is absent on
-    /// purpose: the writer uses <c>ToBinary</c>, which is not the raw image of a local time.
+    /// purpose: the writer uses <c>ToBinary</c>, which is not the raw image of a local time. So is
+    /// <c>System.Decimal</c>: arithmetic on one with an invalid scale reads out of bounds and can crash
+    /// the process, so it must always be rebuilt through its constructor.
     /// </summary>
     private static readonly Dictionary<string, (int Size, int Align)> Primitives = new()
     {
@@ -38,7 +39,6 @@ internal static class LayoutProver
         ["System.Half"] = (2, 2),
         ["System.Int128"] = (16, 16),
         ["System.UInt128"] = (16, 16),
-        ["System.Decimal"] = (16, 4),
         ["System.Guid"] = (16, 4),
         ["System.TimeSpan"] = (8, 8),
         ["System.DateOnly"] = (4, 4),
@@ -47,12 +47,29 @@ internal static class LayoutProver
     };
 
     /// <summary>
-    /// Returns true when <paramref name="type"/> is a struct whose in-memory image is exactly its
-    /// serialized bytes. <paramref name="size"/> is that image's size.
+    /// Primitives with bit patterns that are no valid value. <c>[TightPackStrictBlitting]</c> refuses them.
     /// </summary>
-    public static bool TryProve(INamedTypeSymbol type, Compilation compilation, CancellationToken cancellationToken, out int size)
+    private static readonly HashSet<string> PartialPrimitives = [
+        "System.DateOnly",
+        "System.TimeOnly",
+        "System.Text.Rune",
+    ];
+
+    /// <summary>
+    /// Returns true when <paramref name="type"/> is a struct whose in-memory image is exactly its
+    /// serialized bytes. <paramref name="size"/> is that image's size and
+    /// <paramref name="booleanOffsets"/> locates the bools in it, whose bytes a reader must normalise.
+    /// </summary>
+    public static bool TryProve(
+        INamedTypeSymbol type,
+        Compilation compilation,
+        CancellationToken cancellationToken,
+        out int size,
+        out List<int> booleanOffsets
+    )
     {
         size = 0;
+        booleanOffsets = [];
 
         if (!type.IsValueType || type.SpecialType == SpecialType.System_Void || type.IsRefLikeType)
         {
@@ -61,8 +78,9 @@ internal static class LayoutProver
 
         var visited = new HashSet<string>();
 
-        if (!TryLayout(type, 4, compilation, cancellationToken, visited, 0, out int narrowSize, out _)
-            || !TryLayout(type, 8, compilation, cancellationToken, visited, 0, out int wideSize, out _))
+        // Without padding both runs place every field at the same offset, so either one's bools do.
+        if (!TryLayout(type, 4, compilation, cancellationToken, visited, 0, new List<int>(), out int narrowSize, out _)
+            || !TryLayout(type, 8, compilation, cancellationToken, visited, 0, booleanOffsets, out int wideSize, out _))
         {
             return false;
         }
@@ -81,6 +99,7 @@ internal static class LayoutProver
     /// Lays out <paramref name="type"/> on a host that aligns a field to at most
     /// <paramref name="hostAlign"/> bytes. A <c>Pack</c> declared on a struct lowers the cap for its
     /// own fields, but is not passed down: a nested struct keeps its own layout and size.
+    /// Offsets added to <paramref name="booleans"/> are relative to the start of <paramref name="type"/>.
     /// </summary>
     private static bool TryLayout(
         ITypeSymbol type,
@@ -89,6 +108,7 @@ internal static class LayoutProver
         CancellationToken cancellationToken,
         HashSet<string> visited,
         int depth,
+        List<int> booleans,
         out int size,
         out int align
     )
@@ -104,13 +124,36 @@ internal static class LayoutProver
         if (type.TypeKind == TypeKind.Enum)
         {
             return type is INamedTypeSymbol { EnumUnderlyingType: { } underlying }
-                   && TryLayout(underlying, hostAlign, compilation, cancellationToken, visited, depth + 1, out size, out align);
+                   && TryLayout(
+                       underlying,
+                       hostAlign,
+                       compilation,
+                       cancellationToken,
+                       visited,
+                       depth + 1,
+                       booleans,
+                       out size,
+                       out align
+                   );
         }
 
-        if (Primitives.TryGetValue(TypeParser.MetaName(type), out var primitive))
+        string metadataName = TypeParser.MetaName(type);
+
+        if (Primitives.TryGetValue(metadataName, out var primitive))
         {
+            if (PartialPrimitives.Contains(metadataName)
+                && TypeParser.HasAttribute(compilation.Assembly, "TightPackStrictBlittingAttribute"))
+            {
+                return false;
+            }
+
             size = primitive.Size;
             align = System.Math.Min(primitive.Align, hostAlign);
+
+            if (type.SpecialType == SpecialType.System_Boolean)
+            {
+                booleans.Add(0);
+            }
 
             return true;
         }
@@ -132,6 +175,8 @@ internal static class LayoutProver
 
         if (TryGetInlineArrayLength(named, out int length))
         {
+            var elementBooleans = new List<int>();
+
             if (named.TypeArguments.Length != 1
                 || !TryLayout(
                     named.TypeArguments[0],
@@ -140,11 +185,23 @@ internal static class LayoutProver
                     cancellationToken,
                     visited,
                     depth + 1,
+                    elementBooleans,
                     out int elementSize,
                     out int elementAlign
                 ))
             {
                 return false;
+            }
+
+            if (elementBooleans.Count != 0)
+            {
+                for (int i = 0; i < length; i++)
+                {
+                    foreach (int elementOffset in elementBooleans)
+                    {
+                        booleans.Add(i * elementSize + elementOffset);
+                    }
+                }
             }
 
             size = elementSize * length;
@@ -175,6 +232,7 @@ internal static class LayoutProver
                 cancellationToken,
                 visited,
                 depth,
+                booleans,
                 out size,
                 out align
             );
@@ -197,6 +255,7 @@ internal static class LayoutProver
         CancellationToken cancellationToken,
         HashSet<string> visited,
         int depth,
+        List<int> booleans,
         out int total,
         out int structAlign
     )
@@ -207,6 +266,8 @@ internal static class LayoutProver
 
         foreach (IFieldSymbol field in fields)
         {
+            var fieldBooleans = new List<int>();
+
             if (!TryLayout(
                 field.Type,
                 hostAlign,
@@ -214,6 +275,7 @@ internal static class LayoutProver
                 cancellationToken,
                 visited,
                 depth + 1,
+                fieldBooleans,
                 out int size,
                 out int align
             ))
@@ -228,6 +290,11 @@ internal static class LayoutProver
             if (offset % align != 0)
             {
                 return false;
+            }
+
+            foreach (int fieldOffset in fieldBooleans)
+            {
+                booleans.Add(offset + fieldOffset);
             }
 
             offset += size;
