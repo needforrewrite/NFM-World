@@ -6,7 +6,6 @@ namespace NFMWorld;
 
 public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
 {
-    private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _vertexBuffer;
     private readonly int _triangleCount;
     private readonly Stars _stars;
@@ -20,8 +19,6 @@ public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
 
     internal Sky(IGraphicsDevice graphicsDevice, Vector3 skyColor, Vector3 fogColor)
     {
-        _graphicsDevice = graphicsDevice;
-
         const float skyHeight = 1000;
         const float skyDistance = 7000;
         var layers = new LinkedList<(Vector3 Position, Vector3 Color)>();
@@ -94,6 +91,21 @@ public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
         queue.AddImmediate(SortKey.Create(RenderBucket.Sky), this);
     }
 
+    /// <summary>The clear colour behind the gradient layers.</summary>
+    internal static Vector3 BackgroundColor
+    {
+        get
+        {
+            // World.Sky darkened by the same 0.991/0.998-per-step falloff the topmost gradient layer uses.
+            Vector3 col = World.Sky.Snap(World.Snap);
+
+            for (var i = 1; i < 20; ++i)
+                col = new Vector3(0.991f, 0.991f, 0.998f) * col;
+
+            return col;
+        }
+    }
+
     public void Render(ICommandBuffer cb, Camera camera, Lighting? _)
     {
         var p = Effects.SkyParameters;
@@ -114,19 +126,6 @@ public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
         var skyWorld = Matrix.CreateWorld(Vector3.Zero, Vector3.Normalize(horizontalDirection), -Vector3.UnitY);
         viewMatrix = skyWorld * viewMatrix;
 
-        // Background: World.Sky darkened by the same 0.991/0.998-per-step falloff the topmost
-        // gradient layer uses, so the clear colour and the layers match. This is colour-only (the
-        // sky must never touch depth) and mirrors the original, which cleared the target here too -
-        // the gradient layers only cover the upper part of the screen, and this fills the rest.
-        Vector3 col = World.Sky.Snap(World.Snap);
-
-        for (var i = 1; i < 20; ++i)
-        {
-            col = new Vector3(0.991f, 0.991f, 0.998f) * col;
-        }
-
-        cb.Clear(NFMWorld.Graphics.ClearOptions.Color, new ColorRgba(col.X, col.Y, col.Z));
-
         p.WorldViewProj.SetValue(cb, viewMatrix * camera.ProjectionMatrix);
 
         cb.Draw(startVertex: 0, primitiveCount: _triangleCount);
@@ -134,7 +133,7 @@ public class Sky : Transform, IRenderable, IImmediateRenderElement, IDisposable
             _stars.Render(cb, camera);
     }
 
-    private void ReleaseUnmanagedResources()
+    private static void ReleaseUnmanagedResources()
     {
     }
 

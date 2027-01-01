@@ -7,9 +7,8 @@ namespace NFMWorld;
 internal sealed class Stars : IDisposable
 {
     private const int Segments = 24;
-    private static readonly Vector2[] Circle = Enumerable.Range(0, Segments + 1)
-        .Select(i => new Vector2(MathF.Cos(i * MathF.Tau / Segments), MathF.Sin(i * MathF.Tau / Segments)))
-        .ToArray();
+    private static readonly Vector2[] Circle = [.. Enumerable.Range(0, Segments + 1)
+        .Select(i => new Vector2(MathF.Cos(i * MathF.Tau / Segments), MathF.Sin(i * MathF.Tau / Segments)))];
 
     private struct Star
     {
@@ -51,7 +50,8 @@ internal sealed class Stars : IDisposable
                 PixelShader: Effects.SkyModule,
                 VertexLayouts: [PositionColorVertex.VertexLayout],
                 BlendState: BlendStateDesc.NonPremultiplied,
-                DepthStencilState: DepthStencilStateDesc.None,
+                // Only over the sky, which is drawn just before this.
+                DepthStencilState: Effects.Requiring(DepthStencilStateDesc.None, Effects.GroundVisible),
                 RasterizerState: RasterizerStateDesc.Default with { CullMode = CullMode.None, ScissorTestEnabled = true }
             )
         );

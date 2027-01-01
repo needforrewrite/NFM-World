@@ -233,28 +233,19 @@ public sealed class ImmediateBatch3D(IGraphicsDevice device) : IGraphics3D, IDis
         );
 
         _lines.Upload(cb, device);
+        MeshPass.Write(cb, camera, null);
         cb.SetPipeline(Effects.LinePipeline);
         cb.SetVertexBuffer(0, _lines.VertexBuffer, LineMesh.LineMeshVertexAttribute.Stride);
         cb.SetVertexBuffer(1, _identityInstance, InstanceData.Stride);
         cb.SetIndexBuffer(_lines.IndexBuffer);
 
-        // Uniforms live in the pipeline, so every one the unlit path reads is set rather than left to
+        // Uniforms live in the pipeline, so every per-draw one the unlit path reads is set rather than left to
         // whatever the last LineMesh wrote. Alpha is not here: Line.fx's vertex color is float3.
         var p = Effects.LineParameters;
         p.IsFullbright.SetValue(cb, true);
         p.UseBaseColor.SetValue(cb, false);
         p.ChargedBlinkAmount.SetValue(cb, 0f);
-        p.HalfThickness.SetValue(cb, World.OutlineThickness);
-        p.PixelOutlineMask.SetValue(cb, World.PixelOutlines ? 1f : 0f);
-        p.PixelOriginBottomLeft.SetValue(cb, GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin ? 1f : 0f);
         LineEffectDistantOutlineSettings.Apply(cb, DistantOutlineBehavior.AlwaysRender);
-        p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
-        p.FogDistance.SetValue(cb, World.FadeFrom);
-        p.FogLogDensity.SetValue(cb, World.FogLogDensity);
-        p.View.SetValue(cb, camera.ViewMatrix);
-        p.Projection.SetValue(cb, camera.ProjectionMatrix);
-        p.ViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
-        p.CameraPosition.SetValue(cb, camera.Position);
         p.Expand.SetValue(cb, false);
         p.Darken.SetValue(cb, 1f);
         p.RandomFloat.SetValue(cb, 0f);

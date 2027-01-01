@@ -7,23 +7,13 @@
 	#define PS_SHADERMODEL ps_3_0
 #endif
 
+#include "./MeshPass.fxh"
 #include "./Mad.fxh"
 
-float4x4 View;
-float4x4 Projection;
-float4x4 ViewProj;
-float3 SnapColor;
 float RoadMode; // 0 other lines, 1 road, 2 Speed Edition road
 bool IsFullbright;
 bool UseBaseColor;
 float3 BaseColor;
-float3 FogColor;
-float FogDistance;
-// log2 of the normalized fog density (see VS_ApplyFog). The log2 is folded on the CPU so the
-// pixel shader pays one exp2 per pixel instead of a log2 + exp2 pair.
-float FogLogDensity;
-float2 EnvironmentLight;
-float3 CameraPosition;
 float Alpha;
 
 
@@ -42,26 +32,14 @@ float4 OutlineEnd;
 float3 OutlineCenter;
 float3 OutlineHalfSize;
 
-float HalfThickness;
 float2 Resolution;
 
+// Per draw, because sparks and debug lines ignore the mode mesh outlines use.
 // Distant outline modes are sent as independent numeric masks. Keeping this path
 // branchless avoids inconsistent dynamic-branch behavior on the FNA/Metal shader path.
 float DistantOutlineDistanceFalloffWithCutoffMask;
 float DistantOutlineClassicCutoffMask;
 float DistantOutlineDistanceFalloffMask;
-
-float OutlineClassicCutoffDistance;
-float OutlineFalloffStartDistance;
-float OutlineFalloffCutoffDistance;
-float OutlineFalloffLinearFadeStartDistance;
-float OutlineFalloffLinearFadeStartThickness;
-float OutlineFalloffInverseLinearFadeLength;
-
-// 1 = aliased pixel-exact (Bresenham-style) lines, 0 = smooth quads.
-float PixelOutlineMask;
-// 1 when SV_Position's y runs bottom-up (GL backends), 0 for top-down (D3D).
-float PixelOriginBottomLeft;
 
 struct VertexShaderInput
 {

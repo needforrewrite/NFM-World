@@ -1374,6 +1374,27 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   clears another pass without aging the cache. `Scene` marks the frame once before shadow/main
   passes. Buffers grow geometrically, draw/upload only the active count, and expire after two
   complete unused frames. Temporary queues must be disposed after flushing.
+- **Two uniform blocks** — loose uniforms are the draw block (`_Global`, b0), uploaded for every draw.
+  `cbuffer PassUniforms : register(b1)` keeps its values across draws and pipelines and is uploaded only when
+  written. Poly.fx and Line.fx share the one in `MeshPass.fxh`; `MeshPass.Write` fills it once per
+  `RenderQueue.Flush`, so a value goes there only if nothing drawn inside a flush needs another one (sparks use
+  another outline mode, so those masks are per draw). A uniform's slot is `UniformParam.Slot`, not its offset.
+  Code drawing with these pipelines outside a flush calls `MeshPass.Write` itself. Draw counts and timings:
+  `.facts/mesh-draw-counts-and-pass-uniforms.md`.
+- **Ground and sky shade each pixel once** — `SortKey.CompareGroundLast` orders every stage: terrain/opaque ground
+  (`Ground`), clouds, mountains, solid road/car faces, ground polys (then the flat plane), sky, and only then outlines,
+  translucent faces and transparent water. Terrain draws first because it writes depth: buried faces fail depth and
+  never mark stencil. The sky and its stars test stencil bit 0 (cleared by opaque terrain, faces, clouds, mountains,
+  ground polys and opaque water); transparent water draws after the sky and does not clear it, so it blends over sky.
+  Ground polys test bit 2 (`GroundPolyOpen`, cleared by solid faces and by the first ground poly to pass), draw top
+  layer first and skip faces and lower layers. `Scene.Render` clears stencil to 255; car faces also clear bit 1. Dust,
+  skids and fix flares test bit 1 to retain their behind-car ordering. Because `Sky.Render` no longer clears the
+  target, `Scene.Render` clears to `Sky.BackgroundColor` when a `ClientStageRenderer` has a sky. Draw a stage only into
+  a target with stencil. `GroundFlat.fx` and `GroundDrape.fx` (plain sculpted ground polys) must stay free of
+  `clip()`, or the GPU cannot reject covered pixels before shading them; other draped/painted/water modes still use
+  `Ground.fx`. `GroundChunks` culls ground polys by view and by the Render Distance setting (never by fog), for flat
+  stages and for draped sculpted ones (`EnvironmentMeshData.LayerSplitTriangles`).
+  WebGPU ignores `ReferenceStencil`, so stencil tests there have to compare with 0.
 - **GL compiles the shape shader on every cold cache, and that is the whole cost of a first launch.**
   `GlProgramCache` (`NFMWorld.Graphics.OpenGL`) writes linked programs through `OES_get_program_binary` and reloads
   them in ~1 ms; the apos-shapes boot variant is 3.3 s cold and a dash variant 64–127 s. Desktop needs the cache

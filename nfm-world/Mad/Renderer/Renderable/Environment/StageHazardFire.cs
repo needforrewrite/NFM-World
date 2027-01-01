@@ -57,7 +57,7 @@ internal sealed class StageHazardFire(IGraphicsDevice graphicsDevice, BackendSta
         }
 
         cb.UpdateBuffer(_vertexBuffer, MemoryMarshal.AsBytes(_vertices.AsSpan(0, _vertexCount)));
-        cb.SetPipeline(Effects.ParticleDepthReadPipeline);
+        cb.SetPipeline(Effects.ParticleBehindCarsPipeline);
         cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
 
         var parameters = Effects.ParticleParameters;
@@ -140,7 +140,7 @@ internal sealed class StageHazardFire(IGraphicsDevice graphicsDevice, BackendSta
         // The layout is seeded, not re-rolled: the anchors stay put and only the tips flicker,
         // which is what the car's wasted-fire effect does.
         var layout = new URandom(
-            (long)zoneIndex * 0x9E3779B9L
+            zoneIndex * 0x9E3779B9L
             ^ ((long)zone.X << 32)
             ^ (uint)zone.Z
         );

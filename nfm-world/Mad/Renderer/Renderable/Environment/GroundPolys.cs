@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using NFMWorld.Graphics;
+using NFMWorld.Shaders.Generated;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Rad;
 using BoundingSphere = Maxine.Extensions.Mathematics.BoundingSphere;
@@ -19,14 +20,21 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
     private readonly IBuffer _vertexBuffer;
     private readonly IBuffer _indexBuffer;
     private readonly int _triangleCount;
-    private readonly int _vertexCount;
     private readonly bool _applyFog;
     private readonly BoundingSphere _bounds;
     private readonly float _minY;
     private readonly float _maxY;
     private readonly List<RegionDraw> _regionDraws = [];
+    private readonly List<(int StartIndex, int TriangleCount)> _visible = [];
     private Vector4[]? _regions;
+    private GroundChunks? _chunks;
+    private IBuffer? _chunkIndexBuffer;
+    private readonly EnvironmentMeshData? _chunkSource;
+    private readonly int _chunkLayerTriangles;
     internal Vector4 LandBounds { get; set; }
+
+    /// <summary>Whether these lie on a <see cref="Ground.IsFlat"/> ground, which is then drawn after them.</summary>
+    internal bool IsFlat { get; set; }
 
     internal Vector4[]? Regions
     {
@@ -62,6 +70,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         Vector4[]? regions = null
     )
     {
+        int vertexCount = default;
         _graphicsDevice = graphicsDevice;
         _applyFog = applyFog;
         _terrainWater = terrainWater;
@@ -69,6 +78,18 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         _painted = painted;
         if (applyFog && terrainWater == null)
             Source = prepared;
+
+        if (!beach && terrainWater != null && prepared.LayerSplitTriangles > 0)
+        {
+            _chunkSource = prepared;
+            _chunkLayerTriangles = prepared.LayerSplitTriangles;
+        }
+        else if (!beach && applyFog && terrainWater == null && prepared.Indices.Length > 0)
+        {
+            _chunkSource = prepared;
+            _chunkLayerTriangles = prepared.Indices.Length / 3 / Environment.GroundPolyLayers;
+        }
+
         var vertexBytes = MemoryMarshal.AsBytes(prepared.Vertices.AsSpan());
         _vertexBuffer = graphicsDevice.CreateBuffer(
             new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertexBytes.Length),
@@ -82,7 +103,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         );
 
         _triangleCount = prepared.Indices.Length / 3;
-        _vertexCount = prepared.Vertices.Length;
+        vertexCount = prepared.Vertices.Length;
         (_bounds, _minY, _maxY) = ComputeBounds(prepared.Vertices);
 
         if (regions is not null)
@@ -102,7 +123,10 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         if (pass.IsShadow || !HasVisibleGeometry(camera))
             return;
 
-        queue.AddImmediate(SortKey.Create(RenderBucket.GroundPolys), this);
+        queue.AddImmediate(
+            SortKey.Create(RenderBucket.GroundPolys, _applyFog ? (ushort)0 : SortKey.Clouds),
+            this
+        );
     }
 
     private bool HasVisibleGeometry(Camera camera)
@@ -128,7 +152,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
 
     private bool IsVisible(Camera camera, in BoundingSphere sphere)
     {
-        if (!camera.Frustum.Intersects(sphere))
+        if (!camera.Frustum.Intersects(in sphere))
             return false;
 
         if (!_applyFog)
@@ -152,29 +176,84 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         return new BoundingSphere(center, MathF.Sqrt(halfX * halfX + halfZ * halfZ + halfY * halfY));
     }
 
+    private void RenderFlat(ICommandBuffer cb, Camera camera, Lighting? lighting, EnvironmentMeshData source)
+    {
+        if (_chunks is null)
+        {
+            _chunks = new GroundChunks(
+                source.Vertices,
+                source.Indices,
+                Environment.GroundPolyLayers,
+                Environment.GroundPolyIndices
+            );
+            var bytes = MemoryMarshal.AsBytes(_chunks.Indices.AsSpan());
+            _chunkIndexBuffer = _graphicsDevice.CreateBuffer(
+                new BufferDesc(BufferKind.Index, BufferUsage.Immutable, bytes.Length, IndexFormat.UInt32),
+                bytes
+            );
+        }
+
+        _chunks.GetVisible(camera, _visible);
+
+        if (_visible.Count == 0)
+            return;
+
+        Ground.BindFlat(cb, camera, lighting, orthographic: false, polys: true);
+        cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
+        cb.SetIndexBuffer(_chunkIndexBuffer!);
+
+        foreach (var (startIndex, triangleCount) in _visible)
+            cb.DrawIndexed(baseVertex: 0, startIndex: startIndex, primitiveCount: triangleCount);
+    }
+
     public void Render(ICommandBuffer cb, Camera camera, Lighting? lighting)
     {
+        if (IsFlat && Source is { Indices.Length: > 0 } source)
+        {
+            RenderFlat(cb, camera, lighting, source);
+
+            return;
+        }
+
         var p = Effects.GroundParameters;
+
+        if (_regions is null && _chunkSource is { } chunkSource)
+        {
+            if (_chunks is null)
+            {
+                _chunks = new GroundChunks(chunkSource.Vertices, chunkSource.Indices, _chunkLayerTriangles);
+                var bytes = MemoryMarshal.AsBytes(_chunks.Indices.AsSpan());
+                _chunkIndexBuffer = _graphicsDevice.CreateBuffer(
+                    new BufferDesc(BufferKind.Index, BufferUsage.Immutable, bytes.Length, IndexFormat.UInt32),
+                    bytes
+                );
+            }
+
+            _chunks.GetVisible(camera, _visible);
+
+            if (_visible.Count == 0)
+                return;
+
+            var drape = _terrainWater == 1000000 && !_painted && LandBounds == default;
+            cb.SetPipeline(drape ? Effects.GroundDrapePipeline : Effects.GroundPolysPipeline);
+            cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
+            cb.SetIndexBuffer(_chunkIndexBuffer!);
+
+            if (drape)
+                BindDrapeParameters(cb, camera, lighting);
+            else
+                BindGroundParameters(cb, camera, lighting, p);
+
+            foreach (var (startIndex, triangleCount) in _visible)
+                cb.DrawIndexed(baseVertex: 0, startIndex: startIndex, primitiveCount: triangleCount);
+
+            return;
+        }
 
         cb.SetPipeline(Effects.GroundPipeline);
         cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
         cb.SetIndexBuffer(_indexBuffer);
-
-        p.WorldView.SetValue(cb, camera.ViewMatrix);
-        p.WorldViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
-        p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
-        p.FogDistance.SetValue(cb, _applyFog ? World.FadeFrom : 1f);
-        p.FogLogDensity.SetValue(cb, _applyFog ? World.FogLogDensity : 0f);
-        p.Tint.SetValue(cb, World.GroundPulseTint);
-        p.WaterAlpha.SetValue(cb, 1f);
-        p.LandBounds.SetValue(cb, LandBounds);
-        p.TerrainStyle.SetValue(cb, _painted ? -5 : _beach ? -3 : _terrainWater.HasValue ? -1 : 0, _terrainWater ?? 0, 0, 0);
-
-        // See Submesh.Render: the shader default (0.0005) is too large for this camera's depth
-        // range and leaves the terrain lit almost everywhere. Pre-migration GroundPolys set 0.00005 too.
-        p.DepthBias.SetValue(cb, 0.00005f);
-
-        lighting?.SetShadowMapParameters(cb, Effects.GroundShadowMapParameters);
+        BindGroundParameters(cb, camera, lighting, p);
 
         if (_regions is null)
         {
@@ -207,6 +286,42 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
             cb.SetIndexBuffer(_indexBuffer);
             cb.DrawIndexed(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount);
         }
+    }
+
+    private static void BindDrapeParameters(ICommandBuffer cb, Camera camera, Lighting? lighting)
+    {
+        var p = Effects.GroundDrapeParameters;
+        p.WorldView.SetValue(cb, camera.ViewMatrix);
+        p.WorldViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
+        p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
+        p.FogDistance.SetValue(cb, World.FadeFrom);
+        p.FogLogDensity.SetValue(cb, World.FogLogDensity);
+        p.Tint.SetValue(cb, World.GroundPulseTint);
+        lighting?.SetShadowMapParameters(cb, Effects.GroundDrapeShadowMapParameters);
+    }
+
+    private void BindGroundParameters(
+        ICommandBuffer cb,
+        Camera camera,
+        Lighting? lighting,
+        GroundFullbrightParameters p
+    )
+    {
+        p.WorldView.SetValue(cb, camera.ViewMatrix);
+        p.WorldViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
+        p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
+        p.FogDistance.SetValue(cb, _applyFog ? World.FadeFrom : 1f);
+        p.FogLogDensity.SetValue(cb, _applyFog ? World.FogLogDensity : 0f);
+        p.Tint.SetValue(cb, World.GroundPulseTint);
+        p.WaterAlpha.SetValue(cb, 1f);
+        p.LandBounds.SetValue(cb, LandBounds);
+        p.TerrainStyle.SetValue(cb, _painted ? -5 : _beach ? -3 : _terrainWater.HasValue ? -1 : 0, _terrainWater ?? 0, 0, 0);
+
+        // See Submesh.Render: the shader default (0.0005) is too large for this camera's depth
+        // range and leaves the terrain lit almost everywhere. Pre-migration GroundPolys set 0.00005 too.
+        p.DepthBias.SetValue(cb, 0.00005f);
+
+        lighting?.SetShadowMapParameters(cb, Effects.GroundShadowMapParameters);
     }
 
     private static (BoundingSphere Bounds, float MinY, float MaxY) ComputeBounds(PositionColorVertex[] vertices)
@@ -310,7 +425,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         }
     }
 
-    private void ReleaseUnmanagedResources()
+    private static void ReleaseUnmanagedResources()
     {
     }
 
@@ -321,6 +436,7 @@ public class GroundPolys : Transform, IRenderable, IImmediateRenderElement, IDis
         if (disposing)
         {
             ClearRegionDraws();
+            _chunkIndexBuffer?.Dispose();
             _vertexBuffer.Dispose();
             _indexBuffer.Dispose();
         }

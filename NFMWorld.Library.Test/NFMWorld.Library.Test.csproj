@@ -92,6 +92,8 @@
         <Compile Include="..\nfm-world\Util\PngCodec.cs" Link="PngCodec.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Environment\TerrainDrape.cs" Link="Rendering\TerrainDrape.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\RenderQueue.cs" Link="Rendering\RenderQueue.cs"/>
+        <Compile Include="..\nfm-world\Mad\Renderer\PositionColorVertex.cs" Link="Rendering\PositionColorVertex.cs"/>
+        <Compile Include="..\nfm-world\Mad\Renderer\Renderable\Environment\GroundChunks.cs" Link="Rendering\GroundChunks.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\InstanceData.cs" Link="Rendering\InstanceData.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\StageSurfaceOverlaps.cs" Link="Rendering\StageSurfaceOverlaps.cs"/>
         <Compile Include="..\nfm-world\Mad\Renderer\SortKey.cs" Link="Rendering\SortKey.cs"/>

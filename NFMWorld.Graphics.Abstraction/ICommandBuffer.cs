@@ -18,6 +18,9 @@ public interface ICommandBuffer
     /// Sets a shader uniform value. The FNA3D backend implements this by writing into the
     /// wrapped Effect's parameters before applying it - FNA3D has no GPU-visible constant
     /// buffer object, so this is deliberately not modeled as an <see cref="IBuffer"/>.
+    ///
+    /// The slot is <see cref="NFMWorld.Shaders.UniformParam.Slot"/>. Values in the
+    /// <see cref="NFMWorld.Shaders.UniformBlocks.Pass"/> block stay set when another pipeline is bound.
     /// </summary>
     void SetUniform(int slot, ReadOnlySpan<byte> value);
 

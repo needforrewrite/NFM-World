@@ -69,6 +69,22 @@ public class Lighting
     // Effects.Initialize (see ShadowMapParameters below) rather than by name here per draw.
     internal void SetShadowMapParameters(ICommandBuffer cb, ShadowMapParameters parameters)
     {
+        SetShadowUniforms(cb, parameters);
+        BindShadowMaps(cb, parameters);
+    }
+
+    internal void BindShadowMaps(ICommandBuffer cb, ShadowMapParameters parameters)
+    {
+        if (ShadowMaps.Count > 0)
+            parameters.ShadowMap0.SetValue(cb, ShadowMaps[0]?.ColorTexture, Effects.ShadowMapSampler);
+        if (ShadowMaps.Count > 1)
+            parameters.ShadowMap1.SetValue(cb, ShadowMaps[1]?.ColorTexture, Effects.ShadowMapSampler);
+        if (ShadowMaps.Count > 2)
+            parameters.ShadowMap2.SetValue(cb, ShadowMaps[2]?.ColorTexture, Effects.ShadowMapSampler);
+    }
+
+    internal void SetShadowUniforms(ICommandBuffer cb, ShadowMapParameters parameters)
+    {
         // LightViewProj is the *sampling* half of shadow mapping: the pixel shader uses it to find the
         // texel a world point occupies in the cascade, while the cascade itself was written using the
         // light camera's View and Projection *separately* (Submesh.Render's shadow branch). That split
@@ -122,14 +138,6 @@ public class Lighting
         }
 
         parameters.NumCascades.SetValue(cb, usableShadowMaps);
-
-        if (ShadowMaps.Count > 0)
-            parameters.ShadowMap0.SetValue(cb, ShadowMaps[0]?.ColorTexture, Effects.ShadowMapSampler);
-        if (ShadowMaps.Count > 1)
-            parameters.ShadowMap1.SetValue(cb, ShadowMaps[1]?.ColorTexture, Effects.ShadowMapSampler);
-        if (ShadowMaps.Count > 2)
-            parameters.ShadowMap2.SetValue(cb, ShadowMaps[2]?.ColorTexture, Effects.ShadowMapSampler);
-
         parameters.LightDirection.SetValue(cb, World.LightDirection);
     }
 
@@ -197,7 +205,7 @@ internal readonly struct ShadowMapParameters
         foreach (var uniform in reflection.Uniforms)
         {
             if (uniform.Name == name)
-                return uniform.Offset;
+                return uniform.Slot;
         }
 
         return -1;

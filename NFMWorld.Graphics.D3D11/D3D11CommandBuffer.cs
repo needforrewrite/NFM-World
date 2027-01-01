@@ -9,9 +9,7 @@
 // buffer is, so the block is kept as CPU bytes, written through by SetUniform, and uploaded whole
 // before a draw - the same shape both other backends use, and for the same reason.
 
-using System.Numerics;
-using System.Runtime.InteropServices;
-using Maxine.Extensions.Mathematics;
+using NFMWorld.Shaders;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 
@@ -51,6 +49,10 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
     private byte[] _uniforms = [];
     private readonly Dictionary<int, UniformBlock> _uniformBlocks = [];
     private UniformBlock? _uniformBlock;
+
+    // Keeps its values across pipelines, unlike the draw block.
+    private UniformBlock _passBlock = new(0);
+    private bool _passDirty;
 
     internal int UniformBufferCreationCount { get; private set; }
 
@@ -159,11 +161,20 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
     /// </summary>
     public void SetPipeline(IPipelineState pipeline)
     {
-        var d3dPipeline = (D3D11PipelineState)pipeline;
+        var d3DPipeline = (D3D11PipelineState)pipeline;
 
-        if (!ReferenceEquals(_pipeline, d3dPipeline))
+        if (!ReferenceEquals(_pipeline, d3DPipeline))
         {
-            var size = d3dPipeline.UniformBlockSize;
+            var passSize = d3DPipeline.PassUniforms.Size;
+
+            if (passSize != 0 && _passBlock.Bytes.Length != passSize)
+            {
+                D3D11Interop.Release(ref _passBlock.Buffer);
+                _passBlock = new UniformBlock(passSize);
+                _passDirty = true;
+            }
+
+            var size = d3DPipeline.DrawUniforms.Size;
 
             if (_uniforms.Length != size)
             {
@@ -182,31 +193,17 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
             }
         }
 
-        if (ReferenceEquals(_pipeline, d3dPipeline) && !_pipelineStateLostToClear)
+        if (ReferenceEquals(_pipeline, d3DPipeline) && !_pipelineStateLostToClear)
             return;
 
-        _pipeline = d3dPipeline;
+        _pipeline = d3DPipeline;
         _pipelineStateLostToClear = false;
-        d3dPipeline.Apply(_device);
+        d3DPipeline.Apply(_device);
     }
 
     /// <summary>
-    /// Writes a uniform into the block at the caller's byte offset.
-    ///
-    /// The abstraction's slot is the offset the generated bundle carries - <c>SlotOf</c> in the
-    /// generated types returns <c>uniform.Offset</c> - so this is a byte-offset write into a byte
-    /// buffer and a partial one is safe, because the whole block is uploaded as a unit and the
-    /// untouched bytes keep whatever the previous write left.
-    ///
-    /// Matrix4x4 values are transposed on the way in. That is the abstraction's contract rather than
-    /// a D3D11 quirk: callers hold row-major <c>System.Numerics</c> matrices, the generated HLSL
-    /// declares them <c>column_major</c>, and its arithmetic is row-vector style
-    /// (<c>mul(float4(input_Centroid, 1.0f), world)</c>), so a row-major value written through
-    /// unconverted is read as its own transpose. A translation lives in M41/M42/M43 and has to
-    /// occupy the GPU's fourth <em>column</em>; written straight through it lands in the fourth
-    /// <em>row</em>, where the multiply reads it as w - a perspective divide instead of a
-    /// translation. Identity matrices are symmetric, so untranslated geometry keeps looking right,
-    /// which is what makes the failure easy to misread.
+    /// Writes a uniform into its block's CPU bytes. A partial write is safe, because a block is uploaded as a
+    /// unit and the untouched bytes keep whatever the previous write left.
     /// </summary>
     public void SetUniform(int slot, ReadOnlySpan<byte> value)
     {
@@ -218,59 +215,15 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
         if (slot < 0)
             return;
 
-        if (slot + value.Length > _uniforms.Length)
+        var offset = UniformBlocks.OffsetOf(slot);
+
+        if (UniformBlocks.BlockOf(slot) == UniformBlocks.Pass)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(slot),
-                $"Uniform write of {value.Length} byte(s) at offset {slot} does not fit the "
-                + $"{_uniforms.Length}-byte block {pipeline.Desc.VertexShader.GetType().Name} declares."
-            );
+            pipeline.PassUniforms.Write(_passBlock.Bytes, offset, value);
+            _passDirty = true;
         }
-
-        if (IsMatrix4x4At(pipeline, slot))
-        {
-            Transpose4x4Into(value, _uniforms.AsSpan(slot));
-
-            return;
-        }
-
-        value.CopyTo(_uniforms.AsSpan(slot));
-    }
-
-    /// <summary>
-    /// Whether the reflected uniform at this byte offset is a <c>float4x4</c>.
-    ///
-    /// Matched on the offset because that is what a caller's slot is. Two uniforms cannot share an
-    /// offset in a block sized from those same offsets, so the first match is the only match.
-    /// </summary>
-    private static bool IsMatrix4x4At(D3D11PipelineState pipeline, int offset)
-    {
-        var uniforms = pipeline.Reflection.Uniforms;
-
-        for (var index = 0; index < uniforms.Count; index++)
-        {
-            var uniform = uniforms[index];
-
-            if (uniform.Offset == offset)
-                return uniform.Type == Shaders.UniformType.Matrix4x4;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Writes a row-major 4x4 as the column-major bytes the constant registers expect.
-    ///
-    /// An index permutation rather than <c>Matrix4x4.Transpose</c>, so the value's interpretation
-    /// never depends on how the caller's <c>Span&lt;byte&gt;</c> happens to be aligned - the
-    /// abstraction's contract is bytes, and reinterpreting them as a struct would make alignment a
-    /// correctness requirement that nothing states.
-    /// </summary>
-    private static void Transpose4x4Into(ReadOnlySpan<byte> source, Span<byte> destination)
-    {
-        var mat = MemoryMarshal.Read<Matrix4x4>(source);
-        mat.Transpose();
-        MemoryMarshal.Write(destination, in mat);
+        else
+            pipeline.DrawUniforms.Write(_uniforms, offset, value);
     }
 
     public void SetVertexBuffer(int slot, IBuffer buffer, int strideBytes, int offsetBytes = 0)
@@ -353,10 +306,10 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
     ///
     /// Used for explicit target changes and when a new command buffer restores the back buffer.
     /// </summary>
-    private void ApplyTargetAndViewport(D3D11RenderTarget? d3dTarget)
+    private void ApplyTargetAndViewport(D3D11RenderTarget? d3DTarget)
     {
-        var colorView = d3dTarget is null ? _swapchain.ColorView : d3dTarget.ColorView;
-        var depthView = d3dTarget is null ? _swapchain.DepthView : d3dTarget.DepthView;
+        var colorView = d3DTarget is null ? _swapchain.ColorView : d3DTarget.ColorView;
+        var depthView = d3DTarget is null ? _swapchain.DepthView : d3DTarget.DepthView;
 
         if (colorView is null)
         {
@@ -371,9 +324,9 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
         views[0] = colorView;
         _device.Context->OMSetRenderTargets(1, views, depthView);
 
-        _target = d3dTarget;
-        _targetWidth = d3dTarget?.ColorTexture.Width ?? _swapchain.Width;
-        _targetHeight = d3dTarget?.ColorTexture.Height ?? _swapchain.Height;
+        _target = d3DTarget;
+        _targetWidth = d3DTarget?.ColorTexture.Width ?? _swapchain.Width;
+        _targetHeight = d3DTarget?.ColorTexture.Height ?? _swapchain.Height;
 
         // D3D11 rejects both calls with no target bound, so whatever was last set has to be re-applied
         // here. NanoVG depends on this: it binds a target, sets a uniform and draws, without ever
@@ -615,7 +568,7 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
 
         var context = _device.Context;
 
-        UploadUniforms();
+        UploadUniforms(pipeline);
         BindResources();
         BindVertexStreams(pipeline);
 
@@ -713,28 +666,48 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
     }
 
     /// <summary>
-    /// Uploads the block as a whole constant buffer and binds it to slot 0 of both stages.
+    /// Uploads the draw block, and the pass block if it changed, and binds them to slots 0 and 1 of both stages.
     ///
     /// Both, not one, and that is a property of the shaders rather than a guess: the shader compiler
-    /// merges both stages' uniforms into a single <c>cbuffer _Global : register(b0)</c> with the same
+    /// merges both stages' loose uniforms into a single <c>cbuffer _Global : register(b0)</c> with the same
     /// members and packoffsets in the vertex and pixel HLSL of every bundle in this tree - checked by
     /// diffing the two member lists - so one buffer serves both, and a uniform only the pixel stage
     /// reads would be stale if only the vertex slot were bound.
     /// The cached DEFAULT buffer uses UpdateSubresource; the smoke benchmark compares mapped writes.
     /// </summary>
-    private void UploadUniforms()
+    private void UploadUniforms(D3D11PipelineState pipeline)
     {
-        if (_uniforms.Length == 0)
+        var usesPass = pipeline.PassUniforms.Size != 0;
+
+        if (_uniforms.Length == 0 && !usesPass)
             return;
 
-        var block = _uniformBlock!;
+        if (_uniforms.Length != 0)
+            Upload(_uniformBlock!);
+
+        if (usesPass && _passDirty)
+        {
+            Upload(_passBlock);
+            _passDirty = false;
+        }
+
+        var buffers = stackalloc ID3D11Buffer*[UniformBlocks.Count];
+        buffers[UniformBlocks.Draw] = _uniforms.Length == 0 ? null : _uniformBlock!.Buffer;
+        buffers[UniformBlocks.Pass] = _passBlock.Buffer;
+        var count = usesPass ? 2u : 1u;
+        _device.Context->VSSetConstantBuffers(0, count, buffers);
+        _device.Context->PSSetConstantBuffers(0, count, buffers);
+    }
+
+    private void Upload(UniformBlock block)
+    {
         ref var buffer = ref block.Buffer;
 
         if (buffer is null)
         {
             var desc = new D3D11_BUFFER_DESC
             {
-                ByteWidth = (uint)_uniforms.Length,
+                ByteWidth = (uint)block.Bytes.Length,
                 Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
                 BindFlags = D3D11Flags.BindConstantBuffer,
             };
@@ -748,13 +721,8 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
             UniformBufferCreationCount++;
         }
 
-        fixed (byte* data = _uniforms)
+        fixed (byte* data = block.Bytes)
             _device.Context->UpdateSubresource((ID3D11Resource*)buffer, 0, null, data, 0, 0);
-
-        var buffers = stackalloc ID3D11Buffer*[1];
-        buffers[0] = buffer;
-        _device.Context->VSSetConstantBuffers(0, 1, buffers);
-        _device.Context->PSSetConstantBuffers(0, 1, buffers);
     }
 
     /// <summary>
@@ -860,6 +828,7 @@ internal sealed unsafe class D3D11CommandBuffer : ICommandBuffer
             D3D11Interop.Release(ref block.Buffer);
         }
 
+        D3D11Interop.Release(ref _passBlock.Buffer);
         _uniformBlocks.Clear();
         _uniformBlock = null;
         _uniforms = [];

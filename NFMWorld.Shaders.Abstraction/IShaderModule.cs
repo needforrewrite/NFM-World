@@ -16,7 +16,36 @@ public enum UniformType
     Int,
 }
 
-public readonly record struct UniformParam(string Name, int Offset, int SizeInBytes, UniformType Type);
+public readonly record struct UniformParam(
+    string Name,
+    int Offset,
+    int SizeInBytes,
+    UniformType Type,
+    int Block = UniformBlocks.Draw)
+{
+    /// <summary>What <c>ICommandBuffer.SetUniform</c> takes. In the draw block it is the offset itself.</summary>
+    public int Slot => Block << UniformBlocks.SlotShift | Offset;
+}
+
+/// <summary>The uniform blocks a program can declare. The number is the block's HLSL register.</summary>
+public static class UniformBlocks
+{
+    /// <summary>Loose uniforms. Uploaded for every draw.</summary>
+    public const int Draw = 0;
+
+    /// <summary><c>cbuffer PassUniforms</c>. Keeps its values across draws and pipelines, and is uploaded when written.</summary>
+    public const int Pass = 1;
+
+    public const int Count = 2;
+
+    internal const int SlotShift = 16;
+
+    /// <summary>The name the block has in the compiled shaders.</summary>
+    public static string NameOf(int block) => block == Pass ? "PassUniforms" : "_Global";
+
+    public static int BlockOf(int slot) => slot >> SlotShift;
+    public static int OffsetOf(int slot) => slot & (1 << SlotShift) - 1;
+}
 
 public readonly record struct ResourceBinding(string Name, int Slot);
 
@@ -73,7 +102,7 @@ public sealed class ShaderReflection
     /// semantic they are given; WGSL has no semantics at all, only <c>@location</c> numbers, and the
     /// caller's layout says <c>TEXCOORD4</c>. This is the table that bridges the two.
     /// </summary>
-    public IReadOnlyList<ShaderVertexInput> VertexInputs { get; init; } = Array.Empty<ShaderVertexInput>();
+    public IReadOnlyList<ShaderVertexInput> VertexInputs { get; init; } = [];
 }
 
 /// <summary>

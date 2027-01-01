@@ -71,6 +71,69 @@ internal static class Effects
         private set;
     }
 
+    /// <summary>Ground polys: the first draw to reach a pixel passes, and faces hide it.</summary>
+    public static IPipelineState GroundPolysPipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    /// <summary>Ground polys on sculpted terrain: no clip(), so covered pixels are rejected before shading.</summary>
+    public static IPipelineState GroundDrapePipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static IShaderModule GroundDrapeModule
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static GroundDrapeFullbrightParameters GroundDrapeParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static ShadowMapParameters GroundDrapeShadowMapParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static IShaderModule GroundFlatModule
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    /// <summary>The flat ground plane, filling in what the ground polys left.</summary>
+    public static IPipelineState GroundFlatPipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static IPipelineState GroundFlatPolyPipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static GroundFlatFullbrightParameters GroundFlatParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    public static ShadowMapParameters GroundFlatShadowMapParameters
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
     public static IPipelineState TerrainPipeline
     {
         get => CheckNotNull(field);
@@ -145,6 +208,13 @@ internal static class Effects
     }
 
     public static IPipelineState PolyPipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    /// <summary><see cref="PolyPipeline"/> for cars, which also keep earlier effects from showing in front of them.</summary>
+    public static IPipelineState PolyCarPipeline
     {
         get => CheckNotNull(field);
         private set;
@@ -233,6 +303,16 @@ internal static class Effects
     }
 
     public static IPipelineState ParticleDepthReadPipeline
+    {
+        get => CheckNotNull(field);
+        private set;
+    }
+
+    /// <summary>
+    /// <see cref="ParticleDepthReadPipeline"/> for the effects that cars cover even from behind. On flat ground car
+    /// faces are drawn first, so these skip the pixels they marked.
+    /// </summary>
+    public static IPipelineState ParticleBehindCarsPipeline
     {
         get => CheckNotNull(field);
         private set;
@@ -330,6 +410,26 @@ internal static class Effects
     private static readonly RasterizerStateDesc ScissorRasterizer =
         RasterizerStateDesc.Default with { CullMode = CullMode.None, ScissorTestEnabled = true };
 
+    // Stencil bits that start set and are cleared where something is drawn. Every test compares with 0, because the
+    // WebGPU backend does not pass on a reference value.
+    internal const int GroundVisible = 1;
+    private const int NoCar = 2;
+    private const int GroundPolyOpen = 4;
+
+    private static DepthStencilStateDesc Clearing(DepthStencilStateDesc state, int bits) => state with
+    {
+        StencilTestEnabled = true,
+        StencilPass = StencilOperation.Zero,
+        StencilWriteMask = bits,
+    };
+
+    internal static DepthStencilStateDesc Requiring(DepthStencilStateDesc state, int bit) => state with
+    {
+        StencilTestEnabled = true,
+        StencilFunction = CompareFunction.NotEqual,
+        StencilReadMask = bit,
+    };
+
     private static T CheckNotNull<T>(T? field)
     {
         return field ?? ThrowException();
@@ -346,6 +446,12 @@ internal static class Effects
         nameof(LineDepthReadPipeline),
         nameof(GroundModule),
         nameof(GroundPipeline),
+        nameof(GroundPolysPipeline),
+        nameof(GroundDrapePipeline),
+        nameof(GroundDrapeModule),
+        nameof(GroundFlatModule),
+        nameof(GroundFlatPipeline),
+        nameof(GroundFlatPolyPipeline),
         nameof(TerrainPipeline),
         nameof(TransparentTerrainPipeline),
         nameof(MountainsModule),
@@ -355,12 +461,14 @@ internal static class Effects
         nameof(PolyModule),
         nameof(PolyShadowModule),
         nameof(PolyPipeline),
+        nameof(PolyCarPipeline),
         nameof(PolyShadowPipeline),
         nameof(PolyDepthReadPipeline),
         nameof(PolyNoDepthPipeline),
         nameof(ParticleModule),
         nameof(ParticleOpaquePipeline),
         nameof(ParticleDepthReadPipeline),
+        nameof(ParticleBehindCarsPipeline),
         nameof(DebugLinePipeline),
         nameof(DebugGhostFillPipeline),
         nameof(Immediate3DOpaquePipeline),
@@ -429,8 +537,8 @@ internal static class Effects
 
         // ...and CullNone, because these elements never set a rasterizer state in the original
         // either: they inherited the CullNone the Sky left behind (it sets CullNone and never
-        // restores it), and the sky is drawn first every frame (RenderBucket.Sky). Now that the
-        // state is baked per pipeline rather than leaked, it has to be asked for. NFM's terrain
+        // restores it). Now that the state is baked per pipeline rather than leaked, it has to be
+        // asked for. NFM's terrain
         // geometry is two-sided, so culling it punches holes in whatever faces away from the
         // camera (e.g. the underside of the cloud polys) rather than rendering them.
         var groundRasterizerState = ScissorRasterizer;
@@ -445,7 +553,56 @@ internal static class Effects
                 PixelShader: GroundModule,
                 VertexLayouts: [PositionColorVertex.VertexLayout],
                 BlendState: BlendStateDesc.Opaque,
-                DepthStencilState: groundDepthState,
+                DepthStencilState: Clearing(groundDepthState, GroundVisible),
+                RasterizerState: groundRasterizerState
+            )
+        );
+        GroundPolysPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: GroundModule,
+                PixelShader: GroundModule,
+                VertexLayouts: [PositionColorVertex.VertexLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: Requiring(Clearing(groundDepthState, GroundVisible | GroundPolyOpen), GroundPolyOpen),
+                RasterizerState: groundRasterizerState
+            )
+        );
+        var groundDrape = GroundDrapeFullbright.Create();
+        GroundDrapeModule = Module(graphicsDevice, groundDrape.Vertex, groundDrape.Pixel, groundDrape.Reflection);
+        GroundDrapeParameters = groundDrape.Bind();
+        GroundDrapeShadowMapParameters = new ShadowMapParameters(groundDrape.Reflection);
+        GroundDrapePipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: GroundDrapeModule,
+                PixelShader: GroundDrapeModule,
+                VertexLayouts: [PositionColorVertex.VertexLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: Requiring(Clearing(groundDepthState, GroundVisible | GroundPolyOpen), GroundPolyOpen),
+                RasterizerState: groundRasterizerState
+            )
+        );
+
+        var groundFlat = GroundFlatFullbright.Create();
+        GroundFlatModule = Module(graphicsDevice, groundFlat.Vertex, groundFlat.Pixel, groundFlat.Reflection);
+        GroundFlatParameters = groundFlat.Bind();
+        GroundFlatShadowMapParameters = new ShadowMapParameters(groundFlat.Reflection);
+        GroundFlatPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: GroundFlatModule,
+                PixelShader: GroundFlatModule,
+                VertexLayouts: [PositionColorVertex.VertexLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: Requiring(Clearing(groundDepthState, GroundVisible), GroundVisible),
+                RasterizerState: groundRasterizerState
+            )
+        );
+        GroundFlatPolyPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: GroundFlatModule,
+                PixelShader: GroundFlatModule,
+                VertexLayouts: [PositionColorVertex.VertexLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: Requiring(Clearing(groundDepthState, GroundVisible | GroundPolyOpen), GroundPolyOpen),
                 RasterizerState: groundRasterizerState
             )
         );
@@ -456,7 +613,7 @@ internal static class Effects
                 PixelShader: GroundModule,
                 VertexLayouts: [PositionColorVertex.VertexLayout],
                 BlendState: BlendStateDesc.Opaque,
-                DepthStencilState: DepthStencilStateDesc.Default,
+                DepthStencilState: Clearing(DepthStencilStateDesc.Default, GroundVisible),
                 RasterizerState: groundRasterizerState
             )
         );
@@ -481,14 +638,14 @@ internal static class Effects
                 PixelShader: MountainsModule,
                 VertexLayouts: [PositionColorVertex.VertexLayout],
                 BlendState: BlendStateDesc.Opaque,
-                DepthStencilState: groundDepthState,
+                DepthStencilState: Clearing(groundDepthState, GroundVisible),
                 RasterizerState: groundRasterizerState
             )
         );
 
-        // Sky: the original FNA code set CullMode.None and DepthStencilState.None (test AND write
-        // disabled) - it's an unbounded background dome, drawn first, that should never occlude or
-        // be occluded by depth-tested geometry.
+        // Sky: drawn after the opaque scene, only where nothing solid covered the pixel. The original FNA code set
+        // CullMode.None and DepthStencilState.None (test AND write disabled) - it's an unbounded background dome
+        // that should never occlude or be occluded by depth-tested geometry.
         var sky = SkyFullbright.Create();
         SkyModule = Module(graphicsDevice, sky.Vertex, sky.Pixel, sky.Reflection);
         SkyParameters = sky.Bind();
@@ -498,7 +655,7 @@ internal static class Effects
                 PixelShader: SkyModule,
                 VertexLayouts: [PositionColorVertex.VertexLayout],
                 BlendState: BlendStateDesc.Opaque,
-                DepthStencilState: DepthStencilStateDesc.None,
+                DepthStencilState: Requiring(DepthStencilStateDesc.None, GroundVisible),
                 RasterizerState: ScissorRasterizer
             )
         );
@@ -524,7 +681,17 @@ internal static class Effects
                 PixelShader: PolyModule,
                 VertexLayouts: polyVertexLayouts,
                 BlendState: BlendStateDesc.NonPremultiplied,
-                DepthStencilState: DepthStencilStateDesc.Default,
+                DepthStencilState: Clearing(DepthStencilStateDesc.Default, GroundVisible | GroundPolyOpen),
+                RasterizerState: polyRasterizerState
+            )
+        );
+        PolyCarPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: PolyModule,
+                PixelShader: PolyModule,
+                VertexLayouts: polyVertexLayouts,
+                BlendState: BlendStateDesc.NonPremultiplied,
+                DepthStencilState: Clearing(DepthStencilStateDesc.Default, GroundVisible | NoCar | GroundPolyOpen),
                 RasterizerState: polyRasterizerState
             )
         );
@@ -584,6 +751,16 @@ internal static class Effects
                 VertexLayouts: [PositionColorVertex.VertexLayout],
                 BlendState: BlendStateDesc.NonPremultiplied,
                 DepthStencilState: DepthStencilStateDesc.Default with { DepthWriteEnabled = false },
+                RasterizerState: ScissorRasterizer
+            )
+        );
+        ParticleBehindCarsPipeline = graphicsDevice.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: ParticleModule,
+                PixelShader: ParticleModule,
+                VertexLayouts: [PositionColorVertex.VertexLayout],
+                BlendState: BlendStateDesc.NonPremultiplied,
+                DepthStencilState: Requiring(DepthStencilStateDesc.Default with { DepthWriteEnabled = false }, NoCar),
                 RasterizerState: ScissorRasterizer
             )
         );

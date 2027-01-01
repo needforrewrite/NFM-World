@@ -204,7 +204,7 @@ internal sealed class SkidMarks : IImmediateRenderElement, IDisposable
 
         var p = Effects.ParticleParameters;
 
-        cb.SetPipeline(Effects.ParticleDepthReadPipeline);
+        cb.SetPipeline(Effects.ParticleBehindCarsPipeline);
         cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
 
         p.World.SetValue(cb, Matrix.Identity);

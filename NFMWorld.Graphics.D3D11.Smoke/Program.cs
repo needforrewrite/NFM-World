@@ -229,7 +229,7 @@ internal static unsafe class Program
 
         try
         {
-            cb2.UpdateBuffer(staticBuffer, payload, 0);
+            cb2.UpdateBuffer(staticBuffer, payload);
         }
         catch (NotSupportedException)
         {
@@ -290,7 +290,7 @@ internal static unsafe class Program
 
         try
         {
-            NFMWorld.Graphics.IGraphicsDevice abstraction = device;
+            IGraphicsDevice abstraction = device;
             var abandoned = abstraction.AcquireCommandBuffer();
             abstraction.AbandonCommandBuffer(abandoned);
             abstraction.Submit(abstraction.AcquireCommandBuffer());
@@ -339,7 +339,7 @@ internal static unsafe class Program
 
         Report(
             "TARGET",
-            $"a cleared off-screen target reads back its clear colour (got "
+            "a cleared off-screen target reads back its clear colour (got "
             + $"{pixel[0]},{pixel[1]},{pixel[2]},{pixel[3]}, want 255,0,255,255)",
             pixel[0] == 255 && pixel[1] == 0 && pixel[2] == 255 && pixel[3] == 255
         );
@@ -434,28 +434,35 @@ internal static unsafe class Program
     /// </summary>
     private static void CheckUniformBlock(string name, D3D11PipelineState pipeline)
     {
-        var reflection = pipeline.Reflection;
+        for (var block = 0; block < UniformBlocks.Count; block++)
+            CheckUniformBlock(name, pipeline, block);
+    }
 
-        if (reflection.Uniforms.Count == 0)
+    private static void CheckUniformBlock(string name, D3D11PipelineState pipeline, int block)
+    {
+        var uniforms = pipeline.Reflection.Uniforms.Where(uniform => uniform.Block == block).ToArray();
+
+        if (uniforms.Length == 0)
             return;
 
-        var compiled = D3D11Reflector.ReflectUniformBlock(pipeline.VertexShader.VertexBytecode);
+        var blockName = UniformBlocks.NameOf(block);
+        var compiled = D3D11Reflector.ReflectUniformBlock(pipeline.VertexShader.VertexBytecode, blockName);
 
         if (compiled is null)
         {
-            Report("BUNDLE", $"{name}: the compiled vertex shader declares a _Global constant buffer", false);
+            Report("BUNDLE", $"{name}: the compiled vertex shader declares a {blockName} constant buffer", false);
 
             return;
         }
 
         var end = 0;
-        foreach (var uniform in reflection.Uniforms)
+        foreach (var uniform in uniforms)
             end = Math.Max(end, uniform.Offset + uniform.SizeInBytes);
         var padded = (end + 15) & ~15;
 
         Report(
             "BUNDLE",
-            $"{name}: compiled cbuffer size {compiled.Size} matches the reflection's {end}"
+            $"{name}: compiled {blockName} size {compiled.Size} matches the reflection's {end}"
             + (padded != end ? $" (or its 16-byte-padded {padded})" : ""),
             compiled.Size == end || compiled.Size == padded
         );
@@ -463,7 +470,7 @@ internal static unsafe class Program
         var mismatched = new List<string>();
         var missing = new List<string>();
 
-        foreach (var uniform in reflection.Uniforms)
+        foreach (var uniform in uniforms)
         {
             if (!compiled.Members.TryGetValue(uniform.Name, out var offset))
                 missing.Add(uniform.Name);
@@ -473,7 +480,7 @@ internal static unsafe class Program
 
         Report(
             "BUNDLE",
-            $"{name}: all {reflection.Uniforms.Count} reflected uniform offset(s) match the " + "compiled cbuffer's packoffsets",
+            $"{name}: all {uniforms.Length} reflected uniform offset(s) match the compiled {blockName}'s packoffsets",
             mismatched.Count == 0 && missing.Count == 0
         );
 
@@ -587,7 +594,7 @@ internal static unsafe class Program
         // columns, in the order they were uploaded.
         Report(
             "DRAW",
-            $"a textured quad samples its texture's two columns in order "
+            "a textured quad samples its texture's two columns in order "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]})",
             left[0] == 255 && left[1] == 0 && left[2] == 255 && right[0] == 255 && right[1] == 255 && right[2] == 0
         );
@@ -679,7 +686,7 @@ internal static unsafe class Program
 
         Report(
             "DRAW",
-            $"a +0.5 X translation moves the quad right rather than doubling it "
+            "a +0.5 X translation moves the quad right rather than doubling it "
             + $"(left quarter {left[0]}, right quarter {right[0]} - expected 0 then 128)",
             left[0] == 0 && right[0] == 128
         );
@@ -761,7 +768,7 @@ internal static unsafe class Program
         // thing that happened, and the pipeline is what the depth writes belong to.
         Report(
             "DEPTH",
-            $"a depth clear through a depth-write-disabled pipeline still clears "
+            "a depth clear through a depth-write-disabled pipeline still clears "
             + $"(centre pixel {pixel[0]},{pixel[1]},{pixel[2]},{pixel[3]})",
             pixel[3] == 255
         );
@@ -810,7 +817,7 @@ internal static unsafe class Program
         {
             Report(
                 "PRESENT",
-                $"a cleared frame reaches the swapchain (got "
+                "a cleared frame reaches the swapchain (got "
                 + $"{pixel[0]},{pixel[1]},{pixel[2]},{pixel[3]}, want 255,0,255,255)",
                 pixel[0] == 255 && pixel[1] == 0 && pixel[2] == 255 && pixel[3] == 255
             );
@@ -1473,6 +1480,26 @@ internal static unsafe class Program
 
             yield return new Bundle("GroundFullbright", ground.Vertex, ground.Pixel, ground.Reflection, [PositionColorLayout]);
 
+            var groundFlat = GroundFlatFullbright.Create();
+
+            yield return new Bundle(
+                "GroundFlatFullbright",
+                groundFlat.Vertex,
+                groundFlat.Pixel,
+                groundFlat.Reflection,
+                [PositionColorLayout]
+            );
+
+            var groundDrape = GroundDrapeFullbright.Create();
+
+            yield return new Bundle(
+                "GroundDrapeFullbright",
+                groundDrape.Vertex,
+                groundDrape.Pixel,
+                groundDrape.Reflection,
+                [PositionColorLayout]
+            );
+
             var mountains = MountainsFullbright.Create();
 
             yield return new Bundle(
@@ -1772,7 +1799,7 @@ internal static unsafe class Program
         // a smoothstep over a band instead is antisymmetric about its centre pixel, so its mean is
         // exactly 1/2 - the same letter drawn lighter and fading away slower on both sides.
         CheckFillEdgeProfile(Render(false, 48f, back: new ColorRgba(0f, 0f, 0f, 1f)), size);
-        var outlined = Render(true, fontSize, true, 10f, 1.5f, 1f);
+        var outlined = Render(true, fontSize, true, 10f);
 
         // The outline must not leave ink standing away from the glyph. A 1px band with its fade
         // reaches at most two pixels past the letter's own ink, so a dark pixel with no ink of the
@@ -1849,7 +1876,7 @@ internal static unsafe class Program
 
         Report(
             "MSDF",
-            $"the letter's edge stays antialiased against its outline "
+            "the letter's edge stays antialiased against its outline "
             + $"({stepped} of {edges} half-covered edge pixels off the letter-over-band value)",
             edges > 0 && stepped * 10 <= edges
         );
@@ -1865,7 +1892,7 @@ internal static unsafe class Program
             darkest = Math.Min(darkest, Value(outlined, size, x, y));
         Report(
             "MSDF",
-            $"the counter's outline is drawn opaquely, not as a translucent smear " + $"(darkest pixel {darkest})",
+            "the counter's outline is drawn opaquely, not as a translucent smear " + $"(darkest pixel {darkest})",
             darkest < 40
         );
     }
@@ -1937,7 +1964,7 @@ internal static unsafe class Program
         Console.WriteLine($"           {partial} edge pixels average {mean:0.0} of 255, {solid} solid, peak {deepest}");
         Report(
             "MSDF",
-            $"a glyph's edge fades under the fill's own profile, not a smoothstep "
+            "a glyph's edge fades under the fill's own profile, not a smoothstep "
             + $"({partial} edge pixels average {mean:0.0}, not 128) "
             + $"and its body is solid ({solid} pixels, peak {deepest})",
             partial > 40 && Math.Abs(mean - 128) > 12 && solid > 1000 && deepest == 255
@@ -1958,7 +1985,7 @@ internal static unsafe class Program
 
         Report(
             "MSDF",
-            $"the counter's outline meets its fill with no seam between them "
+            "the counter's outline meets its fill with no seam between them "
             + $"({gaps} seam pixels over four subpixel pens{(gaps > 0 ? ", at " + string.Join(" ", first) : "")})",
             gaps == 0
         );
@@ -2040,7 +2067,7 @@ internal static unsafe class Program
         Report(
             "MSDF",
             "the outline band stops at its own width rather than covering the whole quad "
-            + $"(left column and bottom row stay background)",
+            + "(left column and bottom row stay background)",
             leftClear && bottomClear
         );
         Console.WriteLine($"           ink spans x {minX}..{maxX}, y {minY}..{maxY} of {size}");
@@ -2100,7 +2127,7 @@ internal static unsafe class Program
         );
         Report(
             "MSDF",
-            $"an outline leaves the letter's body as the fill drew it " + $"({over} of {body} move by more than 20)",
+            "an outline leaves the letter's body as the fill drew it " + $"({over} of {body} move by more than 20)",
             over == 0 && body > 0
         );
     }
@@ -2247,7 +2274,7 @@ internal sealed unsafe class SmokeWindow : IDisposable
             (uint)WS.WS_EX_OVERLAPPEDWINDOW,
             className,
             className,
-            (uint)WS.WS_POPUP,
+            WS.WS_POPUP,
             0,
             0,
             width,

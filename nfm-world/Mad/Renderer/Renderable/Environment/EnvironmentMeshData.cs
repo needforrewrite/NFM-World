@@ -5,6 +5,9 @@ namespace NFMWorld;
 
 internal sealed record EnvironmentMeshData(PositionColorVertex[] Vertices, uint[] Indices)
 {
+    /// <summary>Triangles in the bottom layer after draping, or -1 when unknown.</summary>
+    public int LayerSplitTriangles { get; init; } = -1;
+
     internal sealed class BeachCells
     {
         private readonly Dictionary<(int, int), List<(Vector4 A, Vector4 B, Vector4 C, Vector4 D)>> _cells = [];
@@ -113,9 +116,13 @@ internal sealed record EnvironmentMeshData(PositionColorVertex[] Vertices, uint[
 
         var points = new List<Vector3>();
         var local = new List<(Vector3 Point, uint Index)>();
+        var half = Indices.Length / 2;
+        var split = -1;
 
         for (int i = 0; i < Indices.Length; i += 3)
         {
+            if (i == half)
+                split = indices.Count / 3;
             var a = Vertices[Indices[i]];
             var b = Vertices[Indices[i + 1]];
             var c = Vertices[Indices[i + 2]];
@@ -156,7 +163,7 @@ internal sealed record EnvironmentMeshData(PositionColorVertex[] Vertices, uint[
             }
         }
 
-        return new(vertices.ToArray(), indices.ToArray());
+        return new(vertices.ToArray(), indices.ToArray()) { LayerSplitTriangles = split };
     }
 
     public static EnvironmentMeshData Prepare(Rad3dPoly[] polygons, CancellationToken token = default)

@@ -121,7 +121,7 @@ public class FixFlare : IDisposable, IImmediateRenderElement
         cb.UpdateBuffer(_vertexBuffer, MemoryMarshal.AsBytes(_verts.AsSpan()));
 
         var p = Effects.ParticleParameters;
-        cb.SetPipeline(Effects.ParticleDepthReadPipeline);
+        cb.SetPipeline(Effects.ParticleBehindCarsPipeline);
         cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
         cb.SetIndexBuffer(_indexBuffer);
         p.World.SetValue(cb, _visual.MatrixWorld);

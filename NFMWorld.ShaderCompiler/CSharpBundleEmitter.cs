@@ -225,7 +225,7 @@ public static class CSharpBundleEmitter
             {
                 var member = MemberName(stage.Stage);
                 var sources = sourcesByStage.TryGetValue(stage.Stage, out var s) ? s : null;
-                sb.Line($"new ShaderStageSources(");
+                sb.Line("new ShaderStageSources(");
 
                 using (sb.Indent())
                 {
@@ -277,7 +277,8 @@ public static class CSharpBundleEmitter
                 foreach (var block in program.UniformBlocks)
                 foreach (var member in block.Members)
                     sb.Line(
-                        $"new(\"{member.Name}\", {member.Offset}, {member.SizeBytes}, UniformType.{MapUniformType(member)}),"
+                        $"new(\"{member.Name}\", {member.Offset}, {member.SizeBytes}, UniformType.{MapUniformType(member)}"
+                        + (block.Binding == 0 ? ")," : $", {block.Binding}),")
                     );
             }
 
@@ -422,7 +423,7 @@ public static class CSharpBundleEmitter
                 sb.Line("foreach (var uniform in reflection.Uniforms)");
                 sb.Line("{");
                 using (sb.Indent())
-                    sb.Line("if (uniform.Name == name) return uniform.Offset;");
+                    sb.Line("if (uniform.Name == name) return uniform.Slot;");
                 sb.Line("}");
                 sb.Line("return -1;");
             }

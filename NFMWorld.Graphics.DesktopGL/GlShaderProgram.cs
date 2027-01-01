@@ -21,9 +21,6 @@ namespace NFMWorld.Graphics.DesktopGL;
 /// </summary>
 internal sealed class GlUniformBlock
 {
-    /// <summary>The block's binding point, as passed to <c>glUniformBlockBinding</c>.</summary>
-    internal uint Binding { get; }
-
     /// <summary>The size in bytes the driver gave the block, which is what a UBO has to be.</summary>
     internal int DataSize { get; }
 
@@ -34,9 +31,8 @@ internal sealed class GlUniformBlock
     /// </summary>
     internal IReadOnlyDictionary<string, int> MemberOffsets { get; }
 
-    internal GlUniformBlock(uint binding, int dataSize, IReadOnlyDictionary<string, int> memberOffsets)
+    internal GlUniformBlock(int dataSize, IReadOnlyDictionary<string, int> memberOffsets)
     {
-        Binding = binding;
         DataSize = dataSize;
         MemberOffsets = memberOffsets;
     }
@@ -54,10 +50,10 @@ internal sealed class GlShaderProgram : IDisposable
     internal uint Handle { get; }
 
     /// <summary>
-    /// The <c>_Global</c> uniform block, or null when neither stage declares one (the particle
-    /// shader has no uniforms at all, for example).
+    /// The program's uniform blocks, indexed and bound by <see cref="NFMWorld.Shaders.UniformBlocks"/> number.
+    /// Null for one neither stage declares.
     /// </summary>
-    internal GlUniformBlock? UniformBlock { get; }
+    internal IReadOnlyList<GlUniformBlock?> UniformBlocks { get; }
 
     /// <summary>
     /// Each reflected texture's sampler-uniform location, indexed the same as
@@ -145,7 +141,11 @@ internal sealed class GlShaderProgram : IDisposable
                 _gl.DeleteShader(pixelShader);
         }
 
-        UniformBlock = ResolveUniformBlock(reflection);
+        UniformBlocks =
+        [
+            ResolveUniformBlock(reflection, Shaders.UniformBlocks.Draw),
+            ResolveUniformBlock(reflection, Shaders.UniformBlocks.Pass)
+        ];
         TextureLocations = ResolveTextureLocations(reflection);
         (AttributeLocations, AttributeLocationSpans) = ResolveAttributeLocations();
         SamplerUniformCount = CountSamplerUniforms();
@@ -195,34 +195,36 @@ internal sealed class GlShaderProgram : IDisposable
     }
 
     /// <summary>
-    /// Finds the merged <c>_Global</c> block, assigns it a binding point, and reads back the size
-    /// and member offsets the driver chose.
-    ///
-    /// The reflection's block name comes from the HLSL cbuffer, which the ES pass keeps as
-    /// <c>_Global</c>, so the lookup is by that name. A program with no block returns null: the
-    /// particle shader's reflection has no uniforms, and looking up a block that is not there
-    /// would be a silent <c>GL_INVALID_INDEX</c>.
+    /// Finds a uniform block, binds it to the point of the same number, and reads back the size and
+    /// member offsets the driver chose. Returns null for a block the program does not have.
     /// </summary>
-    private GlUniformBlock? ResolveUniformBlock(ShaderReflection reflection)
+    private GlUniformBlock? ResolveUniformBlock(ShaderReflection reflection, int block)
     {
-        if (reflection.Uniforms.Count == 0)
-            return null;
-
-        var blockName = "_Global";
+        var blockName = Shaders.UniformBlocks.NameOf(block);
         var index = _gl.GetUniformBlockIndex(Handle, blockName);
+
+        if (reflection.Uniforms.All(uniform => uniform.Block != block))
+        {
+            // Nothing would be uploaded for it, and a strict driver drops such a program's draws.
+            if (index != InvalidIndex)
+            {
+                throw new InvalidOperationException(
+                    $"The linked program has a uniform block named '{blockName}' that the reflection does not declare."
+                );
+            }
+
+            return null;
+        }
 
         if (index == InvalidIndex)
         {
             throw new InvalidOperationException(
-                $"The reflection declares {reflection.Uniforms.Count} uniform(s) but the linked program "
+                "The reflection declares uniforms in it but the linked program "
                 + $"has no uniform block named '{blockName}'. The reflection and the compiled GLSL disagree."
             );
         }
 
-        // Binding 0 is free here because this program owns its own block; the command buffer
-        // rebinds the UBO to the same point before each upload.
-        const uint binding = 0;
-        _gl.UniformBlockBinding(Handle, index, binding);
+        _gl.UniformBlockBinding(Handle, index, (uint)block);
 
         var size = _gl.GetActiveUniformBlock(Handle, index, UniformBlockPName.DataSize);
         var active = _gl.GetActiveUniformBlock(Handle, index, UniformBlockPName.ActiveUniforms);
@@ -260,7 +262,7 @@ internal sealed class GlShaderProgram : IDisposable
             }
         }
 
-        return new GlUniformBlock(binding, size, offsets);
+        return new GlUniformBlock(size, offsets);
     }
 
     /// <summary>

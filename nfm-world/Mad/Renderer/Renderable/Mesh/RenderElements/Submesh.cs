@@ -14,10 +14,8 @@ public class Submesh : IInstancedRenderElement, IDisposable
     private readonly IBuffer _vertexBuffer;
     private readonly IBuffer _indexBuffer;
 
-    private readonly int _vertexCount;
     private readonly int _triangleCount;
     private readonly Mesh _supermesh;
-    private readonly IGraphicsDevice _graphicsDevice;
 
     public Submesh(
         PolyType polyType,
@@ -27,8 +25,8 @@ public class Submesh : IInstancedRenderElement, IDisposable
         ReadOnlySpan<uint> indices
     )
     {
+        int vertexCount = default;
         _supermesh = supermesh;
-        _graphicsDevice = graphicsDevice;
         PolyType = polyType;
 
         var vertexBytes = MemoryMarshal.AsBytes(vertices);
@@ -43,7 +41,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
             indexBytes
         );
 
-        _vertexCount = vertices.Length;
+        vertexCount = vertices.Length;
         _triangleCount = indices.Length / 3;
     }
 
@@ -60,7 +58,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
         // wins over the overlay mode so an editor flag can never leak into a cascade.
         //
         // The pipeline is selected on its own because IPipelineState is a common type across all
-        // four; the *parameters* are not, since CreateShadowMap is a separate program with its own
+        // five; the *parameters* are not, since CreateShadowMap is a separate program with its own
         // reflection and therefore its own generated struct. So they are picked after the branch
         // below, where the shadow pass has already returned.
         var isShadowPass = lighting?.IsCreateShadowMap == true;
@@ -69,6 +67,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
             (true, _) => Effects.PolyShadowPipeline,
             (_, PolyOverlayMode.DepthRead) => Effects.PolyDepthReadPipeline,
             (_, PolyOverlayMode.NoDepth) => Effects.PolyNoDepthPipeline,
+            _ when !_supermesh.IsStagePiece => Effects.PolyCarPipeline,
             _ => Effects.PolyPipeline,
         };
 
@@ -79,23 +78,13 @@ public class Submesh : IInstancedRenderElement, IDisposable
 
         if (isShadowPass)
         {
-            // CreateShadowMapVS transforms by the cascade's *light* camera, not the view camera: the
-            // shadow map holds the depths the sun sees, and the main pass re-projects each pixel with
-            // that same LightViewProj to compare against them. (The pre-migration Submesh.Render
-            // swapped the camera here the same way.) Feeding it the view camera instead puts unrelated
-            // depths in the map, and that comparison then simply never triggers - i.e. no shadows.
-            // It reads only View/Projection and the per-instance world matrix, none of the Basic
-            // technique's uniforms - hence the early return rather than a shared parameter tail.
-            var lightCamera = lighting!.CascadeLightCamera!;
-            var shadow = Effects.PolyShadowParameters;
-            shadow.View.SetValue(cb, lightCamera.ViewMatrix);
-            shadow.Projection.SetValue(cb, lightCamera.ProjectionMatrix);
+            // Everything the shadow program reads is in the pass block.
             cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount, instanceCount: instanceCount);
 
             return;
         }
 
-        // All three of these are the Basic technique, so they share one program - and one
+        // All of these are the Basic technique, so they share one program - and one
         // parameter type, which is what lets them be selected by a single switch expression here.
         var p = _supermesh.OverlayMode switch
         {
@@ -105,10 +94,7 @@ public class Submesh : IInstancedRenderElement, IDisposable
         };
         using var mainSubmitProfile = FrameProfile.Measure(FrameProfilePhase.MeshMainSubmit);
 
-        p.View.SetValue(cb, camera.ViewMatrix);
-        p.Projection.SetValue(cb, camera.ProjectionMatrix);
-        p.ViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
-        p.SnapColor.SetValue(cb, World.Snap);
+        // Values every draw shares are written by MeshPass.Write.
         p.IsFullbright.SetValue(cb, PolyType is PolyType.BrakeLight or PolyType.Light or PolyType.ReverseLight && World.LightsOn);
         p.UseBaseColor.SetValue(cb, PolyType is PolyType.Glass or PolyType.CGround);
         p.StageSpeedColors.SetValue(
@@ -119,14 +105,6 @@ public class Submesh : IInstancedRenderElement, IDisposable
             && World.SpeedColors
         );
         p.BaseColor.SetValue(cb, PolyType is PolyType.CGround ? (Vector3)World.GroundColor : GlassColor());
-        p.SkyColor.SetValue(cb, World.Sky.Snap(World.Snap));
-        p.GroundColor.SetValue(cb, World.GroundColor.Snap(World.Snap));
-        p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
-        p.FogDistance.SetValue(cb, World.FadeFrom);
-        p.FogLogDensity.SetValue(cb, World.FogLogDensity);
-        p.EnvironmentLight.SetValue(cb, new Vector2(World.BlackPoint, World.WhitePoint));
-        p.LightDirection.SetValue(cb, World.LightDirection);
-        p.CameraPosition.SetValue(cb, camera.Position);
         p.Alpha.SetValue(cb, PolyType is PolyType.Glass && World.TransparentGlass ? 0.7f : 1f);
         p.Expand.SetValue(cb, _supermesh.Expand);
         p.RandomFloat.SetValue(cb, URandom.Single());
@@ -150,14 +128,8 @@ public class Submesh : IInstancedRenderElement, IDisposable
             p.BaseColor.SetValue(cb, Color3.FromHSB(hsb0, hsb1, hsb2));
         }
 
-        // Shadow-map depth bias - the shader's own default (0.0005) is an order of magnitude too
-        // large for the light cameras' depth range (Near 50 / Far 1000000 normalizes to ~d/1e6, so
-        // 0.0005 already means ~500 world units of occlusion) and leaves almost everything lit.
-        // Every pre-migration consumer of Poly.fx set this same value (see LineMesh/Ground/Mountains).
-        p.DepthBias.SetValue(cb, 0.00005f);
-
         using (FrameProfile.Measure(FrameProfilePhase.ShadowBindings))
-            lighting?.SetShadowMapParameters(cb, Effects.PolyShadowMapParameters);
+            lighting?.BindShadowMaps(cb, Effects.PolyShadowMapParameters);
 
         cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _triangleCount, instanceCount: instanceCount);
     }

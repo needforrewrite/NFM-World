@@ -42,6 +42,31 @@ namespace NFMWorld.Library.Test
         }
 
         [TestMethod]
+        public void CompareGroundLast_DrawsOnlySolidFacesBeforeTheGround()
+        {
+            SortKey[] expected =
+            [
+                SortKey.Create(RenderBucket.Ground),
+                SortKey.Create(RenderBucket.GroundPolys, SortKey.Clouds),
+                SortKey.Create(RenderBucket.Mountains),
+                SortKey.Create(RenderBucket.StagePieces),
+                SortKey.Create(RenderBucket.Cars),
+                SortKey.Create(RenderBucket.GroundPolys),
+                SortKey.Create(RenderBucket.GroundPolys, SortKey.GroundPlane),
+                SortKey.Create(RenderBucket.Sky),
+                SortKey.Create(RenderBucket.StagePieces, SortKey.Outlines),
+                SortKey.Create(RenderBucket.StagePieces, SortKey.Translucent),
+                SortKey.Create(RenderBucket.Dust),
+                SortKey.Create(RenderBucket.Cars, SortKey.Outlines),
+                SortKey.Create(RenderBucket.Cars, SortKey.Translucent)
+            ];
+            var sorted = expected.Order().ToList();
+            CollectionAssert.AreNotEqual(expected, sorted);
+            sorted.Sort(SortKey.CompareGroundLast);
+            CollectionAssert.AreEqual(expected, sorted);
+        }
+
+        [TestMethod]
         public void GroundHeightChangesInvalidateCachedStageInstances()
         {
             using var device = new RecordingDevice();
@@ -269,8 +294,14 @@ namespace NFMWorld.Library.Test
                 Assert.IsTrue(instanceCount * InstanceData.Stride <= buffer.SizeInBytes);
                 Counts.Add(instanceCount);
                 LastBuffer = buffer;
-                LastData = MemoryMarshal.Cast<byte, InstanceData>(buffer.Data.AsSpan(0, instanceCount * InstanceData.Stride))
-                    .ToArray();
+                LastData = [.. MemoryMarshal.Cast<byte, InstanceData>(
+                    buffer.Data.AsSpan(
+                        0,
+                        instanceCount
+                        * InstanceData
+                            .Stride
+                    )
+                )];
             }
         }
 
@@ -364,5 +395,13 @@ namespace NFMWorld
     public sealed class Lighting
     {
         public Camera? CascadeLightCamera;
+    }
+
+    // The real one needs the game's shaders.
+    internal static class MeshPass
+    {
+        public static void Write(ICommandBuffer cb, Camera camera, Lighting? lighting)
+        {
+        }
     }
 }

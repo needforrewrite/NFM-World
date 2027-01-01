@@ -235,7 +235,9 @@ void VS_ApplyFog(
 	color = color * float3(f, f, f) + FogColor * float3(1.0 - f, 1.0 - f, 1.0 - f);
 }
 
+#ifndef MESH_PASS_UNIFORMS
 float4x4 LightViewProj0;
+#endif
 #if SM6
 Texture2D ShadowMap0 : register(t0);
 SamplerState ShadowMapSampler0 : register(s0);
@@ -251,7 +253,9 @@ sampler ShadowMapSampler0 = sampler_state
     AddressV = Clamp;
 };
 #endif
+#ifndef MESH_PASS_UNIFORMS
 float4x4 LightViewProj1;
+#endif
 #if SM6
 Texture2D ShadowMap1 : register(t1);
 SamplerState ShadowMapSampler1 : register(s1);
@@ -267,7 +271,9 @@ sampler ShadowMapSampler1 = sampler_state
     AddressV = Clamp;
 };
 #endif
+#ifndef MESH_PASS_UNIFORMS
 float4x4 LightViewProj2;
+#endif
 #if SM6
 Texture2D ShadowMap2 : register(t2);
 SamplerState ShadowMapSampler2 : register(s2);
@@ -291,9 +297,11 @@ sampler ShadowMapSampler2 = sampler_state
 // acne disappears, no further.
 // NOTE: if DepthBias is also set from host/C# code, that value overrides this
 // default — lower it there too.
+#ifndef MESH_PASS_UNIFORMS
 float DepthBias = 0.0005f;
 float NumCascades = 3;
 float3 LightDirection;
+#endif
 
 float CascadeShadow(
     float4 worldPos,
