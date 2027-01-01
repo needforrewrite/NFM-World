@@ -33,6 +33,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     internal readonly Sparks Sparks;
     internal readonly FixFlare FixFlare;
     private readonly MeshedGameObject[] _wheels;
+    private readonly Vector3 _skinOffset;
+    protected override Vector3 ModelOffset => _skinOffset;
     private CarEffect? _trail;
     private CarEffect? _wreck;
 
@@ -98,6 +100,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         GlassDamage = new GlassDamage(this);
 
         Car = car;
+        _skinOffset = new Vector3(0, CarSkins.GroundOffset(car), 0);
         _wheels = [.. car.Rad.RenderWheels
             .Select(wheel => new WheelMeshBuilder(wheel, car.Rad.Rims).BuildGameObject(this))];
 

@@ -68,6 +68,46 @@ public class CarSkinsTests
     }
 
     [TestMethod]
+    [DataRow(30, 2, -13)]
+    [DataRow(10, 2, 13)]
+    [DataRow(20, 2, 0)]
+    [DataRow(20, 12, -10)]
+    public void GroundOffset_AlignsSkinWheelBottomsWithoutMovingPhysics(int height, int y, int expected)
+    {
+        const string wheels = "w(-39,2,72,11,17,20)\nw(39,2,72,11,-17,20)\nw(-39,2,-84,0,17,20)\nw(39,2,-84,0,-17,20)\n";
+        var stock = RadParser.ParseRad(wheels);
+        var art = RadParser.ParseRad(wheels.Replace(",2,", $",{y},").Replace(",20)", $",{height})"));
+        var car = new BackendCar(CarPaint.CreateInstance(CarSkins.Combine(stock, art)), 0, 0, 0, true);
+        var position = car.Position;
+        var key = GameplayIdentity.Model(car.Rad);
+
+        var offset = CarSkins.GroundOffset(car);
+
+        Assert.AreEqual(expected, offset);
+        foreach (var wheel in car.Rad.RenderWheels)
+            Assert.AreEqual(car.GroundAt, wheel.Ground + offset);
+        Assert.AreEqual(position, car.Position);
+        Assert.AreEqual(key, GameplayIdentity.Model(car.Rad));
+        CollectionAssert.AreEqual(stock.Wheels, car.CollisionWheels.ToArray());
+        Assert.AreEqual(0, CarSkins.GroundOffset(new BackendCar(stock, 0, 0, 0, true)));
+    }
+
+    [TestMethod]
+    public void GroundOffset_UsesTheLowestSkinWheelIncludingExtraWheels()
+    {
+        var stock = RadParser.ParseRad(
+            "w(-39,2,72,11,17,20)\nw(39,2,72,11,-17,20)\nw(-39,2,-84,0,17,20)\nw(39,2,-84,0,-17,20)\n"
+        );
+        var art = RadParser.ParseRad(
+            "w(-39,2,72,11,17,10)\nw(39,2,72,11,-17,10)\nw(-39,2,-84,0,17,10)\nw(39,2,-84,0,-17,10)\nw(45,2,-84,0,-17,40)\n"
+        );
+        var car = new BackendCar(CarSkins.Combine(stock, art), 0, 0, 0, true);
+
+        Assert.AreEqual(-26, CarSkins.GroundOffset(car));
+        Assert.AreEqual(car.GroundAt, art.Wheels[4].Ground + CarSkins.GroundOffset(car));
+    }
+
+    [TestMethod]
     public void EveryShippedSkin_LoadsOnItsCar()
     {
         Color3?[] colors =

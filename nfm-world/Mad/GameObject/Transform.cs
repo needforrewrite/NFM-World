@@ -17,7 +17,9 @@ public abstract class Transform : ITransform
     private TransformState _localState;
     private Matrix _localMatrix;
     private float _localScale = 1;
+    private Vector3 _modelOffset;
     protected virtual float UniformScale => 1;
+    protected virtual Vector3 ModelOffset => default;
     private Transform? _matrixParent;
     private ulong _parentMatrixVersion;
     private ulong _matrixVersion;
@@ -59,8 +61,10 @@ public abstract class Transform : ITransform
     {
         // Only stationary local poses are independent of render alpha.
         var stationary = Position == PreviousState.Position && SameRotation(Rotation, PreviousState.Rotation);
+        var modelOffset = ModelOffset;
         var localChanged = !stationary
                            || _localScale != UniformScale
+                           || _modelOffset != modelOffset
                            || !_hasLocalMatrix
                            || Position != _localState.Position
                            || !SameRotation(Rotation, _localState.Rotation);
@@ -73,6 +77,9 @@ public abstract class Transform : ITransform
             _localScale = UniformScale;
             if (_localScale != 1)
                 _localMatrix = Matrix.CreateScale(_localScale) * _localMatrix;
+            _modelOffset = modelOffset;
+            if (_modelOffset != default)
+                _localMatrix = Matrix.CreateTranslation(_modelOffset) * _localMatrix;
             _localState = new TransformState(Position, Rotation);
             _hasLocalMatrix = stationary;
         }
