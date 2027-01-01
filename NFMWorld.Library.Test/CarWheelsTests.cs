@@ -1,4 +1,3 @@
-using System.Numerics;
 using FixedMathSharp;
 using NFMWorld.PhysicsFS;
 using NFMWorldLibrary;
@@ -40,6 +39,17 @@ public class CarWheelsTests
             new[] { contact.Keyx[0], contact.Keyx[1], contact.Keyx[2], contact.Keyx[3] }
         );
         Assert.AreEqual(rad.Wheels[4].Ground, car.GroundAt);
+    }
+
+    [TestMethod]
+    public void RimSlots_SkipZeroSizeWithoutRenumberingVisibleRims()
+    {
+        var mixed = LayeredWheels.Replace("50,50,50,17,20", "50,50,50,0,0");
+        var slot = CarWheels.RimSlots(RadParser.ParseRad(mixed)).Single();
+        Assert.AreEqual(CarPaint.SlotCount + 1, slot.Slot);
+
+        var rimless = mixed.Replace("215,190,105,21,-20", "215,190,105,0,0");
+        Assert.AreEqual(0, CarWheels.RimSlots(RadParser.ParseRad(rimless)).Count);
     }
 
     [TestMethod]

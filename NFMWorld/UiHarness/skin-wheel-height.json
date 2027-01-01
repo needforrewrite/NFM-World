@@ -1,0 +1,19 @@
+{
+  "view": "local-race",
+  "scene": true,
+  "gamemode": "nfmm/pvp",
+  "car": "nfmm/leadoxide",
+  "skin": "NFM 1",
+  "opponents": 0,
+  "width": 1280,
+  "height": 720,
+  "scale": 1,
+  "output": "../../.git/sx-skin-wheel-height",
+  "steps": [
+    { "action": "wait-state", "path": "CurrentStage._carVisuals.Count", "min": 1 },
+    { "action": "assert-state", "path": "CurrentStage._carVisuals[0].Value.Car.Rad.SkinWheels.Length", "value": 4 },
+    { "action": "assert-state", "path": "CurrentStage._carVisuals[0].Value._skinOffset.Y", "not": 0 },
+    { "action": "print-state", "path": "CurrentStage._carVisuals[0].Value._skinOffset.Y" },
+    { "action": "frames", "value": 10, "capture": "skin-wheel-height" }
+  ]
+}

@@ -29,5 +29,7 @@ public enum ModerationActionKind : byte
     TransferAsset = 20,
     LockAsset = 21,
     UnlockAsset = 22,
-    RemoveAvatar = 23
+    RemoveAvatar = 23,
+    HwidBan = 24,
+    HwidUnban = 25
 }

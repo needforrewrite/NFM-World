@@ -4,6 +4,7 @@ using NFMWorld.Reactor;
 using NFMWorld.Reactor.Sx;
 using NFMWorld.UI.Components;
 using NFMWorld.UI.ViewModels;
+using NFMWorldLibrary.Util;
 using SignalsDotnet;
 
 namespace NFMWorld.UI.Routes;
@@ -276,9 +277,41 @@ public static partial class GarageView
                         backgroundColor: new Color((byte)color.R.Value, (byte)color.G.Value, (byte)color.B.Value)
                     )
                 ),
-                SignUi.Heading(() => control.Header ?? "", 17)
+                SignUi.Heading(() => control.Header ?? "", 17, () => Sx.Styles(flexGrow: 1, flexShrink: 1, minWidth: 0)),
+                control.Color is { } state && control.SetColor is { } setColor
+                    ? HexField(state, setColor) : null
             ]
         );
+
+    private static Node HexField(HsbColorState state, Action<Color3> setColor)
+    {
+        var draft = new Signal<string?>((string?)null);
+        var input = EditorControls.Field(
+            () => draft.Value ?? $"#{state.R.Value:X2}{state.G.Value:X2}{state.B.Value:X2}",
+            value =>
+            {
+                var hex = value.Trim().TrimStart('#');
+
+                if (hex.Length != 6 || !hex.All(char.IsAsciiHexDigit))
+                {
+                    draft.Value = value;
+
+                    return;
+                }
+
+                var rgb = Convert.FromHexString(hex);
+                draft.Value = null;
+                setColor(new(rgb[0], rgb[1], rgb[2]));
+            },
+            minWidth: 80,
+            onSubmit: FocusManager.ClearFocus,
+            style: () => Sx.Styles(width: 84, flexShrink: 0)
+        );
+        input.Name = "Garage hex color";
+        input.Unfocused += () => draft.Value = null;
+
+        return input;
+    }
 
     private static Node[] CosmeticControlContent(GarageControl control, Actions actions)
     {

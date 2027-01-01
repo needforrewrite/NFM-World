@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using NFMWorldLibrary.Anticheat;
@@ -20,6 +22,7 @@ public sealed class FakeGuard(string buildId = "v0.0.0-1", byte seed = 1, byte r
     public string? UnavailableReason => null;
     public GuardFlags Flags { get; set; }
     public ulong MemoryKey { get; init; } = 0x9E37_79B9_7F4A_7C15;
+    public string Hwid { get; set; } = "AAAA";
 
     public byte[] Prove(string purpose, ReadOnlySpan<byte> message)
         => HMACSHA256.HashData(
@@ -71,6 +74,64 @@ public sealed class FakeGuard(string buildId = "v0.0.0-1", byte seed = 1, byte r
     public byte[] SealAsset(ReadOnlySpan<byte> plain) => Seal("nfmw/asset/v1", plain);
 
     public byte[]? OpenAsset(ReadOnlySpan<byte> data) => Open("nfmw/asset/v1", data);
+
+    public bool MatchHwid(string stored, string current)
+    {
+        if (string.IsNullOrEmpty(stored) || string.IsNullOrEmpty(current))
+            return false;
+        if (!TryBlocks(stored, out var a) || !TryBlocks(current, out var b))
+            return stored == current;
+
+        Span<bool> present = stackalloc bool[4];
+        Span<bool> matched = stackalloc bool[4];
+
+        foreach (var block in b)
+        {
+            var type = (int)(block & 3);
+            present[type] = true;
+            if (a.Contains(block))
+                matched[type] = true;
+        }
+
+        if (!matched[0])
+            return false;
+
+        var categories = 0;
+        var hits = 0;
+
+        for (var i = 0; i < 4; i++)
+        {
+            if (present[i])
+                categories++;
+            if (matched[i])
+                hits++;
+        }
+
+        return hits == categories || hits >= 3;
+    }
+
+    private static bool TryBlocks(string value, out uint[] blocks)
+    {
+        blocks = [];
+
+        try
+        {
+            var bytes = Base64Url.DecodeFromChars(value);
+
+            if (bytes.Length == 0 || bytes.Length % 4 != 0 || bytes.Length > 96)
+                return false;
+
+            blocks = new uint[bytes.Length / 4];
+            for (var i = 0; i < blocks.Length; i++)
+                blocks[i] = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(i * 4, 4));
+
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
 
     private ChaCha20Poly1305 Cipher(string info)
         => new(HKDF.DeriveKey(HashAlgorithmName.SHA256, _replayKey, 32, info: Encoding.UTF8.GetBytes(info)));

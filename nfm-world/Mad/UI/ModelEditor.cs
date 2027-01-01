@@ -246,6 +246,15 @@ public partial class ModelEditorPhase : BasePhase
 
         foreach (var category in new[] { "cars", "stage", "wheels" })
         {
+            if (OperatingSystem.IsBrowser())
+            {
+                const string root = "data/models/user/";
+                foreach (var file in VFS.EnumerateFiles(root + category, "*.rad", SearchOption.AllDirectories))
+                    modelList.Add(file[root.Length..].Replace('\\', '/'));
+
+                continue;
+            }
+
             var categoryPath = Path.Combine(userModelsPath, category);
 
             if (!Directory.Exists(categoryPath))
@@ -692,14 +701,13 @@ public partial class ModelEditorPhase : BasePhase
         if (string.IsNullOrWhiteSpace(name))
             return "Enter a model name.";
 
+        name = name.Trim().Replace('\\', '/');
+
+        if (!EditorAssetPath.IsValid(name))
+            return "Enter a relative model path such as nfm1/ts.";
+
         var category = CategoryFor(type);
-        var userPath = $"./data/models/user/{category}";
-        Directory.CreateDirectory(userPath);
-
-        var filePath = Path.Combine(userPath, name + ".rad");
-
-        if (File.Exists(filePath))
-            return $"A model named '{Path.GetFileName(filePath)}' already exists.";
+        var filePath = $"./data/models/user/{category}/{name}.rad";
 
         string radContent;
 
@@ -725,7 +733,21 @@ public partial class ModelEditorPhase : BasePhase
             radContent = type == ModelEditorTab.ModelTypeEnum.Wheel ? CreateWheelTemplate() : CreateEmptyRadFile();
         }
 
-        WriteModelText(filePath, radContent);
+        try
+        {
+            if (OperatingSystem.IsBrowser())
+                VFS.WriteAllBytesAtomic(filePath, Encoding.UTF8.GetBytes(radContent), overwrite: false);
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+                using var writer = new StreamWriter(File.Open(filePath, FileMode.CreateNew, FileAccess.Write));
+                writer.Write(radContent);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return ex.Message;
+        }
 
         // Load the new model
         LoadModel(filePath, openInNewTab);

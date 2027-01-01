@@ -13,6 +13,10 @@
 {
     <p><a asp-page="/Admin/SavedAssets" asp-route-userId="@target.Id">View saved assets</a></p>
 }
+@if (target.Hwid is not null)
+{
+    <p><a asp-page="/Moderation/Hwid" asp-route-id="@target.Id">Accounts with the same hardware</a></p>
+}
 
 @if (Model.Status is { } status)
 {
@@ -27,6 +31,7 @@
         <div><dt>Muted</dt><dd>@(target.IsMuted(DateTimeOffset.UtcNow) ? $"Until {target.MutedUntil}" : "No")</dd></div>
         <div><dt>Deletion requested</dt><dd>@(target.DeletionRequestedAt?.UtcDateTime.ToString("yyyy-MM-dd") ?? "—")</dd></div>
         <div><dt>Deleted</dt><dd>@(target.IsDeleted ? "Yes" : "No")</dd></div>
+        <div><dt>HWID</dt><dd>@if (target.Hwid is { } hwid) { <a asp-page="/Moderation/Hwid" asp-route-id="@target.Id"><code>@hwid</code></a> } else { <span>—</span> }</dd></div>
     </dl>
 </section>
 

@@ -1,5 +1,3 @@
-using System.Numerics;
-using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Util;
@@ -275,6 +273,58 @@ internal sealed class CosmeticIcon(CosmeticItem item) : View
         Shape(color, points);
     }
 
+    private void Explosion(Color fire)
+    {
+        var tyre = new Color(19, 24, 38);
+        var steel = new Color(161, 186, 218);
+        var glass = new Color(196, 237, 255);
+        var body = new Color(229, 64, 46);
+        var center = new Vector2(0.5f, 0.57f);
+
+        void Wheel(float x, float y, float radius)
+        {
+            var hub = new Vector2(x, y);
+            Disc(tyre, hub, radius);
+            Disc(steel, hub, radius * 0.57f);
+            Disc(tyre, hub, radius * 0.23f);
+        }
+
+        Star(Mix(fire, body, 0.6f), center, 0.4f, 10, 0.44f);
+        Star(fire, center, 0.32f, 9, 0.53f, -70);
+        Star(new Color(255, 242, 165), center, 0.22f, 7, 0.5f);
+
+        Shape(
+            tyre,
+            new(0.03f, 0.49f),
+            new(0.21f, 0.45f),
+            new(0.34f, 0.29f),
+            new(0.45f, 0.33f),
+            new(0.34f, 0.63f),
+            new(0.06f, 0.58f)
+        );
+        Shape(glass, new(0.25f, 0.46f), new(0.35f, 0.33f), new(0.41f, 0.36f), new(0.36f, 0.48f));
+        Shape(body, new(0.05f, 0.49f), new(0.38f, 0.48f), new(0.32f, 0.61f), new(0.06f, 0.56f));
+        Shape(
+            tyre,
+            new(0.6f, 0.39f),
+            new(0.72f, 0.35f),
+            new(0.83f, 0.45f),
+            new(0.97f, 0.43f),
+            new(0.96f, 0.56f),
+            new(0.68f, 0.65f)
+        );
+        Shape(glass, new(0.64f, 0.41f), new(0.71f, 0.38f), new(0.8f, 0.46f), new(0.67f, 0.5f));
+        Shape(body, new(0.65f, 0.53f), new(0.95f, 0.45f), new(0.94f, 0.54f), new(0.7f, 0.62f));
+        Wheel(0.18f, 0.58f, 0.09f);
+        Wheel(0.84f, 0.58f, 0.09f);
+        Wheel(0.74f, 0.17f, 0.1f);
+        Wheel(0.23f, 0.84f, 0.075f);
+        Shape(body, new(0.08f, 0.2f), new(0.26f, 0.25f), new(0.21f, 0.33f));
+        Shape(steel, new(0.37f, 0.05f), new(0.48f, 0.1f), new(0.44f, 0.23f));
+        Shape(steel, new(0.82f, 0.33f), new(0.96f, 0.2f), new(0.93f, 0.31f));
+        Shape(body, new(0.74f, 0.78f), new(0.9f, 0.88f), new(0.79f, 0.92f));
+    }
+
     private void Wreck(WastedStyle style)
     {
         var color = Tint(0, new Color(255, 140, 40));
@@ -290,9 +340,7 @@ internal sealed class CosmeticIcon(CosmeticItem item) : View
 
                 break;
             case WastedStyle.Explosion:
-                Star(Mix(color, new Color(120, 20, 10), 0.4f), center, 0.46f, 11, 0.62f);
-                Star(color, center, 0.36f, 11, 0.6f, -74);
-                Star(new Color(255, 236, 150), center, 0.2f, 9, 0.6f);
+                Explosion(color);
 
                 break;
             case WastedStyle.ShortCircuit:

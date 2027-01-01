@@ -453,7 +453,7 @@ public partial class StageEditorPhase
 
             // Check if clicking a gizmo handle first
 
-            if (ActiveTab is { ActivePieceId: >= 0 } tab)
+            if (_preferences.ShowGizmo && ActiveTab is { ActivePieceId: >= 0 } tab)
             {
                 var pivot = (Vector3)ComputeSelectionCentroid();
                 Debug.UpdateGizmoHover(
@@ -467,7 +467,7 @@ public partial class StageEditorPhase
                 );
             }
 
-            if (_gizmoHovered != GizmoAxis.None && ActiveTab != null)
+            if (_preferences.ShowGizmo && _gizmoHovered != GizmoAxis.None && ActiveTab != null)
             {
                 var piece = ActiveTab.ActivePieceId >= 0
                     ? ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId)

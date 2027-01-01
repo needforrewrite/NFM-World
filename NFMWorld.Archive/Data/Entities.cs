@@ -65,6 +65,14 @@ public sealed class User
     public string? AvatarContentType { get; set; }
     public DateTimeOffset? AvatarUpdatedAt { get; set; }
 
+    /// <summary>Last hardware fingerprint reported by the game client; Base64Url blocks.</summary>
+    public string? Hwid { get; set; }
+
+    /// <summary>First block of <see cref="Hwid"/> (the CPU), indexed so matching never scans every user.</summary>
+    public string? HwidCpu { get; set; }
+
+    public DateTimeOffset? HwidUpdatedAt { get; set; }
+
     public void ClearAvatar()
     {
         AvatarHash = null;
@@ -89,6 +97,30 @@ public sealed class User
     /// <summary>An erased account keeps its row as a tombstone; it is never offered as a person.</summary>
     [NotMapped]
     public bool IsDeleted => DeletedAt is not null;
+}
+
+/// <summary>
+/// A hardware fingerprint ban. Kept separate from account bans so removing an account ban does
+/// not lift the hardware ban, and vice versa. Matching uses the guard's fuzzy matcher.
+/// </summary>
+public sealed class HwidBan
+{
+    public int Id { get; set; }
+
+    public required string Hwid { get; set; }
+
+    /// <summary>First block of <see cref="Hwid"/> (the CPU), indexed for candidate lookup.</summary>
+    public required string HwidCpu { get; set; }
+
+    public string? Reason { get; set; }
+
+    public int? ActorUserId { get; set; }
+    public string? ActorName { get; set; }
+
+    public int? TargetUserId { get; set; }
+    public string? TargetName { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>

@@ -91,13 +91,6 @@ public sealed partial class ModelEditorView
     private readonly Signal<Vector2?>[] _gizmoFaces =
         [.. Enumerable.Range(0, 6).Select(_ => new Signal<Vector2?>(null))];
 
-    public enum GizmoTarget
-    {
-        Wheel,
-        Box,
-        Attachment
-    }
-
     private readonly Signal<GizmoTarget> _gizmoTarget = new(GizmoTarget.Wheel);
     private int _gizmoAxis = -1;
 
@@ -118,15 +111,6 @@ public sealed partial class ModelEditorView
     private long _rimApplyDue;
     private ModelEditorTab? _rimApplyTab;
 
-    private sealed class LiveEditorTicker(ModelEditorView view) : View
-    {
-        protected override void GameTick()
-        {
-            base.GameTick();
-            view.TickLiveEdits();
-        }
-    }
-
     private readonly List<TextSnapshot> _undoHistory = [];
     private readonly List<TextSnapshot> _redoHistory = [];
     private bool _historySuspended;
@@ -135,31 +119,11 @@ public sealed partial class ModelEditorView
     private CodeEditor? _codeEditor;
     private CodeEditor? _polygonEditor;
 
-    private sealed record TextSnapshot(string Text, IReadOnlyList<Selection> Selections);
-
     private const int MaxHistoryEntries = 200;
     private const long HistoryCoalesceMs = 700;
 
     private readonly Signal<ConfirmRequest?> _confirm = new(null);
     private readonly Signal<ErrorRequest?> _error = new(null);
-
-    private enum BottomTab
-    {
-        Controls,
-        Render,
-        Color,
-        Scale,
-        Wheels,
-        Stats,
-        Physics,
-        TestDrive
-    }
-
-    private sealed record ConfirmRequest(string Title, string Message, IReadOnlyList<ConfirmAction> Actions);
-
-    private sealed record ConfirmAction(string Label, Action Run);
-
-    private sealed record ErrorRequest(string Title, string Message, int? Line = null);
 
 
     private static readonly Styles BarStyle = new()
@@ -201,6 +165,68 @@ public sealed partial class ModelEditorView
         BorderColor = new Color(128, 170, 255, 45),
         ZIndex = 10,
     };
+
+    private const float BottomPanelHeight = 172;
+
+    private static readonly string[] TestDriveModes = ["Alone", "With other cars"];
+
+    private static readonly string[] EngineOptions =
+    [
+        "Normal Engine", "V8 Engine", "Retro Engine", "Power Engine",
+        "Diesel Engine", "Track Engine", "Rocket Engine"
+    ];
+
+    private static readonly string[] StatKeys =
+    [
+        "class", "name", "enginesignature",
+        "switsX", "switsY", "switsZ", "acelfX", "acelfY", "acelfZ",
+        "handb", "airs", "airc", "turn", "grip", "bounce", "simag", "moment",
+        "comprad", "push", "revpush", "lift", "revlift", "powerloss", "flipy",
+        "msquash", "clrad", "dammult", "maxmag", "dishandle", "outdam",
+        "turnradius", "roadgrip", "offroadgrip", "offtrackgrip"
+    ];
+
+    private const float GizmoAxisLength = 64f;
+    private const float GizmoFaceSize = 10f;
+
+    private static readonly Color[] GizmoColors = [new(235, 80, 80), new(80, 210, 120), new(80, 140, 255)];
+    private static readonly string[] GizmoAxisNames = ["x", "y", "z"];
+
+    public enum GizmoTarget
+    {
+        Wheel,
+        Box,
+        Attachment
+    }
+
+    private sealed class LiveEditorTicker(ModelEditorView view) : View
+    {
+        protected override void GameTick()
+        {
+            base.GameTick();
+            view.TickLiveEdits();
+        }
+    }
+
+    private sealed record TextSnapshot(string Text, IReadOnlyList<Selection> Selections);
+
+    private enum BottomTab
+    {
+        Controls,
+        Render,
+        Color,
+        Scale,
+        Wheels,
+        Stats,
+        Physics,
+        TestDrive
+    }
+
+    private sealed record ConfirmRequest(string Title, string Message, IReadOnlyList<ConfirmAction> Actions);
+
+    private sealed record ConfirmAction(string Label, Action Run);
+
+    private sealed record ErrorRequest(string Title, string Message, int? Line = null);
 
     /// <summary>The editor panels that dock over the left of the viewport (code and polygon).</summary>
     private Styles LeftPanelStyle => new()
@@ -1109,8 +1135,6 @@ public sealed partial class ModelEditorView
     }
 
     // ── Bottom controls ────────────────────────────────────────────────
-
-    private const float BottomPanelHeight = 172;
 
     private Node BottomPanel() => Sx.View(
         style: () => new Styles
@@ -2359,24 +2383,6 @@ public sealed partial class ModelEditorView
 
     // ── Stats & physics ────────────────────────────────────────────────
 
-    private static readonly string[] TestDriveModes = ["Alone", "With other cars"];
-
-    private static readonly string[] EngineOptions =
-    [
-        "Normal Engine", "V8 Engine", "Retro Engine", "Power Engine",
-        "Diesel Engine", "Track Engine", "Rocket Engine"
-    ];
-
-    private static readonly string[] StatKeys =
-    [
-        "class", "name", "enginesignature",
-        "switsX", "switsY", "switsZ", "acelfX", "acelfY", "acelfZ",
-        "handb", "airs", "airc", "turn", "grip", "bounce", "simag", "moment",
-        "comprad", "push", "revpush", "lift", "revlift", "powerloss", "flipy",
-        "msquash", "clrad", "dammult", "maxmag", "dishandle", "outdam",
-        "turnradius", "roadgrip", "offroadgrip", "offtrackgrip"
-    ];
-
     private static Dictionary<string, Signal<string>> CreateStatSignals()
     {
         var fields = new Dictionary<string, Signal<string>>(StringComparer.Ordinal);
@@ -3433,12 +3439,6 @@ public sealed partial class ModelEditorView
 
     // ── Wheel, collision box and attachment gizmo ──────────────────────
 
-    private const float GizmoAxisLength = 64f;
-    private const float GizmoFaceSize = 10f;
-
-    private static readonly Color[] GizmoColors = [new(235, 80, 80), new(80, 210, 120), new(80, 140, 255)];
-    private static readonly string[] GizmoAxisNames = ["x", "y", "z"];
-
     private Node TransformGizmoOverlay() => Sx.View(
         style: () => Sx.Styles(
             position: Position.Absolute,
@@ -4067,7 +4067,9 @@ public sealed partial class ModelEditorView
         if (name.Length == 0)
             name = Path.GetFileNameWithoutExtension(sourcePath).Trim();
 
-        if (!OwnedAssetImport.IsValidLocalFileName(name))
+        name = name.Replace('\\', '/');
+
+        if (!EditorAssetPath.IsValid(name))
         {
             ShowError("Import Model", "Enter a valid local model name.");
 

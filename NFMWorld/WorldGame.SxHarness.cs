@@ -146,7 +146,10 @@ public partial class WorldGame
                 config.GetProperty("gamemode").GetString()!,
                 config.TryGetProperty("options", out var options)
                     ? options.EnumerateObject().ToDictionary(option => option.Name, option => (object)option.Value.ToString())
-                    : []
+                    : [],
+                config.TryGetProperty("car", out var raceCar) ? raceCar.GetString()! : "nfmm/radicalone",
+                config.TryGetProperty("skin", out var raceSkin) ? raceSkin.GetString() : null,
+                config.TryGetProperty("opponents", out var opponents) ? opponents.GetInt32() : FreePlayRoster.MaxOpponents
             ),
             "race-hud" => new FixturePhase(() => RaceHudFixture(config)),
             "race-results" => new FixturePhase(RaceResultsFixture),
@@ -2973,7 +2976,13 @@ public partial class WorldGame
     }
 
     /// <summary>A free-play race of a gamemode with six bots. Needs <c>"scene": true</c>.</summary>
-    private static RacePhase LocalRaceFixture(string gamemode, Dictionary<string, object> options)
+    private static RacePhase LocalRaceFixture(
+        string gamemode,
+        Dictionary<string, object> options,
+        string car,
+        string? skin,
+        int opponents
+    )
     {
         var backend = IBackend.Backend;
         IBackend.Backend = new DummyBackend();
@@ -2981,7 +2990,9 @@ public partial class WorldGame
         IBackend.Backend = backend;
 
         var stage = GamemodeCatalog.Info(gamemode)?.Arena ?? "nfm1/1_introductory";
-        var players = FreePlayRoster.Create("nfmm/radicalone");
+        var players = FreePlayRoster.Create(car, opponentCount: opponents);
+        if (skin is not null)
+            players[0].Cosmetics!.Skin = skin;
         var factory = GamemodeFactory.Create(gamemode, options);
 
         return new RacePhase(

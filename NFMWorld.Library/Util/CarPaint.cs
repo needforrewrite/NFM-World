@@ -425,7 +425,8 @@ public static class CarPaint
                 source.RechargedStats
             )
             {
-                CollisionRadius = source.CollisionRadius
+                CollisionRadius = source.CollisionRadius,
+                SkinWheels = source.SkinWheels
             };
             CarWheels.CopyTo(source, instance, wheels);
             WheelSwap.Apply(instance, wheelAsset, wheels?.Colors);

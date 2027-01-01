@@ -458,6 +458,18 @@ public static class UiState
 
         /// <summary>False for the shop and the achievements, which are menus of their own.</summary>
         public bool ListingItems => InventoryTab.Value <= GarageInventoryTab.Wheels;
+        public Signal<GarageInventoryTab> ShopCategory { get; } = new(GarageInventoryTab.All);
+        public GarageInventoryTab ItemCategory => InventoryTab.Value == GarageInventoryTab.Shop
+            ? ShopCategory.Value : InventoryTab.Value;
+
+        public bool BrowsingItems => Page.Value == GaragePage.Inventory && ItemCategory <= GarageInventoryTab.Wheels;
+        public Signal<GarageControl?> ItemMenu { get; } = new((GarageControl?)null);
+        public Vector2 ItemMenuPosition { get; set; }
+        public Signal<GarageControl?> Inspection { get; } = new((GarageControl?)null);
+        public Signal<string> InspectionCar { get; } = new("");
+        public Signal<IReadOnlyList<string>> InspectionCars { get; } = new([]);
+        public Signal<int> InspectionIndex { get; } = new(0);
+        public Signal<float> InspectionZoom { get; } = new(1f);
         public Signal<string> InventoryStatus { get; } = new("");
 
         /// <summary>Empty while signed out.</summary>
@@ -468,10 +480,10 @@ public static class UiState
         public bool HasBodyColors => ColorSlots.Value.Count > 0;
         public bool EditingWheels => Section.Value == GarageCustomizeSection.Wheels;
 
-        public bool HasTabs => Page.Value == GaragePage.Colors ? OpenSlot.Value.Length == 0 : ListingItems;
+        public bool HasTabs => Page.Value == GaragePage.Colors ? OpenSlot.Value.Length == 0 : BrowsingItems;
 
         /// <summary>Whether the panel with the details and options stands beside the menu.</summary>
-        public bool ShowsItemPanel => Page.Value is GaragePage.Inventory or GaragePage.Colors;
+        public bool ShowsItemPanel => BrowsingItems || Page.Value == GaragePage.Colors;
 
         public bool ShowsPaintPresets => Page.Value == GaragePage.Colors
                                          && Section.Value == GarageCustomizeSection.Paint

@@ -275,11 +275,13 @@ public class CosmeticInventoryTests
 
         var mine = await Read(alice);
         Assert.IsTrue(mine["Cold Fire"].Owned);
+        Assert.IsNotNull(mine["Cold Fire"].UnlockedAt);
         Assert.AreEqual(50, mine["Cold Fire"].Progress);
         Assert.AreEqual(60, mine["Toxic Fire"].Progress);
         Assert.AreEqual(500, mine["Toxic Fire"].Threshold);
         Assert.AreEqual("Cars wasted: 500", mine["Toxic Fire"].Goal);
         Assert.IsFalse(mine["Toxic Fire"].Owned);
+        Assert.IsNull(mine["Toxic Fire"].UnlockedAt);
         Assert.AreEqual(0, (await Read(bob))["Toxic Fire"].Progress);
 
         using var anonymous = factory.CreateClient();

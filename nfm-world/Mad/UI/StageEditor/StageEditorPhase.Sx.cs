@@ -108,7 +108,7 @@ public partial class StageEditorPhase
 
     private void DismissPropertyDropdowns()
     {
-        if (GameSparker.UiRenderer?.ActiveRoot is View root)
+        if (GameSparker.UiRenderer?.ActiveRoot is { } root)
             Controls.DismissDropdowns(root, new Vector2(-1, -1));
     }
 
@@ -422,7 +422,7 @@ public partial class StageEditorPhase
                                     )
                                 }
                             ),
-                            MenuAction("Exit editor", "", RequestExit)
+                            MenuAction("Exit editor", "Esc", RequestExit)
                         },
                         "Edit" => new object[]
                         {
@@ -442,6 +442,7 @@ public partial class StageEditorPhase
                                 () => _showHotkeys.Value = !_showHotkeys.Value
                             ),
                             MenuAction(_showAiPaths ? "Hide AI paths" : "Show AI paths", "", () => _showAiPaths = !_showAiPaths),
+                            MenuAction(_preferences.ShowGizmo ? "Hide gizmo" : "Show gizmo", "H", ToggleGizmo),
                             MenuAction("Frame selection", "F", FrameSelection),
                             MenuAction("Go to start line", "Home", GoToStartLine),
                             MenuAction("Go to last checkpoint", "End", GoToLastCheckpoint)
@@ -1640,6 +1641,7 @@ public partial class StageEditorPhase
                 ("Left mouse", "Select / box select"),
                 ("Ctrl + left mouse", "Toggle selection"),
                 ("Shift + box select", "Add to selection"),
+                ("H", "Show / hide gizmo"),
                 ("Drag gizmo", "Move / rotate selection"),
                 ("Shift + gizmo", "Snap rotate 15° / toggle grid")
             ]
@@ -1672,7 +1674,8 @@ public partial class StageEditorPhase
                 ("Shift + mouse wheel", "Adjust height"),
                 ("R", "Reset rotation"),
                 ("G", "Toggle grid snap"),
-                ("Esc / right-click", "Cancel placement")
+                ("Esc / right-click", "Cancel placement"),
+                ("Esc", "Exit editor when idle")
             ]
         );
 
@@ -1757,11 +1760,12 @@ public partial class StageEditorPhase
     {
         _ = _uiRevision.Value;
 
-        if (ActiveTab is not { } tab)
+        if (ActiveTab is not { })
             return "";
 
         var snap = _snapEnabled ? "Snap: ON" : "Snap: OFF";
         var grid = _gridSnapEnabled ? $"Grid: {_gridSnapSize:0}" : "Grid: OFF";
+        var gizmo = _preferences.ShowGizmo ? "Gizmo: ON" : "Gizmo: OFF";
         var placement = PendingPart is not null
             ? $"  ·  Placing {ShortName(PendingPart!.FileName, PendingPart!.Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
             : _carried is { } carried
@@ -1784,7 +1788,7 @@ public partial class StageEditorPhase
         var island = _bottomTab == BottomTab.Ground && ActiveTab.Stage?.StageLoader.FlatIsland == true
             ? $"  ·  Island {IslandIndex(ActiveTab) + 1} (cyan outline)" : "";
 
-        return $"Cursor {cursor.X},{cursor.Y}  ·  {ActiveTab.ViewMode}  ·  {snap}  ·  {grid}{placement}{island}";
+        return $"Cursor {cursor.X},{cursor.Y}  ·  {ActiveTab.ViewMode}  ·  {snap}  ·  {grid}  ·  {gizmo}{placement}{island}";
     }
 
     private Node RightPanel()
@@ -2519,7 +2523,7 @@ public partial class StageEditorPhase
                 || starts.Length != Math.Max(1, tab.SelectedPieceIds.Count)
                 || starts.Any(entry => entry.Piece != primary && !tab.SelectedPieceIds.Contains(entry.Piece.Id)))
             {
-                starts = InspectedPieces(primary).Select(p => (p, p.PiecePlacement)).ToArray();
+                starts = [.. InspectedPieces(primary).Select(p => (p, p.PiecePlacement))];
                 pivot = starts.Length == 1 ? primary.Position : ComputeSelectionCentroid();
                 edits = null;
             }
@@ -3058,20 +3062,34 @@ public partial class StageEditorPhase
 
             e.StopPropagation();
             _preferences.Toggle(part);
-
-            try
-            {
-                _preferences.Save();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Logging.Warning($"Could not save the stage editor preferences: {ex.Message}");
-            }
-
+            SavePreferences();
             Touch();
         }
         }
     );
+
+    private void ToggleGizmo()
+    {
+        if (_gizmoDragging != GizmoAxis.None || _startingGridDrag != null)
+            return;
+
+        _preferences.ShowGizmo = !_preferences.ShowGizmo;
+        _gizmoHovered = _startingGridHovered = GizmoAxis.None;
+        SavePreferences();
+        Touch();
+    }
+
+    private void SavePreferences()
+    {
+        try
+        {
+            _preferences.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logging.Warning($"Could not save the stage editor preferences: {ex.Message}");
+        }
+    }
 
     private sealed class StarView(Func<bool> filled) : View
     {
@@ -3447,7 +3465,7 @@ public partial class StageEditorPhase
                 ),
                 EditorShow(
                     () => !_importingStageFile,
-                    () => new Node?[]
+                    () => new[]
                     {
                         OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT STAGE .TXT", OpenStageFilePicker),
                         OwnedAssetImport.Build(
@@ -3463,7 +3481,19 @@ public partial class StageEditorPhase
                                     return;
                                 var start = _newStageStartPartIndex
                                             > 0 ? _newStageStartPartOptions[_newStageStartPartIndex] : null;
-                                CreateEmptyStage(_newStageName, start);
+                                var name = _newStageName.Trim().Replace('\\', '/');
+
+                                if (!EditorAssetPath.IsValid(name))
+                                {
+                                    GameSparker.MessageWindow.ShowMessage(
+                                        "New Stage",
+                                        "Enter a relative stage path such as nfm1/ts."
+                                    );
+
+                                    return;
+                                }
+
+                                CreateEmptyStage(name, start);
                                 CloseNewStageDialog();
                             },
                             (label, submit) => Sx.View(
@@ -3475,9 +3505,9 @@ public partial class StageEditorPhase
                             )
                         )
                     },
-                () => ActionButton("CANCEL", CloseNewStageDialog)
-            )
-        ]
+                    () => ActionButton("CANCEL", CloseNewStageDialog)
+                )
+            ]
         );
 
     private void OpenStagePicker()
@@ -3647,7 +3677,7 @@ public partial class StageEditorPhase
 
     private StageLoader? SnapshotStage(StageEditorTab tab, string source)
     {
-        var id = "user/" + ConvertStageNameToFilename(tab.TabName);
+        var id = "user/" + (tab.StageFileName ?? ConvertStageNameToFilename(tab.TabName));
 
         try
         {

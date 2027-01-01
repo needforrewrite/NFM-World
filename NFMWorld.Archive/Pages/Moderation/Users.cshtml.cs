@@ -25,7 +25,8 @@ public sealed class UsersModel(ArchiveDbContext db) : ArchivePageModel(db)
         DateTimeOffset? DeletionEraseAt,
         bool Deleted,
         int AssetCount,
-        DateTimeOffset? LastSeenAt
+        DateTimeOffset? LastSeenAt,
+        bool HasHwid
     );
 
     public async Task<IActionResult> OnGetAsync(string? query, int? after)
@@ -58,7 +59,8 @@ public sealed class UsersModel(ArchiveDbContext db) : ArchivePageModel(db)
                     u.DeletionRequestedAt,
                     u.DeletedAt != null,
                     Db.Assets.Count(a => a.OwnerId == u.Id),
-                    u.LastSeenAt
+                    u.LastSeenAt,
+                    u.Hwid != null
                 )
             )
             .ToListAsync();

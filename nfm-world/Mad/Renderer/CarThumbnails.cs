@@ -370,12 +370,12 @@ internal static class CarThumbnails
 
     private static void RequestWheelModel(string key, Rad3d source)
     {
-        var wheels = source.Wheels.Where(wheel => wheel.Height != 0);
+        var wheels = source.RenderWheels.Where(wheel => wheel.Height != 0);
         var wheel = wheels.FirstOrDefault(wheel => wheel.Position.X >= 0);
         if (wheel.Height == 0)
             wheel = wheels.FirstOrDefault();
         if (wheel.Height == 0)
-            wheel = source.Wheels[0];
+            wheel = source.RenderWheels[0];
         Request(key, new WheelMeshBuilder(wheel, source.Rims).BuildModel());
     }
 
@@ -584,7 +584,7 @@ internal static class CarThumbnails
 
             try
             {
-                foreach (var wheel in rad.Wheels)
+                foreach (var wheel in rad.RenderWheels)
                     wheels.Add(new WheelMeshBuilder(wheel, rad.Rims).BuildGameObject(body));
                 foreach (var wheel in wheels)
                     wheel.Mesh.Cosmetics = Mesh.WheelCosmetics(cosmetics);

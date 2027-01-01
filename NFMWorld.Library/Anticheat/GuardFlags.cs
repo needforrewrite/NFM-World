@@ -17,7 +17,13 @@ public enum GuardFlags : ushort
     SyntheticInput = 512,
 
     /// <summary>A Windows library is hooked. Antivirus and overlays do this too.</summary>
-    SystemHook = 1024
+    SystemHook = 1024,
+
+    /// <summary>A known cheat or vulnerable kernel driver is loaded. Hardware monitors load some of them too.</summary>
+    KernelDriver = 2048,
+
+    /// <summary>A hypervisor or virtual machine was found. Cloud gaming and some Windows security features trigger it.</summary>
+    VirtualMachine = 4096
 }
 
 public static class GuardFlagsExtensions

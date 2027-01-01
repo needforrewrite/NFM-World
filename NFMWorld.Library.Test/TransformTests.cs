@@ -4,7 +4,6 @@ using NFMWorld.Interp;
 using NFMWorldLibrary;
 using NFMWorldLibrary.FixedMath;
 using NFMWorldLibrary.Util;
-using NFMWorldMath;
 
 namespace NFMWorld.Library.Test;
 
@@ -78,6 +77,49 @@ public class TransformTests
         Check(child, 0.5f);
     }
 
+    [TestMethod]
+    [DataRow(-13f)]
+    [DataRow(13f)]
+    [DataRow(0f)]
+    public void ModelOffset_MovesBodyAndWheelsWithoutChangingTheirPoses(float offset)
+    {
+        var body = new TestTransform
+        {
+            PositionWithoutInterpolation = new f64Vector3(10, 20, 30),
+            RotationWithoutInterpolation = Rotation(30, 15, 40)
+        };
+        var wheel = new TestTransform
+        {
+            Parent = body,
+            PositionWithoutInterpolation = new f64Vector3(5, 6, 7)
+        };
+        body.OnBeforeRender(0.5f);
+        wheel.OnBeforeRender(0.5f);
+        var bodyMatrix = body.MatrixWorld;
+        var wheelMatrix = wheel.MatrixWorld;
+        var bodyPose = body.PreviousState;
+        var wheelPose = wheel.PreviousState;
+
+        body.Offset = new Vector3(0, offset, 0);
+        body.OnBeforeRender(0.5f);
+        wheel.OnBeforeRender(0.5f);
+
+        var shift = Vector3.TransformNormal(body.Offset, bodyMatrix);
+        Assert.IsLessThan(0.0001f, Vector3.Distance(bodyMatrix.Translation + shift, body.MatrixWorld.Translation));
+        Assert.IsLessThan(0.0001f, Vector3.Distance(wheelMatrix.Translation + shift, wheel.MatrixWorld.Translation));
+        Assert.AreEqual(bodyPose.Position, body.Position);
+        Assert.AreEqual(bodyPose.Rotation, body.Rotation);
+        Assert.AreEqual(wheelPose.Position, wheel.Position);
+        Assert.AreEqual(bodyPose, body.PreviousState);
+        Assert.AreEqual(wheelPose, wheel.PreviousState);
+
+        body.Offset = default;
+        body.OnBeforeRender(0.5f);
+        wheel.OnBeforeRender(0.5f);
+        Assert.AreEqual(bodyMatrix, body.MatrixWorld);
+        Assert.AreEqual(wheelMatrix, wheel.MatrixWorld);
+    }
+
     private static void Check(TestTransform transform, float alpha)
     {
         var position = Interpolation.InterpolateCoord(
@@ -106,6 +148,8 @@ public class TransformTests
 
     private sealed class TestTransform : Transform
     {
+        public Vector3 Offset { get; set; }
+        protected override Vector3 ModelOffset => Offset;
         public override IReadOnlyList<ITransform> ChildTransforms => [];
     }
 }

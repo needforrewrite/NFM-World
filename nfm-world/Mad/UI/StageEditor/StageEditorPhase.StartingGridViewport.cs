@@ -1,4 +1,3 @@
-using Maxine.Extensions.Mathematics;
 using NFMWorld.Graphics;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -109,7 +108,7 @@ public partial class StageEditorPhase
             Debug.RenderGhosts(cb, _graphicsDevice, model, ghosts, activeCamera);
         }
 
-        if (HasStartingGridSelection(tab, grid))
+        if (_preferences.ShowGizmo && HasStartingGridSelection(tab, grid))
         {
             var axis = _startingGridDrag?.Axis ?? GizmoAxis.None;
             Debug.RenderGizmo(
@@ -164,7 +163,7 @@ public partial class StageEditorPhase
         var pivot = Vector3.Zero;
         var axisPixelsPerUnit = Vector2.Zero;
 
-        if (HasStartingGridSelection(tab, grid))
+        if (_preferences.ShowGizmo && HasStartingGridSelection(tab, grid))
         {
             pivot = StartingGridPivot(tab, grid);
             var metrics = Debug.ComputeGizmoMetrics(pivot, activeCamera);

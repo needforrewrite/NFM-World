@@ -5,7 +5,6 @@ using Maxine.Extensions;
 using NFMWorld.Accounts;
 using NFMWorld.Platform.SDL3;
 using NFMWorld.Sentry;
-using NFMWorld.UI.Components;
 using NFMWorld.Util;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
@@ -22,7 +21,7 @@ public partial class StageEditorPhase
     {
         // Create a new tab with empty stage
         var tab = new StageEditorTab();
-        tab.TabName = stageName;
+        tab.TabName = Path.GetFileName(stageName);
         tab.StageFileName = ConvertStageNameToFilename(stageName);
         tab.Stage = new EditorStage();
 
@@ -92,7 +91,7 @@ public partial class StageEditorPhase
     private string ConvertStageNameToFilename(string stageName)
     {
         // Convert to lowercase and replace spaces with underscores
-        return stageName.ToLower().Replace(' ', '_');
+        return stageName.Replace('\\', '/').ToLower().Replace(' ', '_');
     }
 
     /// <summary>
@@ -731,7 +730,7 @@ public partial class StageEditorPhase
             var result = await NFMWorldLibrary.Content.ContentCache.PrepareAsync(
                 NFMWorld.Gameplay.GarageController.ContentClient,
                 reference,
-                NFMWorldLibrary.Radpack.AssetKind.StagePiece,
+                AssetKind.StagePiece,
                 token
             );
 
@@ -746,9 +745,9 @@ public partial class StageEditorPhase
 
             // Keep the part in the library so it can be placed again while the stage is open.
 
-            if (NFMWorldLibrary.Radpack.RadpackReader.TryReadModel(
+            if (RadpackReader.TryReadModel(
                 reference,
-                NFMWorldLibrary.Radpack.RadpackType.TrackPiece,
+                RadpackType.TrackPiece,
                 out _
             ) is { } part)
             {
@@ -821,7 +820,7 @@ public partial class StageEditorPhase
             if (name.Length == 0)
                 name = Path.GetFileNameWithoutExtension(sourcePath).Trim();
 
-            if (!OwnedAssetImport.IsValidLocalFileName(name))
+            if (!EditorAssetPath.IsValid(name.Replace('\\', '/')))
                 throw new IOException("Enter a valid local stage name.");
 
             var source = await File.ReadAllTextAsync(sourcePath, _editorLoading.Token);
@@ -1119,8 +1118,7 @@ public partial class StageEditorPhase
                     else if (int.TryParse(key, out int legacyIdx) && legacyIdx >= 0 && legacyIdx < tab.ScenePieces.Count)
                     {
                         var legacyPiece = tab.ScenePieces.ByIndex(legacyIdx);
-                        if (!resolved.Contains(legacyPiece.Id))
-                            resolved.Add(legacyPiece.Id);
+                        resolved.Add(legacyPiece.Id);
                     }
                 }
 
@@ -1189,7 +1187,7 @@ public partial class StageEditorPhase
             tab.DeathZones.Clear();
             foreach (var zone in stageLoader.DeathZones)
                 tab.DeathZones.Add(new EditorDeathZone(zone) { Id = tab.GetNextDeathZoneId() });
-            tab.CampSpots = stageLoader.CampSpots.Select(spot => new EditorCampSpot(spot)).ToList();
+            tab.CampSpots = [.. stageLoader.CampSpots.Select(spot => new EditorCampSpot(spot))];
             tab.ActiveDeathZoneId = -1;
 
             // Add tab and activate it

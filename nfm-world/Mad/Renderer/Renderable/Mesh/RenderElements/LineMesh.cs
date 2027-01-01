@@ -14,6 +14,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
     private readonly IBuffer _lineIndexBuffer;
     private readonly int _lineTriangleCount;
     private readonly LineType _lineType;
+    private readonly bool _detached;
 
     public LineMesh(
         Mesh supermesh,
@@ -75,14 +76,21 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         return new(data, indices);
     }
 
-    internal LineMesh(Mesh supermesh, IGraphicsDevice graphicsDevice, Prepared prepared, LineType lineType)
+    internal LineMesh(
+        Mesh supermesh,
+        IGraphicsDevice graphicsDevice,
+        Prepared prepared,
+        LineType lineType,
+        bool detached = false
+    )
     {
+        _detached = detached;
         _lineType = lineType;
         var data = prepared.Vertices;
         var indices = prepared.Indices;
         var vertexBytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(data));
         var lineVertexBuffer = graphicsDevice.CreateBuffer(
-            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertexBytes.Length),
+            new BufferDesc(BufferKind.Vertex, detached ? BufferUsage.Dynamic : BufferUsage.Immutable, vertexBytes.Length),
             vertexBytes
         );
 
@@ -101,6 +109,9 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         _lineIndexBuffer = lineIndexBuffer;
         _lineTriangleCount = lineTriangleCount;
     }
+
+    internal void UpdateDetached(ICommandBuffer cb, ReadOnlySpan<LineMeshVertexAttribute> vertices)
+        => cb.UpdateBuffer(_lineVertexBuffer, MemoryMarshal.AsBytes(vertices));
 
     ~LineMesh()
     {
@@ -145,7 +156,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
                         && _supermesh.PolyFixState == 0;
         p.RoadMode.SetValue(cb, speedRoad ? 2f : _lineType == LineType.Colored ? 1f : 0f);
 
-        p.Expand.SetValue(cb, _supermesh.Expand);
+        p.Expand.SetValue(cb, !_detached && _supermesh.Expand);
         p.Darken.SetValue(cb, _supermesh.Darken);
         p.RandomFloat.SetValue(cb, URandom.Single());
         p.Alpha.SetValue(cb, 1.0f);
@@ -203,7 +214,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
 
         // Always written: the uniform block outlives the draw. A fix flash wins over the custom colour.
         var outline = _supermesh.PolyFixState == 0 ? cosmetics?.OutlineColor : null;
-        p.OutlineBase.SetValue(cb, outline is { } color ? ToVector(color, 1f) : Vector4.Zero);
+        p.OutlineBase.SetValue(cb, outline is { } color ? ToVector(color, _detached ? 2f : 1f) : Vector4.Zero);
 
         if (outline is not null)
         {

@@ -77,6 +77,7 @@ internal sealed partial class GarageController
     private readonly KeyboardNavigation _paintPresetNavigation = new();
 
     public BackendCar? CurrentCar => _backendCar;
+    internal BackendCar? PreviewCar => _inspectionCar ?? _backendCar;
 
     public GarageController(
         ObservableUnlimitedArray<BackendCar> sceneCars,
@@ -454,7 +455,11 @@ internal sealed partial class GarageController
             SetCosmeticCursor: SetCursor,
             CloseSlot: CloseSlot,
             ClickTile: ClickTile,
-            InventoryTab: SetInventoryTab,
+            Inspect: Inspect,
+            SelectInspectionCar: ShowInspectionCar,
+            CycleInspection: CycleInspection,
+            CloseInspection: CloseInspection,
+            InventoryTab: SelectItemCategory,
             PaintInteraction: active =>
             {
                 _painting = active;
@@ -540,6 +545,7 @@ internal sealed partial class GarageController
     /// <summary>Persists whatever paint is still pending. The host calls this when it closes the garage.</summary>
     public void End()
     {
+        CloseInspection();
         CarThumbnails.EndUse(this);
         _onlineGeneration++;
         _savedCarSession++;
@@ -589,6 +595,7 @@ internal sealed partial class GarageController
         if (UiState.Garage.Page.Value == page)
             return;
 
+        CloseInspection();
         LeaveInventory();
 
         FlushSaves();

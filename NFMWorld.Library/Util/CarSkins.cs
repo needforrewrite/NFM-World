@@ -9,7 +9,7 @@ namespace NFMWorldLibrary.Util;
 /// <summary>
 /// Alternate bodies for bundled cars, declared in the car's .rad as <c>skin(Name,skins/file.rad)</c>
 /// relative to <c>data/models</c>. A skin is a complete copy of the car with different visuals; only
-/// its polygons, colours, rims and wheel art are used.
+/// its polygons, colours, rims and visual wheel geometry are used.
 /// </summary>
 [PluginVisible]
 public static class CarSkins
@@ -95,15 +95,10 @@ public static class CarSkins
     /// <summary>The skin's looks on the source car; everything the simulation reads stays the source's.</summary>
     public static Rad3d Combine(Rad3d source, Rad3d art)
     {
-        var wheels = source.Wheels.ToArray();
-
-        for (var i = 0; i < wheels.Length && i < art.Wheels.Length; i++)
-            wheels[i] = wheels[i] with { Polys = art.Wheels[i].Polys, Rims = art.Wheels[i].Rims };
-
         return new Rad3d(
             art.Colors.ToArray(),
             source.Stats,
-            wheels,
+            source.Wheels,
             art.Rims,
             source.Boxes,
             art.Polys,
@@ -116,8 +111,22 @@ public static class CarSkins
             source.RechargedStats
         )
         {
-            CollisionRadius = source.MaxRadius
+            CollisionRadius = source.MaxRadius,
+            SkinWheels = art.Wheels
         };
+    }
+
+    /// <summary>Model-space Y offset that keeps a skin's wheel bottoms at the stock contact height.</summary>
+    public static int GroundOffset(BackendCar car)
+    {
+        if (car.Rad.SkinWheels is not { Length: > 0 } wheels)
+            return 0;
+
+        var ground = wheels[0].Ground;
+        for (var i = 1; i < wheels.Length; i++)
+            ground = Math.Max(ground, wheels[i].Ground);
+
+        return car.GroundAt - ground;
     }
 
     /// <summary>The source of a bundled car's skin, or null when the car declares no such skin.</summary>

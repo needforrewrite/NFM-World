@@ -20,6 +20,7 @@
             <tr>
                 <th scope="col">Id</th>
                 <th scope="col">Username</th>
+                <th scope="col">Hardware</th>
                 <th scope="col">Role</th>
                 <th scope="col">Banned</th>
                 <th scope="col">Muted</th>
@@ -33,6 +34,7 @@
                 <tr>
                     <td>@row.Id</td>
                     <td><a href="/moderation/user/@row.Id">@row.Username</a>@(row.Deleted ? " (deleted)" : "")</td>
+                    <td>@if (row.HasHwid) { <a asp-page="/Moderation/Hwid" asp-route-id="@row.Id">HWID</a> }</td>
                     <td>@row.Role</td>
                     <td>@(row.Banned ? "yes" : "")</td>
                     <td>@(row.Muted ? "yes" : "")</td>
