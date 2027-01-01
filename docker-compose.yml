@@ -58,8 +58,11 @@ services:
       # Announces each recorded time trial. Optional; point it at the asset webhook to share a channel.
       Archive__DiscordTimeTrialWebhookUrl: ${DISCORD_TIME_TRIAL_WEBHOOK_URL:-}
       Archive__PublicSiteUrl: ${ARCHIVE_SITE_URL:-}
-      TURNSTILE_SECRET: ${TURNSTILE_SECRET:?set TURNSTILE_SECRET in .env}
-      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:?set exact archive hostnames in .env}
+      # Sign-up and web sign-in are refused while the selected provider's settings are missing.
+      HUMAN_VERIFICATION: ${HUMAN_VERIFICATION:-turnstile}
+      ALTCHA_SECRET: ${ALTCHA_SECRET:-}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     ports:
       - "${ARCHIVE_HTTP_PORT:-8069}:8080"
     volumes:
