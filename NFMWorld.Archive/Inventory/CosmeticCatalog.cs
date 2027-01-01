@@ -191,6 +191,29 @@ public static class CosmeticCatalog
 
         yield return stonecold;
 
+        (string Car, string Name)[] nfm1Skins =
+        [
+            ("2000tornados", "Tornado Shark"), ("formula7", "Formula 7"), ("canyenaro", "Wow Caninaro"),
+            ("lescrab", "La Vita Crab"), ("nimi", "Nimi"), ("maxrevenge", "MAX Revenge"), ("leadoxide", "Lead Oxide"),
+            ("king", "EL KING"), ("radicalone", "Radical One"), ("drmonster", "DR Monstaa")
+        ];
+
+        foreach (var (car, name) in nfm1Skins)
+        {
+            var skin = Item(
+                "campaign:nfm1:skin:" + car,
+                "NFM 1 " + name,
+                Skin,
+                CosmeticEntitlements.SkinValue("nfmm/" + car, "NFM 1"),
+                "",
+                Rare,
+                CosmeticSource.Campaign
+            );
+            skin.CampaignKey = CampaignRewards.Nfm1;
+
+            yield return skin;
+        }
+
         yield return Item(
             "dev:trail",
             "Played with a Dev",

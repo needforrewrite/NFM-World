@@ -13,7 +13,8 @@ public class CosmeticPreviewPageTests
 {
     private static async Task<string> AdminPage(string previewUrl)
     {
-        using var factory = new ArchiveAppFactory { GamePreviewUrl = previewUrl };
+        using var factory = new ArchiveAppFactory();
+        factory.GamePreviewUrl = previewUrl;
         using var client = factory.CreateClient();
         var register = await client.PostAsJsonAsync("/auth/register", ArchiveAppFactory.Registration("boss"));
         var token = (await register.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
@@ -74,6 +75,26 @@ public class CosmeticPreviewPageTests
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/admin/cosmetics?handler=Wheel&hash={hash}");
         request.Headers.Add("Cookie", "nfmw_session=" + token);
         Assert.AreEqual(HttpStatusCode.NotFound, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [TestMethod]
+    public async Task StockSkin_ServesEverySeededSkin()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var skins = await scope.ServiceProvider.GetRequiredService<ArchiveDbContext>().CosmeticItems
+            .Where(i => i.Kind == NFMWorldLibrary.Cosmetics.CosmeticKind.Skin).Select(i => i.Value).ToListAsync();
+        Assert.HasCount(10, skins);
+
+        foreach (var skin in skins)
+        {
+            var parts = skin.Split('|');
+            var response = await client.GetAsync(
+                $"/assets/stock-skin?car={Uri.EscapeDataString(parts[0])}&name={Uri.EscapeDataString(parts[1])}"
+            );
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, skin);
+        }
     }
 
     [TestMethod]

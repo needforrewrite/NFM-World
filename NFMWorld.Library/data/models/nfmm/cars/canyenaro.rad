@@ -27,6 +27,7 @@ enginsignature(2)
 class(C)
 author(Omar Waly)
 desc(hogan rewish)
+skin(NFM 1,skins/nfm1/canyenaro.rad)
 
 div(19)
 shadow()

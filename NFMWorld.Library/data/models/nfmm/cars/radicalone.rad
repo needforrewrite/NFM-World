@@ -27,6 +27,7 @@ enginsignature(0)
 class(A)
 author(Omar Waly)
 desc(hogan rewish)
+skin(NFM 1,skins/nfm1/radicalone.rad)
 
 div(16)
 shadow()

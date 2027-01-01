@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text;
-using NFMWorld.PhysicsFS;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Rad;
@@ -9,14 +8,14 @@ namespace NFMWorldLibrary.Util;
 
 /// <summary>
 /// Alternate bodies for bundled cars, declared in the car's .rad as <c>skin(Name,skins/file.rad)</c>
-/// relative to the cars folder. A skin is a complete copy of the car with different visuals; only
+/// relative to <c>data/models</c>. A skin is a complete copy of the car with different visuals; only
 /// its polygons, colours, rims and wheel art are used.
 /// </summary>
 [PluginVisible]
 public static class CarSkins
 {
     private const string Collection = "nfmm/";
-    private const string Folder = "./data/models/nfmm/cars/";
+    private const string Folder = "./data/models/";
 
     private static readonly ConcurrentDictionary<string, (string Name, string Path)[]> Declared =
         new(StringComparer.OrdinalIgnoreCase);
@@ -154,7 +153,7 @@ public static class CarSkins
                 skins.Add((name, path));
         }
 
-        return skins.ToArray();
+        return [.. skins];
     }
 
     private static (string Name, string Path)[] Declarations(string carId)
@@ -166,7 +165,7 @@ public static class CarSkins
             carId,
             static id =>
             {
-                var path = Folder + id[Collection.Length..] + ".rad";
+                var path = Folder + "nfmm/cars/" + id[Collection.Length..] + ".rad";
 
                 return TheVFS.VFS.FileExists(path)
                     ? ParseDeclarations(Encoding.UTF8.GetString(TheVFS.VFS.ReadAllBytes(path)))

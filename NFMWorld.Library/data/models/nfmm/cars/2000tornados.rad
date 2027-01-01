@@ -27,6 +27,7 @@ name(Tornado Shark)
 class(C-)
 author(Omar Waly)
 desc(hogan rewish)
+skin(NFM 1,skins/nfm1/2000tornados.rad)
 
 idiv(205)
 shadow()

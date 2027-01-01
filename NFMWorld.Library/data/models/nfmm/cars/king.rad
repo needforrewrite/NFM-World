@@ -27,6 +27,7 @@ enginsignature(4)
 class(A)
 author(Omar Waly)
 desc(hogan rewish)
+skin(NFM 1,skins/nfm1/king.rad)
 
 div(19)
 shadow()

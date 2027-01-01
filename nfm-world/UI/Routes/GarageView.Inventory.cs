@@ -27,7 +27,7 @@ public static partial class GarageView
     };
 
     private const string ItemSources =
-        "Items drop from online races, and come from achievements, events, the shop and supporting the game.";
+        "Items drop from online races and the NFM 1 campaign, and come from achievements, events, the shop and supporting the game.";
 
     private static Color TileColor(CosmeticItem item)
         => item.Id == 0 ? new Color(96, 112, 140) : RarityColor(item.Rarity);

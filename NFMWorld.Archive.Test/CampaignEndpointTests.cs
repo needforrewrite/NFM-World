@@ -81,32 +81,41 @@ public class CampaignEndpointTests
     }
 
     [TestMethod]
-    public async Task Complete_RepeatNfm1_DropsCampaignItem()
+    public async Task Complete_Nfm1_DropsOneNewSkinEachTime()
     {
         using var factory = new NoCooldownCampaignFactory();
         var client = await RegisterAsync(factory);
-        Assert.AreEqual(HttpStatusCode.OK, await CompleteAsync(client, "nfm2", Guid.NewGuid()));
-        Assert.AreEqual(HttpStatusCode.OK, await CompleteAsync(client, "nfm1", Guid.NewGuid()));
 
-        var itemId = await WithDb(
+        // One more than there are skins: the last completion has nothing left to give.
+        for (var run = 1; run <= 11; run++)
+        {
+            Assert.AreEqual(HttpStatusCode.OK, await CompleteAsync(client, "nfm1", Guid.NewGuid()));
+            Assert.AreEqual(Math.Min(run, 10), await SkinsAsync());
+        }
+
+        Task<int> SkinsAsync() => WithDb(
             factory,
-            async db =>
-            {
-                var item = await db.CosmeticItems.AsNoTracking().FirstAsync(i => i.CampaignKey == CampaignRewards.Both);
-                item.Id = 0;
-                item.SeedKey = null;
-                item.Name = "Campaign drop";
-                item.CampaignKey = CampaignRewards.Nfm1;
-                item.Source = CosmeticSource.Campaign;
-                item.Enabled = true;
-                db.CosmeticItems.Add(item);
-                await db.SaveChangesAsync();
-
-                return item.Id;
-            }
+            db => db.InventoryItems.CountAsync(e => db.CosmeticItems.Any(
+                    i => i.Id == e.ItemId && i.Kind == CosmeticKind.Skin && i.CampaignKey == CampaignRewards.Nfm1
+                )
+            )
         );
+    }
 
-        Assert.AreEqual(HttpStatusCode.OK, await CompleteAsync(client, "nfm1", Guid.NewGuid()));
-        Assert.IsTrue(await WithDb(factory, db => db.InventoryItems.AnyAsync(e => e.ItemId == itemId)));
+    [TestMethod]
+    public async Task Complete_Nfm2_DropsNoNfm1Skin()
+    {
+        using var factory = new ArchiveAppFactory();
+        var client = await RegisterAsync(factory);
+        Assert.AreEqual(HttpStatusCode.OK, await CompleteAsync(client, "nfm2", Guid.NewGuid()));
+        Assert.IsFalse(
+            await WithDb(
+                factory,
+                db => db.InventoryItems.AnyAsync(e => db.CosmeticItems.Any(
+                        i => i.Id == e.ItemId && i.CampaignKey == CampaignRewards.Nfm1
+                    )
+                )
+            )
+        );
     }
 }

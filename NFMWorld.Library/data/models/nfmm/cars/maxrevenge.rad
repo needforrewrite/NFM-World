@@ -27,6 +27,7 @@ enginsignature(3)
 class(C+)
 author(Omar Waly)
 desc(hogan rewish)
+skin(NFM 1,skins/nfm1/maxrevenge.rad)
 
 idiv(147)
 shadow()

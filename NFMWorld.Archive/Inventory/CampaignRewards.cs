@@ -3,7 +3,7 @@ using NFMWorld.Archive.Data;
 
 namespace NFMWorld.Archive.Inventory;
 
-/// <summary>Grant rules for campaign completions. Nothing calls this until campaigns exist.</summary>
+/// <summary>Grant rules for campaign completions.</summary>
 public static class CampaignRewards
 {
     public const string Nfm1 = "nfm1";
@@ -22,36 +22,35 @@ public static class CampaignRewards
 
         if (completed == 2)
         {
-            var unlocked = false;
             var rewards = await db.CosmeticItems
                 .Where(i => i.Enabled && i.Source == CosmeticSource.Campaign && i.CampaignKey == Both)
                 .Select(i => i.Id)
                 .ToListAsync(ct);
 
             foreach (var id in rewards)
-                unlocked |= await CosmeticInventory.GrantAsync(db, userId, id, CosmeticSource.Campaign, ct);
+                await CosmeticInventory.GrantAsync(db, userId, id, CosmeticSource.Campaign, ct);
+        }
 
-            // Every nfm1 completion after the unlock drops one more NFM1 item.
-            if (!unlocked && campaign == Nfm1)
-            {
-                var pool = await db.CosmeticItems
-                    .Where(i => i.Enabled
-                                && i.Source == CosmeticSource.Campaign
-                                && i.CampaignKey == Nfm1
-                                && !db.InventoryItems.Any(e => e.UserId == userId && e.ItemId == i.Id)
-                    )
-                    .Select(i => i.Id)
-                    .ToListAsync(ct);
+        // Every nfm1 completion drops one NFM1 item the player does not have yet.
+        if (campaign == Nfm1)
+        {
+            var pool = await db.CosmeticItems
+                .Where(i => i.Enabled
+                            && i.Source == CosmeticSource.Campaign
+                            && i.CampaignKey == Nfm1
+                            && !db.InventoryItems.Any(e => e.UserId == userId && e.ItemId == i.Id)
+                )
+                .Select(i => i.Id)
+                .ToListAsync(ct);
 
-                if (pool.Count > 0)
-                    await CosmeticInventory.GrantAsync(
-                        db,
-                        userId,
-                        pool[Random.Shared.Next(pool.Count)],
-                        CosmeticSource.Campaign,
-                        ct
-                    );
-            }
+            if (pool.Count > 0)
+                await CosmeticInventory.GrantAsync(
+                    db,
+                    userId,
+                    pool[Random.Shared.Next(pool.Count)],
+                    CosmeticSource.Campaign,
+                    ct
+                );
         }
 
         await transaction.CommitAsync(ct);

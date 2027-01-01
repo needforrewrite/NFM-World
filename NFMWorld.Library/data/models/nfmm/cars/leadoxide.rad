@@ -27,6 +27,7 @@ enginsignature(2)
 class(B)
 author(Omar Waly)
 desc(hogan rewish)
+skin(NFM 1,skins/nfm1/leadoxide.rad)
 
 div(17)
 shadow()

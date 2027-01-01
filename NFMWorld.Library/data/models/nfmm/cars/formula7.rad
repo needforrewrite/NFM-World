@@ -27,6 +27,7 @@ enginsignature(1)
 class(C)
 author(Omar Waly)
 desc(hogan rewish)
+skin(NFM 1,skins/nfm1/formula7.rad)
 
 idiv(170)
 iwid(105)

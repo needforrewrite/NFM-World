@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Radpack;
@@ -15,7 +16,7 @@ namespace NFMWorldLibrary.Navigation;
 /// A file is one header line and a deflated <see cref="StockNavigationData"/>, or the header alone
 /// when the stage could not be baked.
 /// </summary>
-public static class StockNavigation
+public static partial class StockNavigation
 {
     public const string Extension = ".nav";
     private const string Folder = "data/navcache";
@@ -35,6 +36,10 @@ public static class StockNavigation
     public static string HashText(string text)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))));
 
+    // Skins are only looks, so declaring one must not rebake every stage.
+    [GeneratedRegex(@"^skin\(.*\n", RegexOptions.Multiline)]
+    private static partial Regex SkinLines { get; }
+
     /// <summary>Identifies the shipped cars and the given shipped stage parts, whose names follow the hash.</summary>
     /// <param name="root">The folder holding <c>data</c>.</param>
     /// <param name="parts">The parts a stage file names. A published stage holds its own.</param>
@@ -51,7 +56,7 @@ public static class StockNavigation
                     .Concat(used.Select(part => Path.Combine(folder, "stage", part + ".rad")))
                     .Select(file => (Name: Path.GetRelativePath(folder, file).Replace('\\', '/'), File: file))
                     .OrderBy(model => model.Name, StringComparer.Ordinal)
-                    .Select(model => model.Name + "\n" + File.ReadAllText(model.File))
+                    .Select(model => model.Name + "\n" + SkinLines.Replace(File.ReadAllText(model.File), ""))
             )
         );
 
@@ -230,7 +235,7 @@ internal sealed partial class StockNavigationData
             (lastX, lastZ, lastSupports) = (cell.Cx, cell.Cz, supports);
         }
 
-        packed.Runs = runs.ToArray();
+        packed.Runs = [.. runs];
 
         return packed;
     }

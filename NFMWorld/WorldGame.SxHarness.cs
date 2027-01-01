@@ -1058,7 +1058,7 @@ public partial class WorldGame
                 new(10, "Toxic Fire", CosmeticKind.Wasted, "TintedFire", [0x6BE83A], false, ItemRarity.Rare),
                 new(11, "Burnt Rubber", CosmeticKind.SkidMarks, "", [0x1E1E1E], false, ItemRarity.Common),
                 new(12, "Custom Dust", CosmeticKind.DustColor, "", [0xC8A2FF], true, ItemRarity.Rare),
-                new(13, "Another Car's Skin", CosmeticKind.Skin, "nfmm/formula7|Fixture", [], false, ItemRarity.Rare),
+                new(13, "Another Car's Skin", CosmeticKind.Skin, "nfmm/formula7|NFM 1", [], false, ItemRarity.Rare),
                 new(14, "Speed Edition Paint", CosmeticKind.Coat, "Speed", [], false, ItemRarity.Rare)
             ];
             typeof(CosmeticInventory).GetProperty("Current")!

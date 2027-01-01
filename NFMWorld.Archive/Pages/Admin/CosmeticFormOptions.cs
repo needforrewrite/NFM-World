@@ -27,10 +27,10 @@ public sealed record CosmeticFormOptions(
     {
         var values = new List<FormOption>();
 
-        AddNames<FinishPattern>(values, CosmeticKind.Pattern, FinishPattern.None);
-        AddNames<PaintCoat>(values, CosmeticKind.Coat, PaintCoat.Standard, PaintCoat.Shiny);
-        AddNames<TrailStyle>(values, CosmeticKind.Trail, TrailStyle.None, TrailStyle.Ribbon);
-        AddNames<WastedStyle>(values, CosmeticKind.Wasted, WastedStyle.Fire);
+        AddNames(values, CosmeticKind.Pattern, FinishPattern.None);
+        AddNames(values, CosmeticKind.Coat, PaintCoat.Standard, PaintCoat.Shiny);
+        AddNames(values, CosmeticKind.Trail, TrailStyle.None, TrailStyle.Ribbon);
+        AddNames(values, CosmeticKind.Wasted, WastedStyle.Fire);
 
         var wheels = await db.Assets.AsNoTracking()
             .Where(a => a.Type == AssetType.Wheel && a.IsValidated && !a.IsTakedown)
@@ -112,7 +112,9 @@ public sealed record CosmeticFormOptions(
         return text.ToString();
     }
 
-    private static string CarFolder => Path.Combine(AppContext.BaseDirectory, "data", "models", "nfmm", "cars");
+    private static string ModelFolder => Path.Combine(AppContext.BaseDirectory, "data", "models");
+
+    private static string CarFolder => Path.Combine(ModelFolder, "nfmm", "cars");
 
     /// <summary>The file of a skin that a bundled car declares, or null.</summary>
     public static string? SkinFile(string carId, string skin)
@@ -134,7 +136,7 @@ public sealed record CosmeticFormOptions(
             return null;
 
         foreach (var (name, path) in CarSkins.ParseDeclarations(File.ReadAllText(car)))
-            if (name == skin && Path.Combine(CarFolder, path) is var file && File.Exists(file))
+            if (name == skin && Path.Combine(ModelFolder, path) is var file && File.Exists(file))
                 return file;
 
         return null;

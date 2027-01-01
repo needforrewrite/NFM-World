@@ -145,10 +145,8 @@ public class AchievementTests
                 new { accountId = bob, finishPosition = 1, isBot = false }
             }
         });
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match")
-        {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match");
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(
             NFMWorldLibrary.Multiplayer.HmacAuth.SignWithNonce(
                 "POST",
@@ -183,7 +181,10 @@ public class AchievementTests
             new { campaign = "nfm1", runId = Guid.NewGuid(), startersOnly = true, onlyCar = "nfmm/nimi" }
         );
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-        CollectionAssert.AreEquivalent(new[] { "Madness Checker", "Starter Stripes", "Mini Dots" }, await ItemsAsync(client));
+        var items = await ItemsAsync(client);
+        // The campaign also drops one random NFM 1 skin.
+        Assert.HasCount(4, items);
+        CollectionAssert.IsSubsetOf(new[] { "Madness Checker", "Starter Stripes", "Mini Dots" }, items);
     }
 
     [TestMethod]
