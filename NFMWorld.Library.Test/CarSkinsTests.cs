@@ -7,6 +7,9 @@ namespace NFMWorld.Library.Test;
 [TestClass]
 public class CarSkinsTests
 {
+    [TestInitialize]
+    public void MountData() => TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+
     [TestMethod]
     public void ParseDeclarations_RejectsPathsOutsideTheModelsFolder()
     {
@@ -54,11 +57,45 @@ public class CarSkinsTests
                 Assert.AreNotSame(car, skinned, $"{id}: {name}");
                 Assert.AreNotEqual(0, skinned.Polys.Length);
                 Assert.AreEqual(car.MaxRadius, skinned.MaxRadius);
+
+                // Every skin takes paint, in slots its car has too: the player picks one set of colours for both.
+                var slots = CarPaint.Slots(skinned).Select(slot => slot.Slot).ToArray();
+                Assert.Contains(0, slots, $"{id}: {name}");
+                Assert.IsEmpty(slots.Except(CarPaint.Slots(car).Select(slot => slot.Slot)), $"{id}: {name}");
                 checkedSkins++;
             }
         }
 
         Assert.IsTrue(checkedSkins >= 10, $"found only {checkedSkins} skins");
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void Dress_KeepsTheSkinsColoursWhereTheRecordedCarIsUnpainted()
+    {
+        const string id = "nfmm/king";
+        var stock = RadParser.ParseRad(TheVFS.VFS.ReadAllText("data/models/nfmm/cars/king.rad"), id);
+        var skin = CarPaint.Slots(CarSkins.Resolve(stock, "NFM 1"));
+        var chosen = new Color3(200, 30, 40);
+        var hadPrevious = BackendGameSparker.dynamic_models.TryGetValue(id, out var previous);
+        BackendGameSparker.dynamic_models[id] = (0, stock);
+
+        try
+        {
+            var dressed = CarPaint.Slots(
+                CarSkins.Dress(CarPaint.CreateInstance(stock, [chosen]), new CarCosmetics { Skin = "NFM 1" })
+            );
+
+            Assert.AreEqual(chosen, dressed[0].Color);
+            Assert.AreEqual(skin[1], dressed[1]);
+        }
+        finally
+        {
+            if (hadPrevious)
+                BackendGameSparker.dynamic_models[id] = previous;
+            else
+                BackendGameSparker.dynamic_models.Remove(id);
+        }
     }
 
     private static Rad3d Triangle(float size)

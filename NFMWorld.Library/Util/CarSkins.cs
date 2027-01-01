@@ -80,9 +80,14 @@ public static class CarSkins
 
         var colors = new Color3?[CarPaint.SlotCount];
 
-        foreach (var poly in recorded.Polys)
-            if (poly.ColNum is >= 0 and < CarPaint.SlotCount)
-                colors[poly.ColNum.Value] ??= poly.Color;
+        foreach (var (slot, color) in CarPaint.Slots(recorded))
+            colors[slot] = color;
+
+        // The recording holds the stock colours of slots the player left alone; those keep the skin's own.
+        if (BackendGameSparker.GetCar(recorded.FileName).Rad is { } stock)
+            foreach (var (slot, color) in CarPaint.Slots(stock))
+                if (colors[slot] == color)
+                    colors[slot] = null;
 
         return CarPaint.CreateInstance(variant, colors, wheelAsset: cosmetics!.WheelAsset);
     }

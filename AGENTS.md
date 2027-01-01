@@ -1220,7 +1220,8 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   `data/models`. Each also needs a `CosmeticCatalog` item to be obtainable; the NFM 1 set (`skins/nfm1`) is the
   campaign's, one random unowned skin per rewarded completion (`CampaignRewards`). The skin file is a full copy
   of the car (keep its `w()` lines, or it is not re-centred the same way); only polygons, colours, rims and
-  wheel art are used. `Rad3d.CollisionRadius` keeps the stock size, and replays record the stock body (`CarSkins.Recorded`/`Dress`) so gameplay keys hold.
+  wheel art are used. Its own `1stColor(..)`… lines make it take paint and finishes; use the slots of the stock car's
+  matching parts, because both share the player's colours. `Rad3d.CollisionRadius` keeps the stock size, and replays record the stock body (`CarSkins.Recorded`/`Dress`) so gameplay keys hold.
 - **Trails and wasted effects** — `CarEffect` subclasses created by `CarTrail.Create` / `WreckEffect.Create`
   in `CarVisual.RefreshCosmetics`. `TintedFire` is the stock `Flames` recoloured.
 - **Wheel swapping** — `WheelSwap.Apply` replaces only `Rad3dWheelDef.Polys` with a cached archive `Wheel`
