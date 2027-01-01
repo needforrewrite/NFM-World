@@ -30,9 +30,9 @@ public partial class StageEditorPhase
             );
 
         // Get the wall mesh from GameSparker
-        var wallPart = BackendGameSparker.GetStagePart("nfmm/thewall");
+        var wallPart = ActiveTab.Stage.StageLoader.BorderModel ?? BackendGameSparker.GetStagePart("nfmm/thewall").Rad;
 
-        if (wallPart.Rad == null)
+        if (wallPart == null)
         {
             SentrySdk.CaptureMessage("Wall mesh not found!");
             Logging.Error("Wall mesh not found!");
@@ -103,7 +103,7 @@ public partial class StageEditorPhase
 
                 ActiveTab.WallMeshes.Add(
                     new MeshedGameObject(
-                        new Mesh(wallPart.Rad) { IsStagePiece = true },
+                        new Mesh(wallPart) { IsStagePiece = true },
                         position,
                         rotation
                     )

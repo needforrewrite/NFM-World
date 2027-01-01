@@ -308,6 +308,7 @@ public partial class StageEditorPhase
                 || _pickingMirrorPoint
                 || _routeOrder is not null
                 || _pendingSpecialPlacement != SpecialPlacementKind.None
+                || _pickingBorderModel
                 || _isSwapMode
                 || _isRectSelecting)
             {

@@ -916,6 +916,22 @@ public partial class StageEditorPhase
             }
         );
 
+    private bool _pickingBorderModel;
+
+    private void SetBorderModel(Rad3d? part)
+    {
+        CancelPlacement();
+
+        if (ActiveTab is not { Stage: { } stage } tab || stage.StageLoader.BorderModel == part)
+            return;
+
+        PushUndoSnapshot();
+        stage.StageLoader.BorderModel = part;
+        tab.HasUnsavedChanges = true;
+        RebuildAllWalls();
+        Touch();
+    }
+
     private Node BordersHeader()
         => Sx.View(
             style: () => Sx.Styles(
@@ -938,6 +954,29 @@ public partial class StageEditorPhase
                         )
                     ),
                     text: () => "STAGE BORDERS"
+                ),
+                RevisionButton(
+                    () => _pickingBorderModel ? "CANCEL WALL PICK" :
+                        "WALL: " + Clip(ActiveTab?.Stage?.StageLoader.BorderModel?.FileName ?? "nfmm/thewall", 24),
+                    () =>
+                    {
+                        var start = !_pickingBorderModel;
+                        CancelPlacement();
+                        _isSwapMode = false;
+                        _pickingBorderModel = start;
+
+                        if (start)
+                        {
+                            _paintTarget.Value = null;
+                            SelectBottomTab(BottomTab.Parts);
+                        }
+
+                        Touch();
+                    }
+                ),
+                EditorShow(
+                    () => ActiveTab?.Stage?.StageLoader.BorderModel != null,
+                    () => ActionButton("RESET WALL MODEL", () => SetBorderModel(null))
                 ),
                 PropertyCheckbox(
                     "Auto-update walls",
@@ -1766,7 +1805,9 @@ public partial class StageEditorPhase
         var snap = _snapEnabled ? "Snap: ON" : "Snap: OFF";
         var grid = _gridSnapEnabled ? $"Grid: {_gridSnapSize:0}" : "Grid: OFF";
         var gizmo = _preferences.ShowGizmo ? "Gizmo: ON" : "Gizmo: OFF";
-        var placement = PendingPart is not null
+        var placement = _pickingBorderModel
+            ? "  ·  Pick a border wall model from Parts  [Esc] cancel"
+            : PendingPart is not null
             ? $"  ·  Placing {ShortName(PendingPart!.FileName, PendingPart!.Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
             : _carried is { } carried
                 ? $"  ·  Placing {carried.Pieces.Length} {(carried.Pieces.Length == 1 ? "piece" : "pieces")}  [Q/E] rotate  [LMB] place  [Esc] cancel"
@@ -3126,6 +3167,13 @@ public partial class StageEditorPhase
     {
         if (!HasActiveStage)
             return;
+
+        if (_pickingBorderModel)
+        {
+            SetBorderModel(part.FileName == "nfmm/thewall" ? null : part.PaintSource ?? part);
+
+            return;
+        }
 
         CancelPlacement();
         PendingPart = part;

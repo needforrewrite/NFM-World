@@ -263,6 +263,9 @@ public partial class StageEditorPhase
 
         // ── Stage walls ─────────────────────────────────────────────────────────
 
+        if (stageLoader.BorderModel is { } border)
+            writer.WriteLine($"wallmodel({border.FileName})");
+
         if (ActiveTab.StageWalls.Count > 0)
         {
             foreach (var wall in ActiveTab.StageWalls)

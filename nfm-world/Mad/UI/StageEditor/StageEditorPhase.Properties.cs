@@ -1591,6 +1591,7 @@ public partial class StageEditorPhase
     /// <summary>Ends whichever viewport tool is active: placing, carrying, mirror picking or the driving order.</summary>
     private void CancelPlacement()
     {
+        _pickingBorderModel = false;
         PendingPart = null;
         _carried = null;
         _pickingMirrorPoint = false;
@@ -1755,7 +1756,7 @@ public partial class StageEditorPhase
 
         var draft = new Signal<string?>(null);
         TextInput? input = null;
-        input = NFMWorld.UI.Components.EditorControls.NumberField(
+        input = EditorControls.NumberField(
             Observe(() => input is { IsFocused: true } && draft.Value is { } typed
                 ? typed
                 : Read().ToString(CultureInfo.InvariantCulture)),

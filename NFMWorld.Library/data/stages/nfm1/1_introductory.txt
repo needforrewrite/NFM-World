@@ -1,4 +1,3 @@
-
 name(The Introductory Stage)
 
 snap(-5,-5,20)
@@ -21,30 +20,32 @@ soundtrackfreqmul(0.95)
 soundtracktempomul(1.08)
 soundtrackremaster(nfm1,stage1remastered.opus)
 
-set(10,0,0,0)p
-set(10,0,5600,180)p
-set(26,0,9000,0)pr
-set(10,0,12200,0)p
-set(10,0,17800,0)p
-set(10,0,23400,0)p
-set(10,0,29000,0)
-chk(40,0,28000,0)
-set(14,0,33550,-90)pt
-set(10,-4550,33550,90)p
-set(14,-9100,33550,0)pt
-set(10,-9100,29000,0)p
-set(10,-9100,23400,0)p
-set(10,-9100,17800,0)p
-set(26,-9100,14400,180)pr
-fix(41,-9100,10600,-1400,0)
-set(10,-9100,11200,0)p
-set(10,-9100,5600,0)p
-set(10,-9100,0,0)p
-set(14,-9100,-4550,90)pt
-set(10,-4550,-4550,90)
-chk(40,-4550,-4550,90)
-set(14,0,-4550,180)pt
+polys(false)
 
+#editor_ungrouped
+set(10,0,0,0)p @nodetail
+set(10,0,5600,180)p @nodetail
+set(26,0,9000,0)pr @nodetail
+set(10,0,12200,0)p @nodetail
+set(10,0,17800,0)p @nodetail
+set(10,0,23400,0)p @nodetail
+set(10,0,29000,0) @nodetail
+chk(40,0,28000,0) @nodetail
+set(14,0,33550,-90)pt @nodetail
+set(10,-4550,33550,90)p @nodetail
+set(14,-9100,33550,0)pt @nodetail
+set(10,-9100,29000,0)p @nodetail
+set(10,-9100,23400,0)p @nodetail
+set(10,-9100,17800,0)p @nodetail
+set(26,-9100,14400,180)pr @nodetail
+fix(41,-9100,10600,-1400,0)
+set(10,-9100,11200,0)p @nodetail
+set(10,-9100,5600,0)p @nodetail
+set(10,-9100,0,0)p @nodetail
+set(14,-9100,-4550,90)pt @nodetail
+set(10,-4550,-4550,90) @nodetail
+chk(40,-4550,-4550,90) @nodetail
+set(14,0,-4550,180)pt @nodetail
 set(24,-4550,0,180)
 set(16,-4550,2800,0)
 set(15,-4550,8400,0)
@@ -57,12 +58,8 @@ set(33,-4550,14000,0)
 set(33,-4550,18000,0)
 
 
+wallmodel(nfmm/thewall_old)
 maxr(10,4000,-6000)
 maxb(4,-8400,-12800)
 maxt(4,39600,-12800)
 maxl(10,-15200,-6000)
-
-
-
-
-

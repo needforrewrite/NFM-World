@@ -89,8 +89,15 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
         var placement = new StagePlacementWriter(writer, swapYAndRotation: false, reverseCheckpointY: false);
         placement.SetModelOffset(stage.indexOffset);
         var walls = stage.wallDefs ?? [];
-        if (stage.pieces.FirstOrDefault(piece => piece.IsWall).Object is { } wallModel)
-            models.Add("nfmm/thewall", wallModel);
+        var border = stage.BorderModel ?? stage.pieces.FirstOrDefault(piece => piece.IsWall).Object;
+
+        if (border != null)
+        {
+            var id = string.IsNullOrWhiteSpace(border.FileName) ? "nfmm/thewall" : border.FileName;
+            models[id] = border;
+            if (id != "nfmm/thewall")
+                writer.WriteLine($"wallmodel({id})");
+        }
 
         foreach (var piece in stage.pieces)
         {
@@ -192,7 +199,7 @@ public sealed record StageCode(string Text, IReadOnlyDictionary<string, Rad3d> M
 
     private static bool IsLayoutDirective(string name)
         => name is "set" or "fset" or "chk" or "fchk" or "fix" or "model" or "pile" or "amodel" or "amodel2"
-            or "maxr" or "maxl" or "maxt" or "maxb" or "modeloffset" or "swapRotY" or "reverseChkY";
+            or "wallmodel" or "maxr" or "maxl" or "maxt" or "maxb" or "modeloffset" or "swapRotY" or "reverseChkY";
 
     private static bool IsMusicDirective(string name)
         => name is "soundtrack" or "soundtrackremaster" or "soundtrackfreqmul" or "soundtracktempomul" or "soundtrackloop";
