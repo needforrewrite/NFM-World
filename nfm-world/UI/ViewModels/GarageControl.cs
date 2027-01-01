@@ -75,6 +75,7 @@ public sealed class GarageControl
     public HsbColorState? Color { get; init; }
     public int Channel { get; init; }
     public Action<double>? SetChannel { get; init; }
+    public Action<Color3>? SetColor { get; init; }
 
     /// <summary>Title drawn above the control.</summary>
     public string? Header { get; init; }

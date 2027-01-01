@@ -25,7 +25,7 @@ public static class CarWheels
 
     private static readonly ConditionalWeakTable<Rad3d, Baseline> Baselines = new();
     private static readonly Dictionary<string, WheelAppearance> Saved = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
     private static bool _loaded;
     private static bool _dirty;
     private static long _lastSave;
@@ -132,7 +132,7 @@ public static class CarWheels
         if (style.RimColor is { } rim)
             rad.Rims = (stock.Rims ?? Rad3dRimsDef.Default) with { Color = rim };
         var groups = RimGroups(stock);
-        var wheels = stock.Wheels.Select((wheel, index) => wheel with
+        Rad3dWheelDef[] wheels = [.. stock.Wheels.Select((wheel, index) => wheel with
         {
             Rims = ApplyRimColor(wheel.Rims, stock.Rims, style, groups[index]),
             Polys = style.OriginalWheels ? null : wheel.Polys?.Select(poly =>
@@ -141,7 +141,7 @@ public static class CarWheels
                 && slot < (style.Colors?.Length ?? 0)
                 && style.Colors![slot] is { } color ? poly with { Color = color } : poly
             ).ToArray()
-        }).ToArray();
+        })];
         if (rad.SkinWheels is not null)
             rad.SkinWheels = wheels;
         else
@@ -180,14 +180,12 @@ public static class CarWheels
     {
         var groups = RimGroups(Stock(rad));
 
-        return rad.RenderWheels.Select((wheel, index) => (Wheel: wheel, Group: groups[index]))
-            .Where(entry => entry.Wheel.Polys is null)
+        return rad.RenderWheels.Select((wheel, index) => (
+                wheel.Polys, Group: groups[index], Rims: wheel.Rims ?? rad.Rims ?? Rad3dRimsDef.Default
+            ))
+            .Where(entry => entry.Polys is null && entry.Rims.Size > 0)
             .DistinctBy(entry => entry.Group)
-            .Select(entry => new CarColorSlot(
-                    CarPaint.SlotCount + entry.Group,
-                    (entry.Wheel.Rims ?? rad.Rims ?? Rad3dRimsDef.Default).Color
-                )
-            )
+            .Select(entry => new CarColorSlot(CarPaint.SlotCount + entry.Group, entry.Rims.Color))
             .ToArray();
     }
 

@@ -780,6 +780,17 @@ internal sealed partial class GarageController
     {
         string[] labels = ["Hue", "Saturation", "Brightness"];
 
+        void SetColor(Color3 color)
+        {
+            color = state.Clamp(color);
+
+            if (color == state.Color)
+                return;
+
+            state.Set(color);
+            write(color);
+        }
+
         for (var i = 0; i < labels.Length; i++)
         {
             var channel = i;
@@ -794,6 +805,7 @@ internal sealed partial class GarageController
             {
                 Kind = GarageControlKind.Channel, Id = controlId + " " + labels[channel], Label = labels[channel],
                 Header = channel == 0 ? title : null, Color = state, Channel = channel, SetChannel = Set,
+                SetColor = channel == 0 ? SetColor : null,
                 Adjust = delta => Set(state.Channel(channel) + delta / 255.0)
             });
         }
