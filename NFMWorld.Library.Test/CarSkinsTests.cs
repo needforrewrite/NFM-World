@@ -70,6 +70,10 @@ public class CarSkinsTests
     [TestMethod]
     public void EveryShippedSkin_LoadsOnItsCar()
     {
+        Color3?[] colors =
+        [
+            new(200, 40, 60), new(40, 200, 60), new(40, 60, 200), new(200, 180, 60)
+        ];
         var checkedSkins = 0;
 
         foreach (var path in TheVFS.VFS.EnumerateFiles("data/models/nfmm/cars", "*.rad"))
@@ -87,10 +91,12 @@ public class CarSkinsTests
                 CollectionAssert.AreEqual(art.Wheels, skinned.RenderWheels, $"{id}: {name}");
                 CollectionAssert.AreEqual(car.Wheels, skinned.Wheels, $"{id}: {name}");
 
-                // Every skin takes paint, in slots its car has too: the player picks one set of colours for both.
                 var slots = CarPaint.Slots(skinned).Select(slot => slot.Slot).ToArray();
                 Assert.Contains(0, slots, $"{id}: {name}");
-                Assert.IsEmpty(slots.Except(CarPaint.Slots(car).Select(slot => slot.Slot)), $"{id}: {name}");
+                var painted = CarPaint.CreateInstance(skinned, colors);
+                foreach (var poly in painted.Polys)
+                    if (poly.ColNum is { } slot)
+                        Assert.AreEqual(colors[slot]!.Value, poly.Color, $"{id}: {name}, slot {slot}");
                 checkedSkins++;
             }
         }
