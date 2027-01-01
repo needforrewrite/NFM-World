@@ -11,7 +11,7 @@ using NFMWorldLibrary.Util;
 namespace NFMWorld.Accounts;
 
 /// <summary>The signed-in account's items, cached so they still apply while offline.</summary>
-internal static class CosmeticInventory
+internal static partial class CosmeticInventory
 {
     private static string Path => ArchiveEndpoint.ClientStorageSuffix is { } environment
         ? $"data/cfg/inventory-{environment}.json"
@@ -23,7 +23,11 @@ internal static class CosmeticInventory
     /// <summary>Null while signed out or before the first fetch.</summary>
     public static InventoryResponse? Current { get; private set; }
 
+#if DEBUG
+    public static IReadOnlyList<CosmeticItem> Items => _everything ?? Current?.Items ?? [];
+#else
     public static IReadOnlyList<CosmeticItem> Items => Current?.Items ?? [];
+#endif
 
     /// <summary>Raised on the game thread.</summary>
     public static event Action? Changed;
@@ -41,6 +45,9 @@ internal static class CosmeticInventory
         var startup = _username is null;
         var signedOut = account is null;
         _username = account?.Username;
+#if DEBUG
+        _everything = null;
+#endif
 
         if (startup && !signedOut)
             Load();
