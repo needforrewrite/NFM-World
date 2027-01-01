@@ -161,7 +161,7 @@ public partial class StageEditorPhase
                 new Color(0.35f, 0.9f, 1f, 1f)
             );
 
-        if (!TerrainEditing && (ActiveTab.ActivePieceId >= 0 || SelectedTriggerPosition() is not null))
+        if (_preferences.ShowGizmo && !TerrainEditing && (ActiveTab.ActivePieceId >= 0 || SelectedTriggerPosition() is not null))
         {
             var selectedPiece = ActiveTab.ActivePieceId >= 0
                 ? ActiveTab.ScenePieces.GetValueOrDefault(ActiveTab.ActivePieceId)
@@ -194,10 +194,10 @@ public partial class StageEditorPhase
         // Clear the depth buffer so the UI always draws on top of the 3D scene.
         // Without this, geometry close to the camera writes near-zero depth values and
         // UI pixels (rendered later with DepthRead) fail the depth test at those positions.
-        cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default, 1f, 0);
+        cb.Clear(NFMWorld.Graphics.ClearOptions.Depth, default);
     }
 
-    private PositionColorVertex[] _drownBoundaryVertices = new PositionColorVertex[2048];
+    private readonly PositionColorVertex[] _drownBoundaryVertices = new PositionColorVertex[2048];
 
     private static bool TryDrowningBoundaryBounds(StageEditorTab tab, out Vector4 bounds)
     {

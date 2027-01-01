@@ -72,6 +72,8 @@ public static partial class GarageView
     /// </summary>
     internal static float PanelShift(int viewportWidth)
     {
+        if (UiState.Garage.BrowsingItems)
+            return -MenuCameraDirector.GarageFraming;
         if (_compactPreview
             || !UiState.Garage.ShowsItemPanel
             || InventoryPanelNode is not { LayoutBorderSize.X: > 0 } panel) // NaN until its first layout
@@ -122,7 +124,11 @@ public static partial class GarageView
         Action? BrowseArchive = null,
         Func<int, string?, Task<string?>>? UpdateSavedCar = null,
         Action<GarageInventoryTab>? InventoryTab = null,
-        Action<int>? ClickTile = null
+        Action<int>? ClickTile = null,
+        Action<GarageControl>? Inspect = null,
+        Action<int>? SelectInspectionCar = null,
+        Action<int>? CycleInspection = null,
+        Action? CloseInspection = null
     );
 
     private static readonly Color MenuBlue = Theme.MenuBlue;
@@ -212,20 +218,25 @@ public static partial class GarageView
                 width: 100.Percent(),
                 height: 100.Percent(),
                 backgroundColor: UiState.Garage.Page.Value == GaragePage.Cars
+                || UiState.Garage.Page.Value == GaragePage.Inventory && UiState.Garage.Inspection.Value == null
                     ? SignPalette.Panel : Theme.Transparent
             ),
             children: [
                 thumbnailPreview ? ThumbnailPreview(PreviewLeft) : null,
                 menu, options, detail,
-                thumbnailPreview ? null : PreviewHint()]
+                thumbnailPreview ? null : PreviewHint(),
+                Sx.Show(() => UiState.Garage.ItemMenu.Value != null, () => ItemContextMenu(actions)),
+                Sx.Show(() => UiState.Garage.Inspection.Value != null, () => InspectionView(actions))]
         );
     }
 
     /// <summary>True when a point is over a panel, so the orbit must not start there.</summary>
-    internal static bool OverUi(int x, int y) => !_compactPreview && UiState.Garage.Page.Value == GaragePage.Cars
-                                                 || Inside(MenuPanelNode, x, y)
-                                                 || Inside(InventoryPanelNode, x, y)
-                                                 || Inside(DetailPanelNode, x, y);
+    internal static bool OverUi(int x, int y) => UiState.Garage.Inspection.Value != null
+                                                 ? Inside(_inspectionBar, x, y)
+                                                 : !_compactPreview && UiState.Garage.Page.Value == GaragePage.Cars
+                                                   || Inside(MenuPanelNode, x, y)
+                                                   || Inside(InventoryPanelNode, x, y)
+                                                   || Inside(DetailPanelNode, x, y);
 
     private static bool Inside(View? panel, int x, int y)
     {
@@ -249,6 +260,7 @@ public static partial class GarageView
             style: () =>
             {
                 var browsing = UiState.Garage.Page.Value == GaragePage.Cars;
+                var inventory = UiState.Garage.Page.Value == GaragePage.Inventory;
                 var home = UiState.Garage.Page.Value == GaragePage.Home;
                 var bounded = !home;
 
@@ -257,8 +269,11 @@ public static partial class GarageView
                         position: Position.Absolute,
                         left: home ? 0 : PanelInset,
                         top: home ? 90 : PanelInset,
-                        right: browsing ? DetailWidth + PanelInset + 20 : (MeasurementMarginPosition?)null,
-                        width: browsing ? MeasurementWidthHeight.Auto() : MenuWidth,
+                        visibility: UiState.Garage.Inspection.Value == null ? Visibility.Visible : Visibility.Hidden,
+                        right: inventory ? PanelInset : browsing ? DetailWidth
+                                                                   + PanelInset
+                                                                   + 20 : (MeasurementMarginPosition?)null,
+                        width: browsing || inventory ? MeasurementWidthHeight.Auto() : MenuWidth,
                         bottom: bounded ? PanelInset : (MeasurementMarginPosition?)null,
                         height: MeasurementWidthHeight.Auto(),
                         padding: home || browsing ? 0 : 20,
@@ -290,7 +305,7 @@ public static partial class GarageView
                 left: PreviewLeft(),
                 right: PanelInset,
                 bottom: 18,
-                display: UiState.Garage.Page.Value == GaragePage.Cars ? Display.None : Display.Flex,
+                display: UiState.Garage.Page.Value is GaragePage.Cars or GaragePage.Inventory ? Display.None : Display.Flex,
                 justifyContent: Justify.Center,
                 alignItems: Align.Center,
                 pointerEvents: false

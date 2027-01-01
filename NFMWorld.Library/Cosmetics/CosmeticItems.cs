@@ -75,7 +75,8 @@ public sealed record AchievementEntry(
     string Goal,
     long Progress,
     long Threshold,
-    bool Owned
+    bool Owned,
+    DateTimeOffset? UnlockedAt = null
 );
 
 /// <summary><c>GET /inventory/achievements</c>.</summary>

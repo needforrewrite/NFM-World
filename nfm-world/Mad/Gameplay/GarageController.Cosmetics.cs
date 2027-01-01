@@ -67,6 +67,13 @@ internal sealed partial class GarageController
         if (_backendCar != car || !ContentCache.IsPrepared(asset))
             return;
 
+        if (_inspectionSession != null)
+        {
+            _refreshAfterInspection = true;
+
+            return;
+        }
+
         RefreshWheelMeshes(car, id);
         UpdateWheelSlots();
         RefreshList();
@@ -181,6 +188,15 @@ internal sealed partial class GarageController
 
     private void OnInventoryChanged()
     {
+        UiState.Garage.ItemMenu.Value = null;
+
+        if (_inspectionSession != null)
+        {
+            _refreshAfterInspection = true;
+
+            return;
+        }
+
         PushInventorySummary();
 
         if (_ownCar && _backendCar is { } car && CurrentIdentity() is { Length: > 0 } id)
@@ -231,8 +247,11 @@ internal sealed partial class GarageController
 
     private void SetInventoryTab(GarageInventoryTab tab)
     {
+        CloseInspection();
         var state = UiState.Garage;
         _confirmBuy = null;
+        if (tab == GarageInventoryTab.Shop)
+            state.ShopCategory.Value = GarageInventoryTab.All;
         state.InventoryTab.Value = tab;
         state.InventoryStatus.Value = GameSparker.AccountManager.LoggedIn
             ? "" : "Sign in from the main menu to see the items you own.";
@@ -248,11 +267,33 @@ internal sealed partial class GarageController
             _ = LoadAchievementsAsync();
     }
 
+    private void SelectItemCategory(GarageInventoryTab tab)
+    {
+        var state = UiState.Garage;
+
+        if (state.InventoryTab.Value != GarageInventoryTab.Shop)
+        {
+            SetInventoryTab(tab);
+
+            return;
+        }
+
+        CloseInspection();
+        _lastClick = default;
+        if (_confirmBuy != null)
+            state.InventoryStatus.Value = "";
+        _confirmBuy = null;
+        state.ShopCategory.Value = tab;
+        state.CustomizeTabsFocused.Value = false;
+        PushSectionControls();
+        state.ControlCursor.Value = 0;
+    }
+
     private void MoveInventoryTab(int delta)
     {
-        SetInventoryTab(
+        SelectItemCategory(
             (GarageInventoryTab)Cycle(
-                (int)UiState.Garage.InventoryTab.Value,
+                (int)UiState.Garage.ItemCategory,
                 delta,
                 (int)GarageInventoryTab.Wheels + 1
             )
@@ -263,6 +304,38 @@ internal sealed partial class GarageController
     private void InventoryKey(Key key)
     {
         var state = UiState.Garage;
+
+        if (state.ItemMenu.Value is { } item)
+        {
+            state.ItemMenu.Value = null;
+            if (key is Key.Enter or Key.Space)
+                Inspect(item);
+
+            return;
+        }
+
+        if (state.Inspection.Value != null)
+        {
+            if (FocusManager.FocusedNode is Component { Name: "Inspection car" } dropdown
+                && _paintPresetNavigation.HandleKey(dropdown, key))
+                return;
+            if (key == Key.Escape)
+                CloseInspection();
+            else if (key is Key.Left or Key.Right)
+                CycleInspection(key == Key.Left ? -1 : 1);
+
+            return;
+        }
+
+        if (key == Key.Space
+            && state.BrowsingItems
+            && !state.CustomizeTabsFocused.Value
+            && SelectedControl() is { Item: not null } tile)
+        {
+            Inspect(tile);
+
+            return;
+        }
 
         if (key == Key.Escape)
         {
@@ -412,7 +485,7 @@ internal sealed partial class GarageController
 
     private static void MoveTile(Key key, int index, int tiles, int count)
     {
-        const int columns = GarageView.InventoryColumns;
+        var columns = GarageView.InventoryColumns;
 
         switch (key)
         {
@@ -1653,12 +1726,13 @@ internal sealed partial class GarageController
 
     private void AddAchievementTiles()
     {
-        foreach (var entry in _achievements)
+        foreach (var entry in _achievements.OrderByDescending(a => a.Owned).ThenByDescending(a => a.UnlockedAt))
             _tiles.Add(new GarageControl
             {
                 Kind = GarageControlKind.Tile, Id = "Achievement " + entry.Item.Id, Label = entry.Name,
                 Item = entry.Item, Selected = entry.Owned, New = CosmeticInventory.IsNew(entry.Item.Id),
-                Value = entry.Owned ? "EARNED" : entry.Threshold == 1 ? "" : $"{entry.Progress} / {entry.Threshold}",
+                UnlockedAt = entry.UnlockedAt,
+                Value = entry.Owned || entry.Threshold <= 1 ? "" : $"{entry.Progress:N0} / {entry.Threshold:N0}",
                 Progress = entry.Owned ? 1 : (float)entry.Progress / Math.Max(1, entry.Threshold),
                 Hint = entry.Goal
             });
@@ -1712,9 +1786,14 @@ internal sealed partial class GarageController
                 }
             });
 
+        var category = UiState.Garage.ShopCategory.Value;
+
         foreach (var entry in _shop)
         {
             var item = entry.Item;
+
+            if (category != GarageInventoryTab.All && CategoryOf(item.Kind).Tab != category)
+                continue;
             var controlId = "Shop item " + item.Id;
 
             if (entry is { Donator: true, Owned: false })

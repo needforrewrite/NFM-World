@@ -85,7 +85,7 @@ public static class CosmeticInventory
     }
 
     public static async Task<CosmeticItem[]> OwnedAsync(ArchiveDbContext db, int userId, CancellationToken ct)
-        => (await EntriesAsync(db, userId, ct)).Select(entry => entry.Item.ToItem()).ToArray();
+        => [.. (await EntriesAsync(db, userId, ct)).Select(entry => entry.Item.ToItem())];
 
     private static async Task<List<InventoryEntry>> EntriesAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
@@ -136,7 +136,8 @@ public static class CosmeticInventory
                     Item = i,
                     Progress = db.UserStats.Where(s => s.UserId == userId && s.Key == i.AchievementStat)
                         .Select(s => s.Value).FirstOrDefault(),
-                    Owned = db.InventoryItems.Any(e => e.UserId == userId && e.ItemId == i.Id)
+                    UnlockedAt = db.InventoryItems.Where(e => e.UserId == userId && e.ItemId == i.Id)
+                        .Select(e => (DateTimeOffset?)e.GrantedAt).FirstOrDefault()
                 }
             )
             .ToListAsync(ct);
@@ -149,7 +150,8 @@ public static class CosmeticInventory
                         AchievementStats.Goal(row.Item.AchievementStat, row.Item.AchievementThreshold),
                         Math.Min(row.Progress, row.Item.AchievementThreshold),
                         row.Item.AchievementThreshold,
-                        row.Owned
+                        row.UnlockedAt.HasValue,
+                        row.UnlockedAt
                     )
                 )
             ]

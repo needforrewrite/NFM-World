@@ -35,7 +35,7 @@ float Darken; // set below 1.0f to adjust brightness
 // Charged line blink
 float ChargedBlinkAmount;
 
-// Cosmetic outline colour. a: active. The rest is only set when it is.
+// OutlineBase.a is 0 for stock, 1 for custom and 2 for detached custom edges.
 float4 OutlineBase;
 float4 OutlineMiddle;
 float4 OutlineEnd;
@@ -171,7 +171,8 @@ VertexShaderOutput MainVS(
     bool isEndpointB = abs(input.Side) > 1.5;
     output.GroundDistance = VS_GroundDistance(isEndpointB ? input.PositionB : input.PositionA, world, parameters2);
     float3 position = isEndpointB ? positionB : positionA;
-    output.Local = position - OutlineCenter;
+    // Detached flat edges carry their original normalized position in the unused colour.
+    output.Local = OutlineBase.a > 1.5 ? (input.Color.rgb * 2.0 - 1.0) * OutlineHalfSize : position - OutlineCenter;
     float sideSign = sign(input.Side);
 
     // Save the vertices position in world space (for shadow mapping)

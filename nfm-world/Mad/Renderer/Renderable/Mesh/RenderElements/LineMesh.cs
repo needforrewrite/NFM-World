@@ -10,12 +10,11 @@ namespace NFMWorld;
 public class LineMesh : IInstancedRenderElement, IDisposable
 {
     private readonly Mesh _supermesh;
-    private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _lineVertexBuffer;
     private readonly IBuffer _lineIndexBuffer;
     private readonly int _lineTriangleCount;
     private readonly LineType _lineType;
-    private readonly int _lineVertexCount;
+    private readonly bool _detached;
 
     public LineMesh(
         Mesh supermesh,
@@ -77,14 +76,21 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         return new(data, indices);
     }
 
-    internal LineMesh(Mesh supermesh, IGraphicsDevice graphicsDevice, Prepared prepared, LineType lineType)
+    internal LineMesh(
+        Mesh supermesh,
+        IGraphicsDevice graphicsDevice,
+        Prepared prepared,
+        LineType lineType,
+        bool detached = false
+    )
     {
+        _detached = detached;
         _lineType = lineType;
         var data = prepared.Vertices;
         var indices = prepared.Indices;
         var vertexBytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(data));
         var lineVertexBuffer = graphicsDevice.CreateBuffer(
-            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertexBytes.Length),
+            new BufferDesc(BufferKind.Vertex, detached ? BufferUsage.Dynamic : BufferUsage.Immutable, vertexBytes.Length),
             vertexBytes
         );
 
@@ -99,12 +105,13 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         var lineTriangleCount = indices.Count / 3;
 
         _supermesh = supermesh;
-        _graphicsDevice = graphicsDevice;
         _lineVertexBuffer = lineVertexBuffer;
         _lineIndexBuffer = lineIndexBuffer;
         _lineTriangleCount = lineTriangleCount;
-        _lineVertexCount = lineVertexCount;
     }
+
+    internal void UpdateDetached(ICommandBuffer cb, ReadOnlySpan<LineMeshVertexAttribute> vertices)
+        => cb.UpdateBuffer(_lineVertexBuffer, MemoryMarshal.AsBytes(vertices));
 
     ~LineMesh()
     {
@@ -172,7 +179,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         p.ViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
         p.CameraPosition.SetValue(cb, camera.Position);
 
-        p.Expand.SetValue(cb, _supermesh.Expand);
+        p.Expand.SetValue(cb, !_detached && _supermesh.Expand);
         p.Darken.SetValue(cb, _supermesh.Darken);
         p.RandomFloat.SetValue(cb, URandom.Single());
         p.Alpha.SetValue(cb, 1.0f);
@@ -230,7 +237,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
 
         // Always written: the uniform block outlives the draw. A fix flash wins over the custom colour.
         var outline = _supermesh.PolyFixState == 0 ? cosmetics?.OutlineColor : null;
-        p.OutlineBase.SetValue(cb, outline is { } color ? ToVector(color, 1f) : Vector4.Zero);
+        p.OutlineBase.SetValue(cb, outline is { } color ? ToVector(color, _detached ? 2f : 1f) : Vector4.Zero);
 
         if (outline is not null)
         {

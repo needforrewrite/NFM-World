@@ -73,7 +73,7 @@ public sealed class MenuCameraDirector
     {
         if (stage.Checkpoints.Count == 0)
             return false;
-        var finalCheckpoint = stage.Nodes.IndexOf(stage.Checkpoints[stage.Checkpoints.Count - 1]);
+        var finalCheckpoint = stage.Nodes.IndexOf(stage.Checkpoints[^1]);
         var roads = _survey.Roads.Concat(_survey.Cruises)
             .Where(road => road.Length is >= 4000 and <= 20000
                            && road.StartNode < finalCheckpoint
@@ -360,17 +360,33 @@ public sealed class MenuCameraDirector
         float garageAngle = 0,
         float garageHeight = 0,
         float garageFraming = 0,
-        float garageVerticalFraming = 0
+        float garageVerticalFraming = 0,
+        float zoom = 1f,
+        bool fitBesidePanels = false
     )
     {
         // The garage pulls in close and then backs off for a big model: the distance follows
         // the bounding radius, so every car fills the same share of the screen instead of the
         // trucks swallowing it.
         var garageRadius = Math.Clamp(3.2f * car.MaxRadius, 420f, 2400f);
+        garageRadius /= zoom;
+        var halfWidthPerDepth = MathF.Tan(53f * MathF.PI / 360f) * camera.Width / Math.Max(1f, camera.Height);
+        var garageTargetHeight = car.GroundAt - garageRadius * 0.1f;
+
+        if (fitBesidePanels && halfWidthPerDepth > 0)
+        {
+            // Fit the car's bounding sphere against the nearer, right-hand frustum plane.
+            var available = MathF.Max(0.1f, 1f - garageFraming) * 0.92f;
+            var rightSlope = (garageFraming + available) * halfWidthPerDepth;
+            var distance = (car.MaxRadius + 1f) * MathF.Sqrt(1f + rightSlope * rightSlope)
+                           / (available * halfWidthPerDepth);
+            garageRadius = MathF.Max(garageRadius, distance + MathF.Abs(garageTargetHeight));
+        }
+
         var radius = 1300 + (garageRadius - 1300) * garageBlend;
 
         var lookHeight = -120 * (1 - garageBlend)
-                         + (car.GroundAt - garageRadius * 0.1f) * garageBlend;
+                         + garageTargetHeight * garageBlend;
         var target = ToVector(car.Position) + new Vector3(0, lookHeight, 0);
 
         // Keep the shot's angle relative to the car so a rotated spawn still shows a front
@@ -419,9 +435,7 @@ public sealed class MenuCameraDirector
         )
                     * settle
                     * (1 - garageBlend);
-        var halfWidth = MathF.Sqrt(radius * radius + height * height)
-                        * MathF.Tan(53f * MathF.PI / 360f)
-                        * (camera.Width / (float)Math.Max(1, camera.Height));
+        var halfWidth = MathF.Sqrt(radius * radius + height * height) * halfWidthPerDepth;
         var sideways = new Vector3(MathF.Sin(angle), 0, -MathF.Cos(angle));
         target += sideways * (335 * (1 - garageBlend));
         // Translate the garage shot without changing its orbit or perspective.
