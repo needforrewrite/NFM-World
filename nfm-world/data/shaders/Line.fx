@@ -260,7 +260,7 @@ VertexShaderOutput MainVS(
     output.Lit = (!speedRoad && !IsFullbright && !isFullbright && !glow) ? 1.0f : 0.0f;
     float shadowable;
     output.Diffuse = PolygonShade(input.ShadeEdge0, input.ShadeEdge1, world, worldCentroid, output.NormalWorld,
-        LightDirection, CameraPosition, EnvironmentLight, shadowable);
+        CameraPosition, EnvironmentLight, shadowable);
     output.GetsShadowed *= shadowable;
 
     // Ship the UNLIT color; diffuse application + snap + fog happen in PS.

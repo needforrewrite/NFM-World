@@ -151,7 +151,7 @@ VertexShaderOutput MainVS(
     output.Lit = (!StageSpeedColors && !IsFullbright && !isFullbright) ? 1.0f : 0.0f;
     float shadowable;
     output.Diffuse = PolygonShade(input.ShadeEdge0, input.ShadeEdge1, world, centroidWorld, output.NormalWorld,
-        LightDirection, CameraPosition, EnvironmentLight, shadowable);
+        CameraPosition, EnvironmentLight, shadowable);
     output.GetsShadowed *= shadowable;
     output.Shiny = input.Shiny;
 
