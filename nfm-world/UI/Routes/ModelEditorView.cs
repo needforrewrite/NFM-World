@@ -63,6 +63,8 @@ public sealed partial class ModelEditorView
     private readonly Signal<string> _wheelWidth = new("10");
     private readonly Signal<string> _wheelHeight = new("10");
     private readonly Signal<string> _wheelRotates = new("0");
+    private readonly Signal<string> _wheelCamber = new("0");
+    private readonly Signal<string> _wheelToe = new("0");
     private readonly Signal<string> _rimR = new("140");
     private readonly Signal<string> _rimG = new("140");
     private readonly Signal<string> _rimB = new("140");
@@ -2002,11 +2004,16 @@ public sealed partial class ModelEditorView
         style: () => Sx.Styles(gapColumn: 4, gapRow: 4, height: 20, flexShrink: 1)
     );
 
-    private static Node ScaleNumberField(Signal<string> field, Action? onChanged = null)
-        => NumberField(
+    private static Node ScaleNumberField(Signal<string> field, Action? onChanged = null, string? name = null)
+    {
+        var input = NumberField(
             () => field.Value,
             value => { field.Value = value; onChanged?.Invoke(); }
         );
+        input.Name = name;
+
+        return input;
+    }
 
     private void StepScale(Signal<string> field, int delta)
     {
@@ -3081,8 +3088,8 @@ public sealed partial class ModelEditorView
                 gapColumn: 14,
                 gapRow: 6,
                 flexGrow: 1,
-                paddingTop: 6,
-                paddingBottom: 6,
+                paddingTop: 2,
+                paddingBottom: 2,
                 paddingLeft: 8,
                 paddingRight: 8,
                 overflow: Overflow.Scroll
@@ -3128,6 +3135,8 @@ public sealed partial class ModelEditorView
         _wheelWidth.Value = spec.Width.ToString();
         _wheelHeight.Value = spec.Height.ToString();
         _wheelRotates.Value = spec.Rotates.ToString();
+        _wheelCamber.Value = spec.Camber.ToString(CultureInfo.InvariantCulture);
+        _wheelToe.Value = spec.Toe.ToString(CultureInfo.InvariantCulture);
     }
 
     private void LoadRimsFields(ModelEditorTab tab)
@@ -3202,7 +3211,7 @@ public sealed partial class ModelEditorView
     );
 
     private Node WheelEditor(ModelEditorPhase.WheelSpec spec, int index) => Sx.View(
-        style: () => Sx.Styles(width: 340, flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 2),
+        style: () => Sx.Styles(width: 390, flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 2),
         children:
         [
             Sx.View(
@@ -3263,6 +3272,14 @@ public sealed partial class ModelEditorView
                 ]
             ),
             Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 8, height: 20),
+                children:
+                [
+                    WheelField("CAMBER", _wheelCamber, labelWidth: 48, onChanged: () => ApplyWheel(index, live: true)),
+                    WheelField("TOE", _wheelToe, labelWidth: 24, onChanged: () => ApplyWheel(index, live: true))
+                ]
+            ),
+            Sx.View(
                 style: () => Sx.Styles(
                     flexDirection: FlexDirection.Row,
                     flexWrap: Wrap.Wrap,
@@ -3292,7 +3309,7 @@ public sealed partial class ModelEditorView
             ),
             Sx.Text(
                 style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 120)),
-                text: () => "ROT 11 = steering"
+                text: () => "ROT 11 = steering · angles in degrees; MIRROR flips angle signs"
             )
         ]
     );
@@ -3303,6 +3320,7 @@ public sealed partial class ModelEditorView
         float labelWidth = 22,
         Action? onChanged = null
     ) => Sx.View(
+        name: () => "Model wheel field " + label,
         style: () => Sx.Styles(
             flexDirection: FlexDirection.Row,
             alignItems: Align.Center,
@@ -3316,7 +3334,7 @@ public sealed partial class ModelEditorView
                 layout: () => Sx.Styles(width: labelWidth, flexShrink: 0),
                 text: () => label
             ),
-            ScaleNumberField(field, onChanged)
+            ScaleNumberField(field, onChanged, "Model wheel " + label + " input")
         ]
     );
 
@@ -3341,9 +3359,20 @@ public sealed partial class ModelEditorView
             return;
         }
 
+        if (!float.TryParse(_wheelCamber.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var camber)
+            || !float.IsFinite(camber)
+            || !float.TryParse(_wheelToe.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var toe)
+            || !float.IsFinite(toe))
+        {
+            if (!live)
+                ShowError("Wheel", "Camber and toe must be finite angles in degrees.");
+
+            return;
+        }
+
         PushHistory(coalesce: live);
 
-        if (_phase.SetWheels(BuildWheelEdits(index, x, y, z, rotates, width, height)) is { } error)
+        if (_phase.SetWheels(BuildWheelEdits(index, x, y, z, rotates, width, height, camber, toe)) is { } error)
         {
             if (!live)
                 ShowError("Wheel", error);
@@ -3361,12 +3390,14 @@ public sealed partial class ModelEditorView
         int z,
         int rotates,
         int width,
-        int height
+        int height,
+        float camber,
+        float toe
     )
     {
         var edits = new List<ModelEditorPhase.WheelEdit>(2)
         {
-            new(index, x, y, z, rotates, width, height)
+            new(index, x, y, z, rotates, width, height, camber, toe)
         };
 
         if (!_mirrorWheelEdit.Value || _phase.ActiveTab is not { } tab)
@@ -3391,7 +3422,9 @@ public sealed partial class ModelEditorView
                 z,
                 partnerSpec.Rotates,
                 partnerSpec.Width,
-                partnerSpec.Height
+                partnerSpec.Height,
+                -camber,
+                -toe
             )
         );
 
@@ -3724,7 +3757,7 @@ public sealed partial class ModelEditorView
         }
 
         PushHistory(coalesce: true);
-        var edits = BuildWheelEdits(index, x, y, z, spec.Rotates, spec.Width, spec.Height);
+        var edits = BuildWheelEdits(index, x, y, z, spec.Rotates, spec.Width, spec.Height, spec.Camber, spec.Toe);
         _phase.SetWheels(edits);
 
         _wheelX.Value = x.ToString();

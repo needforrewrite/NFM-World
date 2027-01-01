@@ -166,6 +166,9 @@ public class DirectiveDiagnosticsTests
         Assert.AreEqual(0, Rad("shiny(2,1)").Count);
         Assert.AreEqual(0, Rad("wheel(2)").Count);
         Assert.AreEqual(0, Rad("w(-50,0,80,0,10,17)").Count);
+        Assert.AreEqual(0, Rad("w(-50,0,80,0,10,17,-12.5)").Count);
+        Assert.AreEqual(0, Rad("w(-50,0,80,0,10,17,-12.5,2.25)").Count);
+        Assert.AreEqual(1, Rad("w(-50,0,80,0,10,17,bad,2.25)").Count);
         Assert.AreEqual(1, Rad("w(-50,0,80,0,10)").Count);
         Assert.AreEqual(0, Rad("rims(1,2,3,4,5)").Count);
         Assert.AreEqual(0, Rad("atline(x,0)").Count);
@@ -184,11 +187,11 @@ public class DirectiveDiagnosticsTests
     }
 
     private static (int Start, string Type)[] Tokens(Language language, string line) =>
-        language.Tokenizer!.TryTokenize(line, language.Tokenizer.InitialState, true)
-            .Tokens.Select(token => (token.Start, token.Type)).ToArray();
+        [.. language.Tokenizer!.TryTokenize(line, language.Tokenizer.InitialState)
+            .Tokens.Select(token => (token.Start, token.Type))];
 
     private static (int Start, string Type)[] TypedTokens(Language language, string line) =>
-        Tokens(language, line).Where(token => token.Type.Length > 0).ToArray();
+        [.. Tokens(language, line).Where(token => token.Type.Length > 0)];
 
     private static void AssertTypedTokens(Language language, string line, params (int Start, string Type)[] expected)
     {

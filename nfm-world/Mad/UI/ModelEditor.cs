@@ -2086,7 +2086,9 @@ public partial class ModelEditorPhase : BasePhase
         int Width,
         int Height,
         string Suffix,
-        bool Custom
+        bool Custom,
+        float Camber,
+        float Toe
     );
 
     internal readonly record struct RimsSpec(int R, int G, int B, int Size, int Depth, bool Shiny = false);
@@ -2095,6 +2097,7 @@ public partial class ModelEditorPhase : BasePhase
     {
         var specs = new List<WheelSpec>();
         var lines = tab.TextContent.Split('\n');
+        Span<float> wheelBuffer = stackalloc float[8];
 
         foreach (var raw in lines)
         {
@@ -2109,6 +2112,7 @@ public partial class ModelEditorPhase : BasePhase
 
             var close = line.IndexOf(')');
             var suffix = close >= 0 ? line[(close + 1)..] : "";
+            var wheelValues = BracketParser.GetNumbers(line, wheelBuffer);
             specs.Add(
                 new WheelSpec(
                     values[0],
@@ -2118,7 +2122,9 @@ public partial class ModelEditorPhase : BasePhase
                     values[4],
                     values[5],
                     suffix,
-                    custom
+                    custom,
+                    wheelValues.Length > 6 ? wheelValues[6] : 0,
+                    wheelValues.Length > 7 ? wheelValues[7] : 0
                 )
             );
         }
@@ -2239,7 +2245,16 @@ public partial class ModelEditorPhase : BasePhase
         return false;
     }
 
-    internal readonly record struct WheelEdit(int Index, int X, int Y, int Z, int Rotates, int Width, int Height);
+    internal readonly record struct WheelEdit(
+        int Index,
+        int X,
+        int Y,
+        int Z,
+        int Rotates,
+        int Width,
+        int Height,
+        float Camber,
+        float Toe);
 
     /// <summary>Nearest wheel on the opposite side, used for mirrored movement.</summary>
     internal int FindMirrorPartner(ModelEditorTab tab, int index)
@@ -2308,7 +2323,10 @@ public partial class ModelEditorPhase : BasePhase
                 var close = trimmed.IndexOf(')');
                 var suffix = close >= 0 ? trimmed[(close + 1)..] : "";
                 var indent = line[..^trimmed.Length];
-                lines[i] = $"{indent}w({edit.X},{edit.Y},{edit.Z},{edit.Rotates},{edit.Width},{edit.Height}){suffix}"
+                var alignment = edit.Camber != 0 || edit.Toe != 0
+                    ? FormattableString.Invariant($",{edit.Camber},{edit.Toe}")
+                    : "";
+                lines[i] = $"{indent}w({edit.X},{edit.Y},{edit.Z},{edit.Rotates},{edit.Width},{edit.Height}{alignment}){suffix}"
                            + (carriageReturn ? "\r" : "");
                 replaced++;
             }

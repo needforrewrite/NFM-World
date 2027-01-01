@@ -1,3 +1,20 @@
+# Model wheel alignment
+
+The model editor's WHEELS tab edits CAMBER and TOE per wheel, in degrees.
+These are visual angles around the model's Z and Y axes; they do not change
+the physics contacts. MIRROR negates both angles on the opposite wheel.
+Turn MIRROR off to edit one wheel independently. Spin follows the tilted axle.
+
+RAD wheels accept optional trailing angles:
+
+```text
+w(-39,2,72,11,17,12,-12.5,2.25)
+w(39,2,72,11,-17,12,12.5,-2.25)
+```
+
+The six existing values are unchanged. Omitted angles default to zero.
+Re-export/repack the car to include alignment in a published model.
+
 # Garage wheels
 
 Customize Car has Body and Wheels tabs. Body colours do not recolour wheels.

@@ -1,5 +1,3 @@
-using NFMWorldLibrary.FixedMath;
-
 namespace NFMWorldLibrary.Rad;
 
 /// <summary>
@@ -52,6 +50,8 @@ public static class CarModelValidator
                 return $"Wheel {i + 1} is positioned outside the model.";
             if (OutOfRange(wheel.Width) || OutOfRange(wheel.Height))
                 return $"Wheel {i + 1} has an unusable size.";
+            if (!float.IsFinite(wheel.Camber) || !float.IsFinite(wheel.Toe))
+                return $"Wheel {i + 1} has unusable alignment angles.";
         }
 
         for (var i = 0; i < polys.Length; i++)

@@ -1,7 +1,6 @@
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Rad;
-using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Library.Test;
 
@@ -182,6 +181,16 @@ public class CarModelValidatorTests
         wheelsOnly.Polys = [];
         Assert.IsFalse(BackendCar.IsDrivable(wheelsOnly));
         Assert.IsNotNull(CarModelValidator.Validate(wheelsOnly));
+    }
+
+    [TestMethod]
+    [DataRow(float.NaN, 0f)]
+    [DataRow(0f, float.PositiveInfinity)]
+    public void NonFiniteWheelAlignment_IsRefused(float camber, float toe)
+    {
+        var rad = Car();
+        rad.Wheels[0] = rad.Wheels[0] with { Camber = camber, Toe = toe };
+        Assert.AreEqual("Wheel 1 has unusable alignment angles.", CarModelValidator.Validate(rad));
     }
 
     private static readonly string[] StatLines =

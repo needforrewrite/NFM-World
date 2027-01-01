@@ -839,14 +839,16 @@ public sealed class DirectiveCatalog
             D("gripmul", "Sets the current box's traction multiplier.", r, F("value")),
             D(
                 "w",
-                "Adds a wheel at x/y/z with steering, width and height.",
+                "Adds a wheel with steering, size and optional camber/toe in degrees (signed model axes).",
                 r,
                 I("x"),
                 I("y"),
                 I("z"),
                 I("steers"),
                 I("width"),
-                I("height")
+                I("height"),
+                Opt(F("camber")),
+                Opt(F("toe"))
             ),
             D(
                 "rims",

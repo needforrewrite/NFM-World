@@ -47,7 +47,7 @@ public partial class RadParser
             //     pl.oy[i] += wy;
             //     pl.oz[i] += wz;
             // }
-            return Polys
+            return [.. Polys
                 .Select(poly =>
                     {
                         var scaledPoints = poly.Points.Select(point =>
@@ -85,8 +85,7 @@ public partial class RadParser
 
                         return poly.WithPoints(scaledPoints, poly.Triangles);
                     }
-                )
-                .ToArray();
+                )];
         }
     }
 
@@ -96,7 +95,7 @@ public partial class RadParser
     private PolyShade _stoneShade;
     private fix64 idiv = (fix64)1f, iwid = (fix64)1f, scaleX = (fix64)1f, scaleY = (fix64)1f, scaleZ = (fix64)1f;
 
-    private Dictionary<Color3, int> _colors = new();
+    private readonly Dictionary<Color3, int> _colors = new();
     private readonly Dictionary<Color3, int> _wheelColors = new();
 
     private CarStats _stats = new();
@@ -104,27 +103,27 @@ public partial class RadParser
 
     // Starts as a copy of _stats; the second stat set updates it in place.
     private CarStats? _rechargedStats;
-    private List<Rad3dWheelDef> _wheels = [];
+    private readonly List<Rad3dWheelDef> _wheels = [];
     private Rad3dRimsDef? _rims;
     private int _rimDefinitions;
-    private List<Rad3dBoxDef> _boxes = [];
-    private List<Rad3dPoly> _mainCarPolys = [];
-    private List<Vector3> _points = [];
-    private List<uint> _tris = [];
-    private List<Vector2> _atp = [];
-    private List<Rad3dAttachmentLine> _atLines = [];
+    private readonly List<Rad3dBoxDef> _boxes = [];
+    private readonly List<Rad3dPoly> _mainCarPolys = [];
+    private readonly List<Vector3> _points = [];
+    private readonly List<uint> _tris = [];
+    private readonly List<Vector2> _atp = [];
+    private readonly List<Rad3dAttachmentLine> _atLines = [];
     private bool _road;
     private bool _castsShadow;
 
     // physhot and SRC format wheel meshes (declared before the wheel)
-    private List<WheelMesh> _wheelMeshes = [];
+    private readonly List<WheelMesh> _wheelMeshes = [];
 
     // phy-addons wheel meshes (declared after the wheel, wheel has )c suffix)
-    private UnlimitedArray<List<Rad3dPoly>?> _phyAddonsWheelMeshes = [];
+    private readonly UnlimitedArray<List<Rad3dPoly>?> _phyAddonsWheelMeshes = [];
 
     // tracks which wheels have their own side-specific meshes (wheel(N) where N != -1).
     // these wheels do NOT need X-axis mirroring because the meshes are already modeled for their side.
-    private HashSet<int> _wheelsWithSpecificPolys = [];
+    private readonly HashSet<int> _wheelsWithSpecificPolys = [];
 
     private List<Rad3dPoly> _currentPolys;
 
@@ -133,16 +132,16 @@ public partial class RadParser
     private bool _hasPolyColor;
     private bool _inPoly;
 
-    private List<f64Vector3> _meshCollisionVerts = [];
-    private List<ushort> _meshCollisionIndices = [];
+    private readonly List<f64Vector3> _meshCollisionVerts = [];
+    private readonly List<ushort> _meshCollisionIndices = [];
 
-    private List<f64Vector3> _hullVerts = [];
+    private readonly List<f64Vector3> _hullVerts = [];
     private readonly string _fileName;
     private int? _phyAddonsWheelId;
     private bool _inPhyshotWheel;
 
     // mapping of wheel mesh index to indices of wheels it applies to or -1 for all wheels
-    private UnlimitedArray<int[]> _physhotWheelTargets = [];
+    private readonly UnlimitedArray<int[]> _physhotWheelTargets = [];
 
     private RadParser(string fileName, bool hasLegacyStats)
     {
@@ -264,10 +263,10 @@ public partial class RadParser
         return result;
     }
 
-    private static Rad3d RepositionCar(Rad3d rad3d)
+    private static Rad3d RepositionCar(Rad3d rad3D)
     {
-        if (rad3d.Wheels is { Length: < 4 })
-            return rad3d;
+        if (rad3D.Wheels is { Length: < 4 })
+            return rad3D;
 
         // reposition car so that ground is at y=0 and the wheel x and z are equidistant from the origin
         // this fixes masheen bouncing on the big ramp
@@ -277,7 +276,7 @@ public partial class RadParser
 
         for (var i = 0; i < 4; i++)
         {
-            var wheel = rad3d.Wheels[i];
+            var wheel = rad3D.Wheels[i];
             var groundY = wheel.Ground;
 
             if (groundY < groundTranslation)
@@ -298,10 +297,10 @@ public partial class RadParser
         // behavior at high tickrate, we instead move it by x/y/z * phyiscs_multiplier, which restores
         // behavior at vanilla tickrate speeds.
 
-        for (var i = 0; i < rad3d.Wheels.Length; i++)
+        for (var i = 0; i < rad3D.Wheels.Length; i++)
         {
-            var wheel = rad3d.Wheels[i];
-            rad3d.Wheels[i] = wheel with
+            var wheel = rad3D.Wheels[i];
+            rad3D.Wheels[i] = wheel with
             {
                 Position = new f64Vector3(
                     wheel.Position.X - (wheelXTranslation),
@@ -311,9 +310,9 @@ public partial class RadParser
             };
         }
 
-        for (var i = 0; i < rad3d.Polys.Length; i++)
+        for (var i = 0; i < rad3D.Polys.Length; i++)
         {
-            var poly = rad3d.Polys[i];
+            var poly = rad3D.Polys[i];
 
             for (var j = 0; j < poly.Points.Length; j++)
             {
@@ -326,7 +325,7 @@ public partial class RadParser
             }
         }
 
-        return rad3d;
+        return rad3D;
     }
 
     private void ParseLine(ReadOnlySpan<char> line)
@@ -455,6 +454,12 @@ public partial class RadParser
         else if (line.StartsWith("w("))
         {
             var (cx, (cy, (cz, (rotates, (width, (height, _)))))) = BracketParser.GetNumbers(line, stackalloc int[6]);
+            var wheelValues = BracketParser.GetNumbers(line, stackalloc float[8]);
+            var camber = wheelValues.Length > 6 ? wheelValues[6] : 0;
+            var toe = wheelValues.Length > 7 ? wheelValues[7] : 0;
+
+            if (!float.IsFinite(camber) || !float.IsFinite(toe))
+                throw new FormatException("Wheel camber and toe must be finite angles.");
             // NFMM's wheel keys omit the width scale used by the rendered wheel and body.
             if (_legacyDamageWheelCenters is { } wheelCenters && _wheels.Count < wheelCenters.Length)
                 wheelCenters[_wheels.Count] = new Vector2(
@@ -484,7 +489,7 @@ public partial class RadParser
                         : _wheelMeshes.Count > _wheels.Count
                             ? _wheelMeshes[_wheels.Count].Polys.ToArray()
                             : null
-                ) { Rims = _rims }
+                ) { Rims = _rims, Camber = camber, Toe = toe }
             );
 
             // phy-addons custom wheels
@@ -873,14 +878,10 @@ public partial class RadParser
                 {
                     if (_currentPoly.LineType == LineType.Flat)
                     {
-                        if (_road)
+                        _currentPoly = _road ? _currentPoly with { LineType = LineType.Colored } : _currentPoly with
                         {
-                            _currentPoly = _currentPoly with { LineType = LineType.Colored };
-                        }
-                        else
-                        {
-                            _currentPoly = _currentPoly with { LineType = null };
-                        }
+                            LineType = null
+                        };
                     }
                 }
 

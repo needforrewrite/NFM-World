@@ -6,16 +6,16 @@ namespace NFMWorld;
 public class WheelMeshBuilder
 {
     private readonly Rad3dWheelDef _wheelDef;
-    private float _depth = 3.0F;
+    private readonly float _depth = 3.0F;
     internal int Mast = 0;
 
     private readonly int[] _rc = [120, 120, 120];
 
-    private float _size = 2.0F;
+    private readonly float _size = 2.0F;
 
-    private bool _rimShiny;
+    private readonly bool _rimShiny;
 
-    private List<Rad3dPoly> _planes = new(19);
+    private readonly List<Rad3dPoly> _planes = new(19);
 
     public WheelMeshBuilder(Rad3dWheelDef wheelDef, Rad3dRimsDef? rimsN)
     {
@@ -53,13 +53,13 @@ public class WheelMeshBuilder
         }
         else
         {
-            _planes = wheelDef.Polys.Select(poly => poly with { Shade = PolyShading.Wheel(poly.Points) }).ToList();
+            _planes = [.. wheelDef.Polys.Select(poly => poly with { Shade = PolyShading.Wheel(poly.Points) })];
         }
     }
 
     public MeshedGameObject BuildGameObject(Transform parent)
     {
-        return new MeshedGameObject(new Mesh(BuildModel()))
+        return new WheelObject(new Mesh(BuildModel()), _wheelDef.Camber, _wheelDef.Toe)
         {
             Position = _wheelDef.Position,
             Parent = parent
@@ -68,19 +68,24 @@ public class WheelMeshBuilder
 
     public Rad3d BuildModel() => new(_planes.ToArray(), true, "wheelMesh");
 
+    private sealed class WheelObject(Mesh mesh, float camber, float toe) : MeshedGameObject(mesh)
+    {
+        protected override Matrix CreateRotationMatrix(NFMWorldLibrary.Util.Euler rotation)
+            => NFMWorldLibrary.Rendering.WheelRotation.Create(rotation, camber, toe);
+    }
+
     private void Make(List<Rad3dPoly> planes, float cx, float cy, float cz, int rotates, float width, float height)
     {
         Span<float> x = stackalloc float[20];
         Span<float> y = stackalloc float[20];
         Span<float> z = stackalloc float[20];
         Span<int> color = [45, 45, 45];
-        float offcx = 0;
         var w10 = width / 10.0F;
         var h10 = height / 10.0F;
 
         if (rotates == 11)
         {
-            offcx = (cx + 4.0F * w10);
+            float offcx = (cx + 4.0F * w10);
         }
 
         // Sparkat = (int) (h10 * 24.0F);
@@ -337,9 +342,9 @@ public class WheelMeshBuilder
         return;
 
         void AddPoly(
-            Span<float> x,
-            Span<float> z,
-            Span<float> y,
+            Span<float> x2,
+            Span<float> z2,
+            Span<float> y2,
             int n,
             Span<int> c,
             ImmutableArray<uint> tri,
@@ -351,7 +356,7 @@ public class WheelMeshBuilder
 
             for (var vi = 0; vi < n; vi++)
             {
-                verts[vi] = new Vector3(x[vi], y[vi], z[vi]);
+                verts[vi] = new Vector3(x2[vi], y2[vi], z2[vi]);
             }
 
             planes.Add(
