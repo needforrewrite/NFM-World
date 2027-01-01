@@ -108,7 +108,7 @@ public partial class StageEditorPhase
 
     private void DismissPropertyDropdowns()
     {
-        if (GameSparker.UiRenderer?.ActiveRoot is View root)
+        if (GameSparker.UiRenderer?.ActiveRoot is { } root)
             Controls.DismissDropdowns(root, new Vector2(-1, -1));
     }
 
@@ -1757,7 +1757,7 @@ public partial class StageEditorPhase
     {
         _ = _uiRevision.Value;
 
-        if (ActiveTab is not { } tab)
+        if (ActiveTab is not { })
             return "";
 
         var snap = _snapEnabled ? "Snap: ON" : "Snap: OFF";
@@ -2519,7 +2519,7 @@ public partial class StageEditorPhase
                 || starts.Length != Math.Max(1, tab.SelectedPieceIds.Count)
                 || starts.Any(entry => entry.Piece != primary && !tab.SelectedPieceIds.Contains(entry.Piece.Id)))
             {
-                starts = InspectedPieces(primary).Select(p => (p, p.PiecePlacement)).ToArray();
+                starts = [.. InspectedPieces(primary).Select(p => (p, p.PiecePlacement))];
                 pivot = starts.Length == 1 ? primary.Position : ComputeSelectionCentroid();
                 edits = null;
             }
@@ -3447,7 +3447,7 @@ public partial class StageEditorPhase
                 ),
                 EditorShow(
                     () => !_importingStageFile,
-                    () => new Node?[]
+                    () => new[]
                     {
                         OperatingSystem.IsBrowser() ? null : Button.Create(() => "IMPORT STAGE .TXT", OpenStageFilePicker),
                         OwnedAssetImport.Build(
@@ -3463,7 +3463,19 @@ public partial class StageEditorPhase
                                     return;
                                 var start = _newStageStartPartIndex
                                             > 0 ? _newStageStartPartOptions[_newStageStartPartIndex] : null;
-                                CreateEmptyStage(_newStageName, start);
+                                var name = _newStageName.Trim().Replace('\\', '/');
+
+                                if (!EditorAssetPath.IsValid(name))
+                                {
+                                    GameSparker.MessageWindow.ShowMessage(
+                                        "New Stage",
+                                        "Enter a relative stage path such as nfm1/ts."
+                                    );
+
+                                    return;
+                                }
+
+                                CreateEmptyStage(name, start);
                                 CloseNewStageDialog();
                             },
                             (label, submit) => Sx.View(
@@ -3475,9 +3487,9 @@ public partial class StageEditorPhase
                             )
                         )
                     },
-                () => ActionButton("CANCEL", CloseNewStageDialog)
-            )
-        ]
+                    () => ActionButton("CANCEL", CloseNewStageDialog)
+                )
+            ]
         );
 
     private void OpenStagePicker()
@@ -3647,7 +3659,7 @@ public partial class StageEditorPhase
 
     private StageLoader? SnapshotStage(StageEditorTab tab, string source)
     {
-        var id = "user/" + ConvertStageNameToFilename(tab.TabName);
+        var id = "user/" + (tab.StageFileName ?? ConvertStageNameToFilename(tab.TabName));
 
         try
         {

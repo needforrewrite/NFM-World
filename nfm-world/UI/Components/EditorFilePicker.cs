@@ -76,20 +76,8 @@ internal static class EditorFilePicker
                             )
                         ]
                     ),
-                    Sx.View(
-                        name: () => $"{asset} files",
-                        style: () => Sx.Styles(
-                            flexGrow: 1,
-                            height: 0,
-                            minHeight: 0,
-                            overflow: Overflow.Scroll,
-                            flexDirection: FlexDirection.Column,
-                            gapRow: 2,
-                            paddingTop: 4,
-                            paddingBottom: 4,
-                            paddingRight: 8
-                        ),
-                        children:
+                    FileList(
+                        asset,
                         [
                             Sx.Show(
                                 () => matches.Value.Length == 0,
@@ -161,6 +149,29 @@ internal static class EditorFilePicker
         style: modalStyle,
         name: () => $"Open {asset} dialog"
     );
+
+    private static ScrollView FileList(string asset, Node[] children)
+    {
+        var list = new ScrollView
+        {
+            Name = $"{asset} files",
+            Styles = Sx.Styles(
+                flexGrow: 1,
+                height: 0,
+                minHeight: 0,
+                overflow: Overflow.Scroll,
+                flexDirection: FlexDirection.Column,
+                gapRow: 2,
+                paddingTop: 4,
+                paddingBottom: 4,
+                paddingRight: 8
+            )
+        };
+        foreach (var child in children)
+            list.AddChild(child);
+
+        return list;
+    }
 
     private static Node FileRow(string file, string label, Action open)
     {
