@@ -1,0 +1,89 @@
+@page "/moderation/hwid/{id:int}"
+@model NFMWorld.Archive.Pages.Moderation.HwidModel
+@using NFMWorldLibrary.Multiplayer
+@{
+    var target = Model.Target!;
+    ViewData["Title"] = "Hardware " + target.Username;
+}
+
+<div class="form-workspace">
+<p><a asp-page="/Moderation/Users">Back to moderation</a> · <a asp-page="/Moderation/User" asp-route-id="@target.Id">@target.Username</a></p>
+<h1 class="username">Hardware <span class="muted">(@target.Username #@target.Id)</span></h1>
+<partial name="_ModerationNav" />
+
+@if (Model.Status is { } status)
+{
+    <p role="status">@status</p>
+}
+
+<section class="workspace-panel" aria-label="Hardware fingerprint">
+    <dl class="moderation-overview">
+        <div><dt>HWID</dt><dd>@if (target.Hwid is { } hwid) { <code>@hwid</code> } else { <span>—</span> }</dd></div>
+        <div><dt>Last reported</dt><dd>@(target.HwidUpdatedAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm") ?? "—")</dd></div>
+        <div><dt>Hardware ban</dt><dd>@(Model.Ban is { } ban ? $"Yes{(string.IsNullOrWhiteSpace(ban.Reason) ? "" : " — " + ban.Reason)}" : "No")</dd></div>
+    </dl>
+
+    @if (Model.CanChange && target.Hwid is { Length: > 0 })
+    {
+        <div class="workspace-grid">
+        @if (Model.Ban is null)
+        {
+            <form method="post" asp-page-handler="Ban" asp-route-id="@target.Id" class="archive-form moderation-action">
+                <label>Reason <input name="Reason" value="@Model.Reason" /></label>
+                <button type="submit" class="secondary">HWID ban this computer</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="Unban" asp-route-id="@target.Id" class="archive-form moderation-action">
+                <button type="submit" class="secondary outline">Remove HWID ban</button>
+            </form>
+        }
+        </div>
+    }
+    else if (Model.CanChange)
+    {
+        <p class="muted">This account has not reported a hardware fingerprint yet. It is recorded when the game client signs in.</p>
+    }
+</section>
+
+<section>
+    <h2>Accounts with this hardware (@Model.Matches.Count)</h2>
+    @if (Model.Matches.Count == 0)
+    {
+        <p class="muted">No accounts share this hardware fingerprint.</p>
+    }
+    else
+    {
+        <div class="overflow-auto">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Id</th>
+                        <th scope="col">Username</th>
+                        <th scope="col">Role</th>
+                        <th scope="col">Account ban</th>
+                        <th scope="col">Last seen</th>
+                        <th scope="col">HWID updated</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Matches)
+                    {
+                        <tr>
+                            <td>@row.Id</td>
+                            <td>
+                                <a asp-page="/Moderation/User" asp-route-id="@row.Id">@row.Username</a>@(row.Id == target.Id ? " (this account)" : "")@(row.Deleted ? " (deleted)" : "")
+                            </td>
+                            <td>@row.Role</td>
+                            <td>@(row.AccountBanned ? "yes" : "")</td>
+                            <td>@row.LastSeenAt</td>
+                            <td>@row.HwidUpdatedAt</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+</div>

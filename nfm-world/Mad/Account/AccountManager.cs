@@ -4,6 +4,7 @@ using System.Text.Json;
 using NFMWorld.Gameplay;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Accounts;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Util;
 
@@ -62,6 +63,7 @@ public sealed partial class AccountManager : IDisposable
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, "auth/me"));
             request.Headers.Authorization = new("Bearer", ActiveAccount.Token);
+            HwidHeader.Add(request);
             using var response = await _http.SendAsync(request);
 
             if (!response.IsSuccessStatusCode)
@@ -74,7 +76,12 @@ public sealed partial class AccountManager : IDisposable
 
             var account = await response.Content.ReadFromJsonAsync(AccountJsonContext.Default.AccountResponse);
             if (account is { Username.Length: > 0 })
-                SetActive(new Account(ActiveAccount.Token, account.Username, account.Role, account.DeletionPendingUntil));
+                SetActive(
+                    ActiveAccount with
+                    {
+                        Username = account.Username, Role = account.Role, DeletionPendingUntil = account.DeletionPendingUntil
+                    }
+                );
 
             return true;
         }
@@ -133,12 +140,13 @@ public sealed partial class AccountManager : IDisposable
     {
         try
         {
-            using var response = await _http.PostAsJsonAsync(
-                new Uri(_baseUri, "auth/login"),
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "auth/login"));
+            request.Content = JsonContent.Create(
                 new LoginRequest(username, password),
-                AccountJsonContext.Default.LoginRequest,
-                cancellation
+                AccountJsonContext.Default.LoginRequest
             );
+            HwidHeader.Add(request);
+            using var response = await _http.SendAsync(request, cancellation);
 
             if (!response.IsSuccessStatusCode)
                 return new RequestResult(await ReadErrorAsync(response), false);
@@ -199,12 +207,13 @@ public sealed partial class AccountManager : IDisposable
                 {
                     await Task.Delay(DiscordPollInterval, timeout.Token);
 
-                    using var response = await _http.PostAsJsonAsync(
-                        new Uri(_baseUri, "auth/discord/device/poll"),
+                    using var poll = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "auth/discord/device/poll"));
+                    poll.Content = JsonContent.Create(
                         new DeviceLoginRequest(secret),
-                        AccountJsonContext.Default.DeviceLoginRequest,
-                        timeout.Token
+                        AccountJsonContext.Default.DeviceLoginRequest
                     );
+                    HwidHeader.Add(poll);
+                    using var response = await _http.SendAsync(poll, timeout.Token);
 
                     if (response.StatusCode == System.Net.HttpStatusCode.Accepted)
                     {

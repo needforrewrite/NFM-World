@@ -1,7 +1,8 @@
-using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Moderation;
+using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Multiplayer;
 
 namespace NFMWorld.Archive.Endpoints;
@@ -49,7 +50,8 @@ public static class AuthEndpoints
             "/register",
             async (
                 RegisterRequest request, ArchiveDbContext db, ArchiveOptions options, RegistrationLimiter limiter,
-                SessionService sessions, HumanVerifier verification, HttpContext http, CancellationToken ct
+                SessionService sessions, HumanVerifier verification, HwidService hwids, HttpContext http,
+                CancellationToken ct
             ) =>
             {
                 if (options.ReadOnly)
@@ -76,6 +78,12 @@ public static class AuthEndpoints
 
                 if (await db.Users.AnyAsync(u => u.UsernameNormalized == normalized, ct))
                     return Results.Conflict(new { error = "That username is taken." });
+
+                var hwid = HwidPolicy.Normalize(http.Request.Headers[HwidHeader.Name].ToString());
+
+                if (hwid is not null && await hwids.FindBanAsync(hwid, ct) is { } hwidBan)
+                    return Results.Json(new { error = HwidBanMessage(hwidBan) }, statusCode: StatusCodes.Status403Forbidden);
+
                 using var creation = await limiter.AcquireAsync(http);
 
                 if (creation is null)
@@ -91,6 +99,8 @@ public static class AuthEndpoints
                     UsernameNormalized = normalized,
                     PasswordHash = PasswordHasher.Hash(request.Password!)
                 };
+                if (hwid is not null)
+                    hwids.Record(user, hwid);
                 db.Users.Add(user);
                 await db.SaveChangesAsync(ct);
                 creation.Commit();
@@ -113,7 +123,7 @@ public static class AuthEndpoints
             "/login",
             async (
                 LoginRequest request, ArchiveDbContext db, ArchiveOptions options, LoginThrottle throttle,
-                SessionService sessions, HttpContext http, CancellationToken ct
+                SessionService sessions, HwidService hwids, HttpContext http, CancellationToken ct
             ) =>
             {
                 var normalized = request.Username is null ? "" : UsernamePolicy.Normalize(request.Username);
@@ -150,6 +160,24 @@ public static class AuthEndpoints
                     return Results.Unauthorized();
                 }
 
+                var hwid = HwidPolicy.Normalize(http.Request.Headers[HwidHeader.Name].ToString());
+
+                if (hwid is not null)
+                {
+                    hwids.Record(user, hwid);
+
+                    if (await hwids.FindBanAsync(hwid, ct) is { } hwidBan)
+                    {
+                        Audit(db, user.Id, "login_hwid_banned", HwidPolicy.Cpu(hwid), http);
+                        await db.SaveChangesAsync(ct);
+
+                        return Results.Json(
+                            new { error = HwidBanMessage(hwidBan) },
+                            statusCode: StatusCodes.Status403Forbidden
+                        );
+                    }
+                }
+
                 throttle.Reset(nameKey);
                 Audit(db, user.Id, "login", null, http);
                 var token = await sessions.CreateAsync(user, UserAgent(http), Ip(http), ct);
@@ -177,13 +205,33 @@ public static class AuthEndpoints
         auth.MapGet(
             "/me",
             async (
-                HttpContext http, ArchiveDbContext db, ArchiveOptions options, CancellationToken ct
+                HttpContext http, ArchiveDbContext db, ArchiveOptions options, HwidService hwids, CancellationToken ct
             ) =>
             {
                 var user = await http.GetUserAsync(db, ct);
 
                 if (user is null)
                     return Results.Unauthorized();
+
+                var hwid = HwidPolicy.Normalize(http.Request.Headers[HwidHeader.Name].ToString());
+
+                if (hwid is not null)
+                {
+                    hwids.Record(user, hwid);
+
+                    if (await hwids.FindBanAsync(hwid, ct) is { } hwidBan)
+                    {
+                        Audit(db, user.Id, "me_hwid_banned", HwidPolicy.Cpu(hwid), http);
+                        await db.SaveChangesAsync(ct);
+
+                        return Results.Json(
+                            new { error = HwidBanMessage(hwidBan) },
+                            statusCode: StatusCodes.Status403Forbidden
+                        );
+                    }
+
+                    await db.SaveChangesAsync(ct);
+                }
 
                 return Results.Ok(await DescribeAsync(user, db, options, ct));
             }
@@ -195,14 +243,14 @@ public static class AuthEndpoints
         auth.MapGet(
             "/verify",
             async (
-                HttpContext http, ArchiveDbContext db, CancellationToken ct
+                HttpContext http, ArchiveDbContext db, HwidService hwids, CancellationToken ct
             ) =>
             {
                 var user = await http.GetUserAsync(db, ct);
 
                 return user is null
                     ? Results.Unauthorized()
-                    : Results.Ok(VerifyShape(user));
+                    : Results.Ok(await VerifyShapeAsync(user, hwids, ct));
             }
         );
 
@@ -210,7 +258,10 @@ public static class AuthEndpoints
         // token. Signed, because an account's ban/mute state is not public.
         auth.MapGet(
             "/account/{id:int}",
-            async (int id, HttpRequest request, ArchiveDbContext db, TrustedServerAuth auth, CancellationToken ct) =>
+            async (
+                int id, HttpRequest request, ArchiveDbContext db, TrustedServerAuth auth, HwidService hwids,
+                CancellationToken ct
+            ) =>
             {
                 var error = auth.Verify(
                     "GET",
@@ -225,7 +276,9 @@ public static class AuthEndpoints
 
                 var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
 
-                return user is null ? Results.NotFound() : Results.Ok(VerifyShape(user));
+                return user is null
+                    ? Results.NotFound()
+                    : Results.Ok(await VerifyShapeAsync(user, hwids, ct));
             }
         );
 
@@ -352,20 +405,40 @@ public static class AuthEndpoints
         );
     }
 
-    private static object VerifyShape(User user) => new
+    private static async Task<object> VerifyShapeAsync(User user, HwidService hwids, CancellationToken ct)
     {
-        AccountId = user.Id,
-        user.Username,
-        Role = user.Role,
-        ModerationRevision = user.ModerationRevision,
-        Banned = user.IsBanned(DateTimeOffset.UtcNow),
-        user.BannedUntil,
-        user.BanReason,
-        user.KickedUntil,
-        Muted = user.IsMuted(DateTimeOffset.UtcNow),
-        user.MutedUntil,
-        user.MuteReason
-    };
+        var now = DateTimeOffset.UtcNow;
+        var accountBanned = user.IsBanned(now);
+        var hwidBan = await hwids.FindBanAsync(user.Hwid, ct);
+        var banned = accountBanned || hwidBan is not null;
+
+        return new
+        {
+            AccountId = user.Id,
+            user.Username,
+            user.Role,
+            user.ModerationRevision,
+            Banned = banned,
+            BannedUntil = accountBanned
+                ? user.BannedUntil
+                : hwidBan is not null
+                    ? DateTimeOffset.MaxValue
+                    : (DateTimeOffset?)null,
+            BanReason = accountBanned
+                ? user.BanReason
+                : hwidBan is not null
+                    ? hwidBan.Reason ?? "This computer is banned."
+                    : null,
+            user.KickedUntil,
+            Muted = user.IsMuted(now),
+            user.MutedUntil,
+            user.MuteReason
+        };
+    }
+
+    internal static string HwidBanMessage(HwidBan ban)
+        => "This computer is banned."
+           + (string.IsNullOrWhiteSpace(ban.Reason) ? "" : $" {ban.Reason.Trim()}");
 
     internal static DateTimeOffset? DeletionPendingUntil(User user, ArchiveOptions options)
         => user.DeletionRequestedAt is { } requested ? requested + options.DeletionGracePeriod : null;

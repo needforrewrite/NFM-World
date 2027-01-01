@@ -38,6 +38,12 @@ public interface IAnticheat
 
     /// <summary>Odd per-process key for values masked in memory; 1 leaves them as they are.</summary>
     ulong MemoryKey { get; }
+
+    /// <summary>
+    /// Stable machine fingerprint: Base64Url of hashed blocks. Only truncated hashes leave the module.
+    /// Empty when the platform has no identifiers.
+    /// </summary>
+    string Hwid { get; }
 }
 
 /// <summary>The guard module in the lobby, game master and archive.</summary>
@@ -55,4 +61,10 @@ public interface IServerAnticheat
     byte[] DeriveKey(string purpose, ReadOnlySpan<byte> salt);
 
     byte[]? OpenReplay(ReadOnlySpan<byte> data);
+
+    /// <summary>
+    /// Fuzzy comparison of two fingerprints: the CPU block must match and either every category
+    /// the current machine has matches or at least three categories do.
+    /// </summary>
+    bool MatchHwid(string stored, string current);
 }
