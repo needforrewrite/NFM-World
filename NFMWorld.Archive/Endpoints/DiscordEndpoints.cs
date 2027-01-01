@@ -1,10 +1,10 @@
-using System.Net.Http.Json;
 using System.Security.Cryptography;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Auth;
 using NFMWorld.Archive.Data;
+using NFMWorld.Archive.Moderation;
 using NFMWorldLibrary.Accounts;
+using NFMWorldLibrary.Anticheat;
 
 namespace NFMWorld.Archive.Endpoints;
 
@@ -202,7 +202,7 @@ public static class DiscordEndpoints
                 // state handed to a victim would otherwise sign them into the attacker's account.
 
                 if (http.Request.Cookies["nfmw_oauth_state"] is not { Length: > 0 } browserState
-                    || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                    || !CryptographicOperations.FixedTimeEquals(
                         System.Text.Encoding.UTF8.GetBytes(browserState),
                         System.Text.Encoding.UTF8.GetBytes(state)
                     ))
@@ -387,7 +387,7 @@ public static class DiscordEndpoints
             "/auth/discord/device/poll",
             async (
                 DeviceLoginRequest request, ArchiveDbContext db, ArchiveOptions options,
-                SessionService sessions, HttpContext http, CancellationToken ct
+                SessionService sessions, HwidService hwids, HttpContext http, CancellationToken ct
             ) =>
             {
                 if (request?.Secret is not { Length: > 0 and <= 128 } secret)
@@ -409,6 +409,24 @@ public static class DiscordEndpoints
 
                 if (user is null)
                     return Results.Accepted();
+
+                var hwid = HwidPolicy.Normalize(http.Request.Headers[HwidHeader.Name].ToString());
+
+                if (hwid is not null)
+                {
+                    hwids.Record(user, hwid);
+
+                    if (await hwids.FindBanAsync(hwid, ct) is { } hwidBan)
+                    {
+                        AuthEndpoints.Audit(db, user.Id, "discord_device_hwid_banned", HwidPolicy.Cpu(hwid), http);
+                        await db.SaveChangesAsync(ct);
+
+                        return Results.Json(
+                            new { error = AuthEndpoints.HwidBanMessage(hwidBan) },
+                            statusCode: StatusCodes.Status403Forbidden
+                        );
+                    }
+                }
 
                 var token = await sessions.CreateAsync(user, AuthEndpoints.UserAgent(http), AuthEndpoints.Ip(http), ct);
                 AuthEndpoints.Audit(db, user.Id, "discord_device_login", null, http);

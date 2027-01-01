@@ -11,6 +11,7 @@ public sealed class UnavailableAnticheat(string reason = UnavailableAnticheat.No
     public string? UnavailableReason => reason;
     public GuardFlags Flags => GuardFlags.None;
     public ulong MemoryKey => 1;
+    public string Hwid => "";
 
     public byte[] Prove(string purpose, ReadOnlySpan<byte> message) => throw new InvalidOperationException(reason);
     public byte[] DeriveKey(string purpose, ReadOnlySpan<byte> salt) => throw new InvalidOperationException(reason);
@@ -20,4 +21,5 @@ public sealed class UnavailableAnticheat(string reason = UnavailableAnticheat.No
     public byte[]? OpenAsset(ReadOnlySpan<byte> data) => null;
 
     public bool Verify(string buildId, string purpose, ReadOnlySpan<byte> message, ReadOnlySpan<byte> proof) => false;
+    public bool MatchHwid(string stored, string current) => false;
 }

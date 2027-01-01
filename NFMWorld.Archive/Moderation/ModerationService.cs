@@ -30,7 +30,7 @@ public sealed record ModerationActionRequest(
         }
     }
 
-    public bool DurationInvalid => DurationSeconds is { } seconds && Duration is null;
+    public bool DurationInvalid => DurationSeconds is { } && Duration is null;
 }
 
 public sealed record ModerationRequest(
@@ -47,7 +47,12 @@ public sealed record ModerationOutcome(bool Ok, string? Error, User? Target);
 /// The one place an action is applied, so the web UI and the lobby's signed event endpoint cannot
 /// drift: same authorisation, same audit row, same column changes.
 /// </summary>
-public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, ILogger<ModerationService> logger)
+public sealed class ModerationService(
+    ArchiveDbContext db,
+    FileStorage storage,
+    HwidService hwids,
+    ILogger<ModerationService> logger
+)
 {
     private static readonly TimeSpan MaxDuration = TimeSpan.FromDays(3650);
 
@@ -96,6 +101,8 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
             case ModerationActionKind.SetPassword:
             case ModerationActionKind.SetRole:
             case ModerationActionKind.DeleteErase:
+            case ModerationActionKind.HwidBan:
+            case ModerationActionKind.HwidUnban:
 
                 if (actor.Id != target.Id && !Roles.CanAdminister(actor, target))
                     return new ModerationOutcome(false, "This needs an administrator.", target);
@@ -264,6 +271,40 @@ public sealed class ModerationService(ArchiveDbContext db, FileStorage storage, 
 
             case ModerationActionKind.DeleteCancel:
                 target.DeletionRequestedAt = null;
+
+                break;
+
+            case ModerationActionKind.HwidBan:
+
+                if (target.Hwid is not { Length: > 0 } hwid)
+                    return new ModerationOutcome(false, "That account has no recorded HWID.", target);
+                if (await hwids.FindBanAsync(hwid, ct) is not null)
+                    return new ModerationOutcome(false, "That computer is already banned.", target);
+
+                db.HwidBans.Add(
+                    new HwidBan
+                    {
+                        Hwid = hwid,
+                        HwidCpu = target.HwidCpu ?? HwidPolicy.Cpu(hwid) ?? hwid,
+                        Reason = request.Reason,
+                        ActorUserId = actor.Id,
+                        ActorName = actor.Username,
+                        TargetUserId = target.Id,
+                        TargetName = target.Username,
+                        CreatedAt = now
+                    }
+                );
+                await hwids.BumpMatchingAsync(hwid, ct);
+
+                break;
+
+            case ModerationActionKind.HwidUnban:
+
+                if (target.Hwid is not { Length: > 0 } unbanHwid)
+                    return new ModerationOutcome(false, "That account has no recorded HWID.", target);
+                if (await hwids.RemoveBansAsync(unbanHwid, ct) == 0)
+                    return new ModerationOutcome(false, "That computer is not banned.", target);
+                await hwids.BumpMatchingAsync(unbanHwid, ct);
 
                 break;
 

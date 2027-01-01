@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Runtime.InteropServices;
 
 namespace NFMWorldLibrary.Anticheat;
@@ -91,6 +92,26 @@ internal sealed unsafe partial class NativeServerAnticheat : IServerAnticheat
             return nfmw_server_open_asset(d, data.Length, o, output.Length) == output.Length ? output : null;
     }
 
+    public bool MatchHwid(string stored, string current)
+    {
+        if (string.IsNullOrEmpty(stored) || string.IsNullOrEmpty(current))
+            return false;
+
+        try
+        {
+            var a = Base64Url.DecodeFromChars(stored);
+            var b = Base64Url.DecodeFromChars(current);
+
+            fixed (byte* pa = a)
+            fixed (byte* pb = b)
+                return nfmw_server_hwid_match(pa, a.Length, pb, b.Length) == 1;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
     [LibraryImport(NativeGuardLibrary.Server)]
     private static partial int nfmw_server_init();
 
@@ -108,4 +129,7 @@ internal sealed unsafe partial class NativeServerAnticheat : IServerAnticheat
 
     [LibraryImport(NativeGuardLibrary.Server)]
     private static partial int nfmw_server_seal_asset(byte* plain, int length, byte* output, int capacity);
+
+    [LibraryImport(NativeGuardLibrary.Server)]
+    private static partial int nfmw_server_hwid_match(byte* stored, int storedLength, byte* current, int currentLength);
 }

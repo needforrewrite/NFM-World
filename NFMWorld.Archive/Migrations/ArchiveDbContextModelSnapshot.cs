@@ -761,6 +761,50 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
         );
 
         modelBuilder.Entity(
+            "NFMWorld.Archive.Data.HwidBan",
+            b =>
+            {
+                b.Property<int>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("INTEGER");
+
+                b.Property<string>("ActorName")
+                .HasColumnType("TEXT");
+
+                b.Property<int?>("ActorUserId")
+                .HasColumnType("INTEGER");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                .HasColumnType("TEXT");
+
+                b.Property<string>("Hwid")
+                .IsRequired()
+                .HasMaxLength(128)
+                .HasColumnType("TEXT");
+
+                b.Property<string>("HwidCpu")
+                .IsRequired()
+                .HasMaxLength(8)
+                .HasColumnType("TEXT");
+
+                b.Property<string>("Reason")
+                .HasColumnType("TEXT");
+
+                b.Property<string>("TargetName")
+                .HasColumnType("TEXT");
+
+                b.Property<int?>("TargetUserId")
+                .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HwidCpu");
+
+                b.ToTable("HwidBans");
+            }
+        );
+
+        modelBuilder.Entity(
             "NFMWorld.Archive.Data.ModerationAction",
             b =>
             {
@@ -1169,6 +1213,17 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("DeletionRequestedAt")
                 .HasColumnType("TEXT");
 
+                b.Property<string>("Hwid")
+                .HasMaxLength(128)
+                .HasColumnType("TEXT");
+
+                b.Property<string>("HwidCpu")
+                .HasMaxLength(8)
+                .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset?>("HwidUpdatedAt")
+                .HasColumnType("TEXT");
+
                 b.Property<bool>("IsVerifiedUploader")
                 .HasColumnType("INTEGER");
 
@@ -1212,6 +1267,8 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("DeletedAt");
+
+                b.HasIndex("HwidCpu");
 
                 b.HasIndex("UsernameNormalized")
                 .IsUnique();

@@ -42,6 +42,7 @@ public sealed class ArchiveDbContext(
     public DbSet<TimeTrial> TimeTrials => Set<TimeTrial>();
     public DbSet<TimeTrialRun> TimeTrialRuns => Set<TimeTrialRun>();
     public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
+    public DbSet<HwidBan> HwidBans => Set<HwidBan>();
     public DbSet<ArchiveSettings> Settings => Set<ArchiveSettings>();
     public DbSet<CosmeticDefinition> CosmeticItems => Set<CosmeticDefinition>();
     public DbSet<InventoryEntry> InventoryItems => Set<InventoryEntry>();
@@ -168,6 +169,17 @@ public sealed class ArchiveDbContext(
                 e.Property(u => u.AvatarHash).HasMaxLength(64);
                 e.Property(u => u.AvatarStoragePath).HasMaxLength(256);
                 e.Property(u => u.AvatarContentType).HasMaxLength(64);
+                e.Property(u => u.Hwid).HasMaxLength(128);
+                e.Property(u => u.HwidCpu).HasMaxLength(8);
+                e.HasIndex(u => u.HwidCpu);
+            }
+        );
+
+        model.Entity<HwidBan>(e =>
+            {
+                e.Property(b => b.Hwid).HasMaxLength(128);
+                e.Property(b => b.HwidCpu).HasMaxLength(8);
+                e.HasIndex(b => b.HwidCpu);
             }
         );
 

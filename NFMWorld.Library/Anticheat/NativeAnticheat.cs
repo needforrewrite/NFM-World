@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -60,6 +61,19 @@ internal sealed unsafe partial class NativeAnticheat : IAnticheat
     public string? UnavailableReason => null;
     public GuardFlags Flags => (GuardFlags)nfmw_guard_flags();
     public ulong MemoryKey { get; }
+
+    public string Hwid
+    {
+        get
+        {
+            Span<byte> buffer = stackalloc byte[96];
+            int length;
+            fixed (byte* p = buffer)
+                length = nfmw_guard_hwid(p, buffer.Length);
+
+            return length > 0 ? Base64Url.EncodeToString(buffer[..length]) : "";
+        }
+    }
 
     public byte[] Prove(string purpose, ReadOnlySpan<byte> message)
     {
@@ -139,6 +153,9 @@ internal sealed unsafe partial class NativeAnticheat : IAnticheat
 
     [LibraryImport(NativeGuardLibrary.Client)]
     private static partial ulong nfmw_guard_memory_key();
+
+    [LibraryImport(NativeGuardLibrary.Client)]
+    private static partial int nfmw_guard_hwid(byte* output, int capacity);
 
     [LibraryImport(NativeGuardLibrary.Client, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int nfmw_guard_prove(string purpose, byte* message, int length, byte* output);

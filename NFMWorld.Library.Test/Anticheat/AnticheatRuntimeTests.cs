@@ -35,7 +35,21 @@ public class AnticheatRuntimeTests
     [TestMethod]
     public void IsBlocking_ReportOnlyFlags_AreNot()
     {
-        Assert.IsFalse((GuardFlags.UnknownModule | GuardFlags.SyntheticInput).IsBlocking());
+        Assert.IsFalse(
+            (GuardFlags.UnknownModule | GuardFlags.SyntheticInput | GuardFlags.KernelDriver | GuardFlags.VirtualMachine)
+                .IsBlocking()
+        );
         Assert.IsTrue((GuardFlags.UnknownModule | GuardFlags.Timing).IsBlocking());
+    }
+
+    [TestMethod]
+    public void MatchHwid_SameFingerprint_Matches()
+    {
+        var guard = new FakeGuard();
+
+        Assert.IsTrue(guard.MatchHwid(guard.Hwid, guard.Hwid));
+        Assert.IsFalse(guard.MatchHwid(guard.Hwid, ""));
+        Assert.IsFalse(guard.MatchHwid("", guard.Hwid));
+        Assert.IsFalse(guard.MatchHwid(guard.Hwid, "BBBB"));
     }
 }
