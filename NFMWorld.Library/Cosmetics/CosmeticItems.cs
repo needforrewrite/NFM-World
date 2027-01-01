@@ -87,7 +87,9 @@ public sealed record ShopEntry(CosmeticItem Item, int Price, bool Owned, bool Do
 /// <summary><c>GET /inventory/shop</c>.</summary>
 public sealed record ShopResponse(ShopEntry[] Entries, int MadnessPoints);
 
-/// <summary><c>GET /inventory/account/{id}</c>, for trusted servers only.</summary>
+/// <summary>
+/// <c>GET /inventory/account/{id}</c>, for trusted servers only, and <c>GET /inventory/catalog</c>, every item, for staff.
+/// </summary>
 public sealed record EntitlementsResponse(CosmeticItem[] Items);
 
 [JsonSourceGenerationOptions(

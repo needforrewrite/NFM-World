@@ -13,8 +13,9 @@ internal static partial class CosmeticInventory
     private static CosmeticItem[]? _everything;
 
     /// <summary>
-    /// Owns every cosmetic until toggled off, the account changes or the game closes. Nothing is granted:
-    /// the lobby still asks the archive, so other players do not see unowned items.
+    /// Owns every cosmetic until toggled off, the account changes or the game closes. The items are the
+    /// archive's own when it can list them, and made up from what this build can draw otherwise. Nothing is
+    /// granted: the lobby still asks the archive, so other players do not see unowned items.
     /// </summary>
     internal static void ToggleEverything()
     {
@@ -26,11 +27,39 @@ internal static partial class CosmeticInventory
         else
         {
             _everything = Everything();
-            Logging.Info($"Unlocked {_everything.Length} cosmetics on this client. Other players will not see them.");
-            _ = AddWheelsAsync(_everything);
+            Logging.Info("Unlocked all cosmetics on this client. Other players will not see them.");
+            _ = UseCatalogAsync(_everything);
         }
 
         Changed?.Invoke();
+    }
+
+    private static async Task UseCatalogAsync(CosmeticItem[] unlocked)
+    {
+        var account = GameSparker.AccountManager;
+
+        try
+        {
+            if (!account.LoggedIn)
+                throw new InvalidOperationException("not signed in");
+
+            var items = (await account.GetCatalogAsync(CancellationToken.None)).Items;
+            await LoadingWork.NextFrame;
+
+            // Toggled, or another account signed in, while the request ran.
+            if (_everything != unlocked)
+                return;
+
+            _everything = items;
+            Logging.Info($"Using the archive's {items.Length} items.");
+            Changed?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            await LoadingWork.NextFrame;
+            Logging.Warning($"Using {unlocked.Length} built-in items, because the archive's list is unavailable: {ex.Message}");
+            await AddWheelsAsync(unlocked);
+        }
     }
 
     private static CosmeticItem[] Everything()

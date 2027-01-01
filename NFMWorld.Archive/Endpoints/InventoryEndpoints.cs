@@ -14,6 +14,7 @@ public static class InventoryEndpoints
         inventory.MapGet("", GetAsync);
         inventory.MapPost("/seen", SeenAsync);
         inventory.MapGet("/achievements", AchievementsAsync);
+        inventory.MapGet("/catalog", CatalogAsync);
         inventory.MapGet("/shop", ShopAsync);
         inventory.MapPost("/shop/{itemId:int}/buy", BuyAsync);
         inventory.MapGet("/account/{accountId:int}", EntitlementsAsync);
@@ -62,6 +63,29 @@ public static class InventoryEndpoints
         return Results.Json(
             await CosmeticInventory.AchievementsAsync(db, user.Id, ct),
             InventoryJsonContext.Default.AchievementsResponse
+        );
+    }
+
+    private static async Task<IResult> CatalogAsync(HttpContext http, ArchiveDbContext db, CancellationToken ct)
+    {
+        if (await BearerAccountAsync(http, db, ct) is not { } user)
+            return Results.Unauthorized();
+
+        if (!user.IsModerator)
+            return Results.Json(new { error = "Staff only." }, statusCode: StatusCodes.Status403Forbidden);
+
+        // Items of an event that has not begun stay a surprise.
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var items = await db.CosmeticItems.AsNoTracking()
+            .Where(i => i.Enabled && (i.EventStartsAtUnixMs == null || i.EventStartsAtUnixMs <= now))
+            .OrderBy(i => i.Id)
+            .ToListAsync(ct);
+
+        http.Response.Headers.CacheControl = "private, no-store";
+
+        return Results.Json(
+            new EntitlementsResponse([.. items.Select(i => i.ToItem())]),
+            InventoryJsonContext.Default.EntitlementsResponse
         );
     }
 

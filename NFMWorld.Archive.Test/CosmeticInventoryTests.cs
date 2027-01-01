@@ -86,10 +86,8 @@ public class CosmeticInventoryTests
                 }
             }
         );
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match")
-        {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
-        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/results/match");
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         request.Headers.Authorization = AuthenticationHeaderValue.Parse(
             HmacAuth.SignWithNonce(
                 "POST",
@@ -106,6 +104,45 @@ public class CosmeticInventoryTests
 
     private static async Task<InventoryResponse> InventoryAsync(Player player)
         => (await player.Client.GetFromJsonAsync("/inventory", InventoryJsonContext.Default.InventoryResponse))!;
+
+    [TestMethod]
+    public async Task Catalog_ListsEverythingObtainable_ForStaffOnly()
+    {
+        using var factory = new ArchiveAppFactory();
+        using var anonymous = factory.CreateClient();
+        Assert.AreEqual(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/inventory/catalog")).StatusCode);
+
+        var alice = await RegisterAsync(factory, "alice");
+        Assert.AreEqual(HttpStatusCode.Forbidden, (await alice.Client.GetAsync("/inventory/catalog")).StatusCode);
+
+        var total = await WithDb(
+            factory,
+            async db =>
+            {
+                await db.Users.Where(u => u.Id == alice.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, UserRole.Moderator));
+                await db.CosmeticItems.Where(i => i.SeedKey == "coat:flake")
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.Enabled, false));
+                await db.CosmeticItems.Where(i => i.SeedKey == "coat:speed")
+                .ExecuteUpdateAsync(s => s.SetProperty(
+                        i => i.EventStartsAtUnixMs,
+                        DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds()
+                    )
+                    );
+
+                return await db.CosmeticItems.CountAsync();
+            }
+        );
+
+        var items = (await alice.Client.GetFromJsonAsync(
+            "/inventory/catalog",
+            InventoryJsonContext.Default.EntitlementsResponse
+        ))!.Items;
+        Assert.HasCount(total - 2, items);
+        Assert.IsFalse(items.Any(i => i.Kind == CosmeticKind.Coat));
+        Assert.IsTrue(items.Any(i => i is { Kind: CosmeticKind.Skin, Value: "nfmm/king|NFM 1" }));
+        Assert.IsEmpty((await InventoryAsync(alice)).Items);
+    }
 
     /// <summary>Leaves one item to be had from a race and returns its id.</summary>
     private static Task<int> OnlyDropAsync(ArchiveAppFactory factory) => WithDb(

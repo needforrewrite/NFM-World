@@ -22,6 +22,16 @@ public sealed partial class AccountManager
             ct
         );
 
+#if DEBUG
+    internal Task<EntitlementsResponse> GetCatalogAsync(CancellationToken ct)
+        => SendInventoryAsync(
+            HttpMethod.Get,
+            "inventory/catalog",
+            InventoryJsonContext.Default.EntitlementsResponse,
+            ct
+        );
+#endif
+
     internal async Task MarkItemsSeenAsync(int[] ids, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUri, "inventory/seen"));

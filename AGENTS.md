@@ -1180,7 +1180,8 @@ ghosts. Every value from a file or the network goes through `CarCosmetics.Normal
   Drops are multiplayer only; every `GM_HMAC_KEYS` id is trusted for them unless `LOBBY_DROP_KEY_IDS` narrows it.
   A wheel is wearable only once an admin creates an item for it. No trading.
 - **Trying items** — the debug-build console command `unlock_cosmetics` toggles owning every cosmetic on this client
-  (`CosmeticInventory.Debug.cs`). Nothing is granted, so the lobby still strips them for other players.
+  (`CosmeticInventory.Debug.cs`): the archive's items from `GET /inventory/catalog` for staff accounts, or built-in
+  stand-ins for everyone else and when the archive is older. Nothing is granted, so the lobby still strips them for other players.
 - **Deployed preview** — the item form frames `Archive__GamePreviewUrl`, and play.nfmw.net changes only with a stable
   release. An archive newer than it shows cars without their items, or nothing once the radpack format moved on.
 - **Earned items** — `InventoryItems.Seen` is false until the owner leaves the inventory page (`POST /inventory/seen`);
