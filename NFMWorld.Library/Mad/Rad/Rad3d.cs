@@ -1,6 +1,4 @@
-﻿using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using TightPack;
 using NFMWorld.PluginSystem;
 
@@ -68,6 +66,12 @@ public sealed partial class Rad3d(
 
     [JsonPropertyName("wheels"), TightPackOrder(2), PluginVisible, AffectsGameplay]
     public Rad3dWheelDef[] Wheels { get; set; } = wheels;
+
+    [JsonIgnore, TightPackIgnore, NoGameplayEffect]
+    public Rad3dWheelDef[]? SkinWheels { get; internal set; }
+
+    [JsonIgnore, TightPackIgnore, NoGameplayEffect]
+    public Rad3dWheelDef[] RenderWheels => SkinWheels ?? Wheels;
 
     [JsonPropertyName("rims"), TightPackOrder(3), PluginVisible, NoGameplayEffect]
     public Rad3dRimsDef? Rims { get; set; } = rims;

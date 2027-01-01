@@ -61,6 +61,32 @@ public class WheelSwapTests
     }
 
     [TestMethod]
+    public void Swap_OnASkinFitsItsVisualWheelsAndRestoresThem()
+    {
+        var stock = RadParser.ParseRad(Wheels);
+        var art = RadParser.ParseRad(Wheels.Replace(",17,20)", ",30,40)").Replace(",-17,20)", ",-30,40)"));
+        var skinned = CarPaint.CreateInstance(CarSkins.Combine(stock, art));
+        var key = GameplayIdentity.Model(skinned);
+        WheelSwap.Apply(skinned, Publish(Disc()));
+
+        for (var i = 0; i < art.Wheels.Length; i++)
+        {
+            var wheel = skinned.RenderWheels[i];
+            var (min, max) = Bounds(wheel);
+            var half = 0.4f * Math.Abs((float)art.Wheels[i].Width);
+            var radius = 1.3f * (float)art.Wheels[i].Height;
+            AssertNear(new Vector3(-half, -radius, -radius), min);
+            AssertNear(new Vector3(half, radius, radius), max);
+            Assert.AreEqual(art.Wheels[i].Position, wheel.Position);
+        }
+
+        Assert.AreEqual(key, GameplayIdentity.Model(skinned));
+        CollectionAssert.AreEqual(stock.Wheels, skinned.Wheels);
+        CarWheels.Apply(skinned, null);
+        CollectionAssert.AreEqual(art.Wheels, skinned.RenderWheels);
+    }
+
+    [TestMethod]
     public void Swap_TurnsBodyPolygonsSoTheThinAxisIsTheAxle()
     {
         var rad = RadParser.ParseRad(Wheels);

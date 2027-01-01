@@ -1,4 +1,6 @@
 using NFMWorldLibrary;
+using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Util;
 
@@ -42,6 +44,30 @@ public class CarSkinsTests
     }
 
     [TestMethod]
+    public void Combine_UsesAllSkinWheelsWithoutChangingPhysics()
+    {
+        var source = RadParser.ParseRad(
+            "w(-39,2,72,11,17,20)\nw(39,2,72,11,-17,20)\nw(-39,2,-84,0,21,25)\nw(39,2,-84,0,-21,25)\n"
+        );
+        var art = RadParser.ParseRad(
+            "w(-50,8,90,11,24,30)\nw(50,8,90,11,-24,30)\nw(-50,8,-95,0,24,30)\nw(50,8,-95,0,-24,30)\nw(60,8,-95,0,-24,30)\n"
+        );
+        var skinned = CarPaint.CreateInstance(CarSkins.Combine(source, art));
+        var stockCar = new BackendCar(source, 0, 0, 0, true);
+        var skinCar = new BackendCar(skinned, 0, 0, 0, true);
+
+        CollectionAssert.AreEqual(source.Wheels, skinned.Wheels);
+        CollectionAssert.AreEqual(art.Wheels, skinned.RenderWheels);
+        CollectionAssert.AreEqual(stockCar.CollisionWheels.ToArray(), skinCar.CollisionWheels.ToArray());
+        Assert.AreEqual(stockCar.GroundAt, skinCar.GroundAt);
+        Assert.AreEqual(GameplayIdentity.Model(source), GameplayIdentity.Model(skinned));
+
+        CarWheels.Apply(skinned, new WheelAppearance { OriginalWheels = true });
+        CollectionAssert.AreEqual(art.Wheels, skinned.RenderWheels);
+        CollectionAssert.AreEqual(source.Wheels, skinned.Wheels);
+    }
+
+    [TestMethod]
     public void EveryShippedSkin_LoadsOnItsCar()
     {
         var checkedSkins = 0;
@@ -57,6 +83,9 @@ public class CarSkinsTests
                 Assert.AreNotSame(car, skinned, $"{id}: {name}");
                 Assert.AreNotEqual(0, skinned.Polys.Length);
                 Assert.AreEqual(car.MaxRadius, skinned.MaxRadius);
+                var art = RadParser.ParseRad(System.Text.Encoding.UTF8.GetString(CarSkins.ReadSource(id, name)!), id);
+                CollectionAssert.AreEqual(art.Wheels, skinned.RenderWheels, $"{id}: {name}");
+                CollectionAssert.AreEqual(car.Wheels, skinned.Wheels, $"{id}: {name}");
 
                 // Every skin takes paint, in slots its car has too: the player picks one set of colours for both.
                 var slots = CarPaint.Slots(skinned).Select(slot => slot.Slot).ToArray();

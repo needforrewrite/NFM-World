@@ -36,9 +36,13 @@ public static class WheelSwap
 
             CarWheels.Stock(rad);
             var paint = CarPaint.NormalizeColors(colors, bodyPaint: false);
-            rad.Wheels = rad.Wheels
+            var wheels = rad.RenderWheels
                 .Select(wheel => wheel with { Polys = Paint(Fit(id, art, (float)wheel.Width, (float)wheel.Height), paint) })
                 .ToArray();
+            if (rad.SkinWheels is not null)
+                rad.SkinWheels = wheels;
+            else
+                rad.Wheels = wheels;
         }
     }
 

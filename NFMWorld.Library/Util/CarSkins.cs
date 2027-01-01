@@ -9,7 +9,7 @@ namespace NFMWorldLibrary.Util;
 /// <summary>
 /// Alternate bodies for bundled cars, declared in the car's .rad as <c>skin(Name,skins/file.rad)</c>
 /// relative to <c>data/models</c>. A skin is a complete copy of the car with different visuals; only
-/// its polygons, colours, rims and wheel art are used.
+/// its polygons, colours, rims and visual wheel geometry are used.
 /// </summary>
 [PluginVisible]
 public static class CarSkins
@@ -95,15 +95,10 @@ public static class CarSkins
     /// <summary>The skin's looks on the source car; everything the simulation reads stays the source's.</summary>
     public static Rad3d Combine(Rad3d source, Rad3d art)
     {
-        var wheels = source.Wheels.ToArray();
-
-        for (var i = 0; i < wheels.Length && i < art.Wheels.Length; i++)
-            wheels[i] = wheels[i] with { Polys = art.Wheels[i].Polys, Rims = art.Wheels[i].Rims };
-
         return new Rad3d(
             art.Colors.ToArray(),
             source.Stats,
-            wheels,
+            source.Wheels,
             art.Rims,
             source.Boxes,
             art.Polys,
@@ -116,7 +111,8 @@ public static class CarSkins
             source.RechargedStats
         )
         {
-            CollisionRadius = source.MaxRadius
+            CollisionRadius = source.MaxRadius,
+            SkinWheels = art.Wheels
         };
     }
 

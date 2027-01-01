@@ -35,8 +35,8 @@ public static class CarWheels
         OriginalWheels = appearance?.OriginalWheels ?? false,
         RimColor = appearance?.RimColor is { } color ? CarPaint.ClampColor(color) : null,
         Colors = CarPaint.NormalizeColors(appearance?.Colors, bodyPaint: false),
-        RimColors = appearance?.RimColors?.Select(color => color.HasValue
-            ? (Color3?)CarPaint.ClampColor(color.Value) : null
+        RimColors = appearance?.RimColors?.Select(color2 => color2.HasValue
+            ? (Color3?)CarPaint.ClampColor(color2.Value) : null
         ).ToArray()
     };
 
@@ -114,7 +114,7 @@ public static class CarWheels
 
     /// <summary>Remembers the wheels <paramref name="rad"/> has now as its stock ones, if not already known.</summary>
     internal static Baseline Stock(Rad3d rad)
-        => Baselines.GetValue(rad, model => new(model.Wheels.ToArray(), model.Rims));
+        => Baselines.GetValue(rad, model => new(model.RenderWheels.ToArray(), model.Rims));
 
     public static bool HasCustomMeshes(Rad3d rad) => Stock(rad).Wheels.Any(wheel => wheel.Polys is not null);
 
@@ -132,7 +132,7 @@ public static class CarWheels
         if (style.RimColor is { } rim)
             rad.Rims = (stock.Rims ?? Rad3dRimsDef.Default) with { Color = rim };
         var groups = RimGroups(stock);
-        rad.Wheels = stock.Wheels.Select((wheel, index) => wheel with
+        var wheels = stock.Wheels.Select((wheel, index) => wheel with
         {
             Rims = ApplyRimColor(wheel.Rims, stock.Rims, style, groups[index]),
             Polys = style.OriginalWheels ? null : wheel.Polys?.Select(poly =>
@@ -142,6 +142,10 @@ public static class CarWheels
                 && style.Colors![slot] is { } color ? poly with { Color = color } : poly
             ).ToArray()
         }).ToArray();
+        if (rad.SkinWheels is not null)
+            rad.SkinWheels = wheels;
+        else
+            rad.Wheels = wheels;
     }
 
     private static Rad3dRimsDef? ApplyRimColor(
@@ -161,7 +165,7 @@ public static class CarWheels
     {
         var groups = new Dictionary<Rad3dRimsDef, int>();
 
-        return stock.Wheels.Select(wheel =>
+        return [.. stock.Wheels.Select(wheel =>
             {
                 var rims = wheel.Rims ?? stock.Rims ?? Rad3dRimsDef.Default;
                 if (!groups.TryGetValue(rims, out var group))
@@ -169,14 +173,14 @@ public static class CarWheels
 
                 return group;
             }
-        ).ToArray();
+        )];
     }
 
     public static IReadOnlyList<CarColorSlot> RimSlots(Rad3d rad)
     {
         var groups = RimGroups(Stock(rad));
 
-        return rad.Wheels.Select((wheel, index) => (Wheel: wheel, Group: groups[index]))
+        return rad.RenderWheels.Select((wheel, index) => (Wheel: wheel, Group: groups[index]))
             .Where(entry => entry.Wheel.Polys is null)
             .DistinctBy(entry => entry.Group)
             .Select(entry => new CarColorSlot(
@@ -188,7 +192,7 @@ public static class CarWheels
     }
 
     public static IReadOnlyList<CarColorSlot> Slots(Rad3d rad)
-        => rad.Wheels.SelectMany(wheel => wheel.Polys ?? [])
+        => rad.RenderWheels.SelectMany(wheel => wheel.Polys ?? [])
             .Where(poly => poly.ColNum is >= 0 and < CarPaint.SlotCount)
             .GroupBy(poly => poly.ColNum!.Value).OrderBy(group => group.Key)
             .Select(group => new CarColorSlot(group.Key, group.First().Color)).ToArray();

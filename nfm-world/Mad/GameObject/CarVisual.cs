@@ -40,7 +40,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
     private bool _fixing;
     private byte _fixTimer;
-    private int _fixTick = 0;
+    private int _fixTick;
 
     /// <summary>Set by a wreck effect that draws its own version of the car.</summary>
     internal bool HideBody { get; set; }
@@ -69,7 +69,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     {
         for (var i = 0; i < _wheels.Length; i++)
         {
-            var mesh = new Mesh(new WheelMeshBuilder(Car.Rad.Wheels[i], Car.Rad.Rims).BuildModel())
+            var mesh = new Mesh(new WheelMeshBuilder(Car.Rad.RenderWheels[i], Car.Rad.Rims).BuildModel())
             {
                 PolyFixState = Mesh.PolyFixState,
                 Cosmetics = Mesh.WheelCosmetics(Car.Cosmetics)
@@ -98,9 +98,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         GlassDamage = new GlassDamage(this);
 
         Car = car;
-        _wheels = car.Rad.Wheels
-            .Select(wheel => new WheelMeshBuilder(wheel, car.Rad.Rims).BuildGameObject(this))
-            .ToArray();
+        _wheels = [.. car.Rad.RenderWheels
+            .Select(wheel => new WheelMeshBuilder(wheel, car.Rad.Rims).BuildGameObject(this))];
 
         // Cars (body + wheels) render after stage pieces so FixFlare sits between them
         RenderBucket = RenderBucket.Cars;
@@ -307,7 +306,7 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         {
             var wheel = _wheels[i];
             wheel.Parent = this;
-            wheel.Rotation = Car.Wheels[i].Rotates == 11 ? Car.TurningWheelAngle : Car.WheelAngle;
+            wheel.Rotation = Car.Rad.RenderWheels[i].Rotates == 11 ? Car.TurningWheelAngle : Car.WheelAngle;
             wheel.GameTick(stage);
         }
 
