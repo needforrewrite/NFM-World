@@ -35,11 +35,11 @@ internal static class UnlockFlourish
     }
 
     /// <summary>The board along the top of the card, with a gleam running over it once.</summary>
-    public static View Heading(Unlock unlock, Func<float> age) => Sx.View(
+    public static View Heading(Unlock unlock, Func<float> age, bool paddedCard = true) => Sx.View(
         style: () => UiThemes.Board(Color.Lerp(unlock.Color, Color.White, 0.35f), unlock.Color).Over(
             Sx.Styles(
                 position: Position.Relative,
-                margin: (-12, -14, 0, -14),
+                margin: paddedCard ? (-12, -14, 0, -14) : (0, 0, 0, 0),
                 height: 32,
                 flexShrink: 0,
                 alignItems: Align.Center,
@@ -140,7 +140,7 @@ internal static class UnlockFlourish
         }
     }
 
-    private sealed class Confetti(Unlock unlock, Func<float> age) : Component
+    internal sealed class Confetti(Unlock unlock, Func<float> age) : Component
     {
         protected override void Paint(in Canvas canvas)
         {

@@ -137,6 +137,8 @@ public static partial class GarageView
             CarThumbnails.RequestForNotice(item);
             var orbit = CarThumbnails.BeginReward(item);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            float Age() => (float)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
+            var unlock = new Unlock("NEW ITEM", accent, 48);
             var last = System.Numerics.Vector2.Zero;
             var skin = item.Kind == CosmeticKind.Skin;
             var size = orbit == null ? 224 : 272;
@@ -165,26 +167,11 @@ public static partial class GarageView
                             width: 740,
                             maxWidth: 94.Percent(),
                             flexDirection: FlexDirection.Column,
-                            borderColor: accent
+                            cutTopRight: 8
                         )
                     ),
                     children: [
-                        Sx.View(
-                            style: () => Sx.Styles(
-                                backgroundColor: accent,
-                                cutTopRight: 10,
-                                padding: (6, 18),
-                                alignItems: Align.Center,
-                                justifyContent: Justify.SpaceBetween
-                            ),
-                            children: [
-                                Sx.Text(style: () => Signs.Label(24, SignPalette.Ink), text: () => "NEW ITEM"),
-                                Sx.Text(
-                                    style: () => Signs.Label(18, SignPalette.Ink),
-                                    text: () => $"{page.Index + 1} / {page.Batch.Length}"
-                                )
-                            ]
-                        ),
+                        UnlockFlourish.Heading(unlock, Age, paddedCard: false),
                         Sx.View(
                             style: () => Sx.Styles(
                                 position: Position.Relative,
@@ -195,13 +182,7 @@ public static partial class GarageView
                                 backgroundColor: Color.Lerp(SignPalette.Panel, accent, 0.36f)
                             ),
                             children: [
-                                new UnlockFlourish.Rays(
-                                    accent,
-                                    () => 1f
-                                          + (float)System.Diagnostics.Stopwatch
-                                        .GetElapsedTime(started).TotalSeconds
-                                          * 0.35f
-                                )
+                                new UnlockFlourish.Rays(accent, () => 1f + Age() * 0.35f)
                                 {
                                     Styles = Sx.Styles(position: Position.Absolute, inset: 0, pointerEvents: false)
                                 },
@@ -243,6 +224,15 @@ public static partial class GarageView
                                     )
                                 ),
                                 Arrow(">", 1),
+                                new UnlockFlourish.Confetti(unlock, Age)
+                                {
+                                    Styles = Sx.Styles(position: Position.Absolute, inset: 0, pointerEvents: false)
+                                },
+                                Sx.Text(
+                                    style: () => Signs.Label(18, outline: 1.5f),
+                                    layout: () => Sx.Styles(position: Position.Absolute, top: 8, right: 16, pointerEvents: false),
+                                    text: () => $"{page.Index + 1} / {page.Batch.Length}"
+                                ),
                                 orbit == null ? null : Sx.Text(
                                     style: () => Sx.TextStyles(fontSize: 11, foregroundColor: TextBlue),
                                     layout: () => Sx.Styles(position: Position.Absolute, bottom: 6, pointerEvents: false),
