@@ -521,6 +521,53 @@ public partial class ModelEditorPhase : BasePhase
             : null;
     }
 
+    internal string? RenameLocalModel(ModelEditorTab tab, string name)
+    {
+        if (!_isOpen || tab != ActiveTab || GetLocalModelFile(tab) is not { } source)
+            return "The selected model is no longer open.";
+
+        name = name.Trim().Replace('\\', '/');
+        if (name.EndsWith(".rad", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+
+        if (!EditorAssetPath.IsValid(name))
+            return "Enter a relative model path such as rar1/dragrace.";
+
+        var destination = $"./data/models/user/{CategoryFor(tab.ModelType)}/{name}.rad";
+
+        try
+        {
+            var fullPath = Path.GetFullPath(destination);
+
+            if (source == fullPath)
+                return null;
+
+            if (_tabs.Any(other => other != tab
+                                   && string.Equals(GetLocalModelFile(other), fullPath, StringComparison.OrdinalIgnoreCase)
+            )
+                || (OperatingSystem.IsBrowser() ? VFS.FileExists(destination) : File.Exists(fullPath)))
+                return "A model already exists at that path. Choose another folder or filename.";
+
+            if (OperatingSystem.IsBrowser())
+                VFS.MoveWriteFile(tab.ModelPath!, destination);
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+                File.Move(source, fullPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return ex.Message;
+        }
+
+        tab.ModelPath = destination;
+        RefreshUserModels();
+        NotifyUiChanged();
+
+        return null;
+    }
+
     internal void DeleteLocalModel(ModelEditorTab tab, string path)
     {
         var index = _tabs.IndexOf(tab);
@@ -2631,7 +2678,7 @@ public partial class ModelEditorPhase : BasePhase
             : ModelEditorTab.ModelTypeEnum.Car;
     }
 
-    private static string CategoryFor(ModelEditorTab.ModelTypeEnum type) => type switch
+    internal static string CategoryFor(ModelEditorTab.ModelTypeEnum type) => type switch
     {
         ModelEditorTab.ModelTypeEnum.Stage => "stage",
         ModelEditorTab.ModelTypeEnum.Wheel => "wheels",

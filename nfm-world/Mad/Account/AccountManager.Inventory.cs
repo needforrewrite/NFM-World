@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization.Metadata;
 using NFMWorldLibrary.Cosmetics;
@@ -31,6 +30,16 @@ public sealed partial class AccountManager
             ct
         );
 #endif
+
+    internal async Task<bool> WaitForInventoryAsync(int pending, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, $"inventory/changes?pending={pending}"));
+        request.Headers.Authorization = new("Bearer", ActiveAccount?.Token);
+        using var response = await _http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+
+        return response.StatusCode == HttpStatusCode.OK;
+    }
 
     internal async Task MarkItemsSeenAsync(int[] ids, CancellationToken ct)
     {

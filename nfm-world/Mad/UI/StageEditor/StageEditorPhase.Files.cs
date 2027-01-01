@@ -333,6 +333,56 @@ public partial class StageEditorPhase
         return $"data/stages/user/{relative}.txt";
     }
 
+    private void RenameLocalStage()
+    {
+        if (_renameStageTab is not { Stage: { } stage } tab || tab != ActiveTab || GetLocalStageFile(tab) is not { } source)
+            return;
+
+        var name = _renameStagePath.Trim().Replace('\\', '/');
+        if (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+
+        if (!EditorAssetPath.IsValid(name))
+        {
+            GameSparker.MessageWindow.ShowMessage("Invalid stage path", "Enter a relative path such as rar1/dragrace.");
+
+            return;
+        }
+
+        var destination = $"data/stages/user/{name}.txt";
+
+        if (destination != source)
+        {
+            try
+            {
+                if (VFS.FileExists(destination)
+                    || _tabs.Any(other => other != tab
+                                          && string.Equals(other.StageFileName, name, StringComparison.OrdinalIgnoreCase)
+                    ))
+                {
+                    GameSparker.MessageWindow.ShowMessage("Stage already exists", "Choose another folder or filename.");
+
+                    return;
+                }
+
+                VFS.MoveWriteFile(source, destination);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                GameSparker.MessageWindow.ShowMessage("Could not rename stage", ex.Message);
+
+                return;
+            }
+
+            tab.StageFileName = name;
+            stage.StageLoader.Path = $"user/{name}";
+            RefreshAvailableStages();
+        }
+
+        _renameStageTab = null;
+        Touch();
+    }
+
     private void DeleteLocalStage(StageEditorTab tab, string path)
     {
         var index = _tabs.IndexOf(tab);

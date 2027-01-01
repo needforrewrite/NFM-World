@@ -19,9 +19,73 @@ internal static partial class CosmeticInventory
 
     private static string? _username;
     private static string _json = "";
+    private static CancellationTokenSource? _watch;
+    private static long _nextCheck;
+    private static int _revision;
+    private static bool _acknowledging;
+    private static int _lastApplied;
+    private static int _requestId;
+    internal static readonly SignalsDotnet.Signal<int> PendingCount = new(0);
+
+    internal static void Update(AccountManager account)
+    {
+        if (!account.LoggedIn || _watch != null || _acknowledging || System.Environment.TickCount64 < _nextCheck)
+            return;
+
+        _watch = new CancellationTokenSource();
+        _ = WatchAsync(account, _watch);
+    }
+
+    private static async Task WatchAsync(AccountManager account, CancellationTokenSource watch)
+    {
+        var token = account.ActiveAccount?.Token;
+
+        try
+        {
+            var refresh = Current == null;
+            var delay = 250;
+
+            if (!refresh)
+            {
+                try
+                {
+                    refresh = await account.WaitForInventoryAsync(PendingCount.Value, watch.Token);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+                {
+                    refresh = true;
+                    delay = 30000;
+                }
+
+                await LoadingWork.NextFrame;
+            }
+
+            if (watch.IsCancellationRequested || account.ActiveAccount?.Token != token || _acknowledging)
+                return;
+
+            if (refresh && await RefreshAsync(account) != null)
+                delay = 30000;
+            if (_watch == watch)
+                _nextCheck = System.Environment.TickCount64 + delay;
+        }
+        finally
+        {
+            if (_watch == watch)
+                _watch = null;
+            watch.Dispose();
+        }
+    }
 
     /// <summary>Null while signed out or before the first fetch.</summary>
-    public static InventoryResponse? Current { get; private set; }
+    public static InventoryResponse? Current
+    {
+        get;
+        private set
+        {
+            field = value;
+            PendingCount.Value = value?.Owned?.Count(item => item.New) ?? 0;
+        }
+    }
 
 #if DEBUG
     public static IReadOnlyList<CosmeticItem> Items => _everything ?? Current?.Items ?? [];
@@ -44,6 +108,11 @@ internal static partial class CosmeticInventory
 
         var startup = _username is null;
         var signedOut = account is null;
+        _watch?.Cancel();
+        _watch = null;
+        _nextCheck = 0;
+        _revision++;
+        _acknowledging = false;
         _username = account?.Username;
 #if DEBUG
         _everything = null;
@@ -86,11 +155,17 @@ internal static partial class CosmeticInventory
 
         try
         {
+            var revision = _revision;
+            var request = ++_requestId;
             var inventory = await fetch(CancellationToken.None);
             await LoadingWork.NextFrame;
 
             if (account.ActiveAccount?.Token != token)
                 return null;
+
+            if (revision != _revision || _acknowledging || request < _lastApplied)
+                return null;
+            _lastApplied = request;
 
             var json = JsonSerializer.Serialize(inventory, InventoryJsonContext.Default.InventoryResponse);
 
@@ -117,28 +192,50 @@ internal static partial class CosmeticInventory
     public static bool IsNew(int itemId)
         => Current?.Owned is { } owned && Array.Exists(owned, item => item.New && item.Id == itemId);
 
-    /// <summary>Clears the NEW marks here and on the archive. A failed request brings them back later.</summary>
-    public static async Task MarkAllSeenAsync(AccountManager account)
+    internal static async Task MarkSeenAsync(AccountManager account, int[] ids)
     {
-        if (Current is not { Owned: { } owned } inventory || !account.LoggedIn)
+        if (Current is not { Owned: { } owned } inventory || !account.LoggedIn || _acknowledging)
             return;
 
-        var ids = owned.Where(item => item.New).Select(item => item.Id).ToArray();
-
-        if (ids.Length == 0)
-            return;
-
-        Current = inventory with { Owned = Array.ConvertAll(owned, item => item with { New = false }) };
+        var token = account.ActiveAccount?.Token;
+        var seen = ids.ToHashSet();
+        _acknowledging = true;
+        var revision = ++_revision;
+        Current = inventory with
+        {
+            Owned = Array.ConvertAll(owned, item => seen.Contains(item.Id) ? item with { New = false } : item)
+        };
         Write(JsonSerializer.Serialize(Current, InventoryJsonContext.Default.InventoryResponse));
+        Changed?.Invoke();
+
+        var failed = false;
 
         try
         {
             await account.MarkItemsSeenAsync(ids, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
+            failed = true;
             Logging.Warning($"Could not mark items as seen: {ex.Message}");
         }
+
+        await LoadingWork.NextFrame;
+
+        if (revision != _revision)
+            return;
+
+        _acknowledging = false;
+        _revision++;
+
+        if (failed || account.ActiveAccount?.Token != token)
+        {
+            Current = inventory;
+            Write(JsonSerializer.Serialize(inventory, InventoryJsonContext.Default.InventoryResponse));
+            Changed?.Invoke();
+        }
+
+        await RefreshAsync(account);
     }
 
     private static bool _checking;
@@ -182,43 +279,28 @@ internal static partial class CosmeticInventory
         if (GameSparker.UiRenderer?.Notifications is not { } notifications)
             return;
 
+        if (notice.IsNew)
+        {
+            notifications.PlayUnlockSound();
+            notifications.Show(NoticeOwner, notice.Item == null ? notice.Title : "You got 1 new item!", "");
+
+            return;
+        }
+
         if (notice.Item is not { } item)
         {
-            notifications.Show(
-                NoticeOwner,
-                notice.Title,
-                notice.Message,
-                unlock: notice.Unlocked is { } several
-                    ? new Unlock(several.ToUpperInvariant(), UI.Routes.GarageView.RarityColor(ItemRarity.UltraRare), 0)
-                    : null
-            );
+            notifications.Show(NoticeOwner, notice.Title, notice.Message);
 
             return;
         }
 
         CarThumbnails.RequestForNotice(item);
-        var color = UI.Routes.GarageView.RarityColor(notice.IsAchievement ? ItemRarity.UltraRare : item.Rarity);
         notifications.Show(
             NoticeOwner,
             notice.Title,
             notice.Message,
-            action: notice.IsNew
-                ? new NotificationCenter.NotificationAction(
-                    "CUSTOMIZE",
-                    () => GameSparker.CurrentPhase.CustomizeItem?.Invoke(item),
-                    () => GameSparker.CurrentPhase.CustomizeItem is not null,
-                    "Wear it in the garage, under CUSTOMIZE CAR."
-                )
-                : null,
-            accent: color,
-            picture: () => UI.Routes.GarageView.ItemPicture(item),
-            unlock: notice.Unlocked is { } unlocked
-                ? new Unlock(
-                    unlocked.ToUpperInvariant(),
-                    color,
-                    notice.IsAchievement ? 48 : 14 + 11 * (int)item.Rarity
-                )
-                : null
+            accent: UI.Routes.GarageView.RarityColor(item),
+            picture: () => UI.Routes.GarageView.ItemPicture(item)
         );
     }
 

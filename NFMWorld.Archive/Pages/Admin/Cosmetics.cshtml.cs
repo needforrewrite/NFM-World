@@ -18,6 +18,7 @@ public sealed class AdminCosmeticsModel(ArchiveDbContext db, ArchiveOptions opti
     [TempData] public string? Message { get; set; }
 
     public IReadOnlyList<CosmeticDefinition> Items { get; private set; } = [];
+    public IReadOnlyList<CosmeticRarity> Rarities { get; private set; } = [];
     public IReadOnlyList<WheelUpload> Wheels { get; private set; } = [];
     public IReadOnlyList<Donation> Donations { get; private set; } = [];
 
@@ -58,6 +59,62 @@ public sealed class AdminCosmeticsModel(ArchiveDbContext db, ArchiveOptions opti
         Response.Headers.CacheControl = "no-store";
 
         return File(stream, "application/octet-stream");
+    }
+
+    public async Task<IActionResult> OnPostRarityAsync(
+        string? id,
+        string? tierName,
+        string? color,
+        int sortOrder,
+        int weight,
+        int price,
+        int duplicatePoints
+    )
+    {
+        if (await AuthorizeAsync() is { } refusal)
+            return refusal;
+
+        var ct = HttpContext.RequestAborted;
+        var name = tierName?.Trim() ?? "";
+
+        if (!ModelState.IsValid
+            || name.Length is 0 or > 40
+            || color is not { Length: 7 }
+            || color[0] != '#'
+            || !int.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.AllowHexSpecifier, null, out var rgb)
+            || weight is < 1 or > 1000000 || price is < 1 or > 1000000 || duplicatePoints is < 0 or > 1000000)
+            return BadRequest();
+
+        if (await Db.CosmeticRarities.AnyAsync(r => r.Id != id && r.Name.ToLower() == name.ToLower(), ct))
+        {
+            Message = "That rarity name is already in use.";
+
+            return RedirectToPage();
+        }
+
+        CosmeticRarity tier;
+
+        if (string.IsNullOrEmpty(id))
+        {
+            tier = new CosmeticRarity { Id = $"tier-{Guid.NewGuid():N}" };
+            Db.CosmeticRarities.Add(tier);
+        }
+        else if (await Db.CosmeticRarities.SingleOrDefaultAsync(r => r.Id == id, ct) is { } existing)
+            tier = existing;
+        else
+            return NotFound();
+
+        tier.Name = name;
+        tier.Color = rgb;
+        tier.SortOrder = sortOrder;
+        tier.Weight = weight;
+        tier.Price = price;
+        tier.DuplicatePoints = duplicatePoints;
+        AuthEndpoints.Audit(Db, Account!.Id, "cosmetic_rarity_saved", $"tier={tier.Id}; {name}", HttpContext);
+        await Db.SaveChangesAsync(ct);
+        Message = $"Saved rarity {name}.";
+
+        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostCreateAsync()
@@ -190,7 +247,9 @@ public sealed class AdminCosmeticsModel(ArchiveDbContext db, ArchiveOptions opti
     private async Task LoadAsync()
     {
         var ct = HttpContext.RequestAborted;
-        ViewData[CosmeticFormOptions.ViewDataKey] = await CosmeticFormOptions.LoadAsync(Db, options, ct);
+        var choices = await CosmeticFormOptions.LoadAsync(Db, options, ct);
+        ViewData[CosmeticFormOptions.ViewDataKey] = choices;
+        Rarities = choices.Rarities;
         Items = await Db.CosmeticItems.AsNoTracking()
             .OrderBy(i => i.Kind).ThenBy(i => i.Name)
             .ToListAsync(ct);

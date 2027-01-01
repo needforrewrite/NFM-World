@@ -47,6 +47,20 @@ public partial class StageEditorPhase
             return;
         }
 
+        if (key == Key.Escape && _showMusicFolderWarning)
+        {
+            _showMusicFolderWarning = false;
+
+            return;
+        }
+
+        if (key == Key.Escape && _renameStageTab != null && !GameSparker.MessageWindow.IsOpen)
+        {
+            _renameStageTab = null;
+
+            return;
+        }
+
         if (key == Key.Escape && _showLoadStageDialog.Value)
         {
             _showLoadStageDialog.Value = false;

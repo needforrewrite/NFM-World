@@ -114,7 +114,12 @@ public partial class StageEditorPhase
 
     private void Touch() => _uiRevision.Value = _uiRevision.Value + 1;
 
+    private StageEditorTab? _renameStageTab;
+    private string _renameStagePath = "";
+
     private bool EditorDialogOpen() => _showNewStageDialog
+                                       || _renameStageTab != null
+                                       || _showMusicFolderWarning
                                        || _showLoadStageDialog.Value
                                        || _showExportDialog
                                        || _publish.IsOpen
@@ -410,6 +415,19 @@ public partial class StageEditorPhase
                                 () => new[]
                                 {
                                     MenuAction("Save", "Ctrl+S", () => { if (HasActiveStage) SaveStage(); }),
+                                    MenuAction(
+                                        "Rename / move stage file…",
+                                        "",
+                                        () =>
+                                        {
+                                            if (ActiveTab is not { StageFileName: { } file } tab)
+                                                return;
+
+                                            _renameStagePath = file;
+                                            _renameStageTab = tab;
+                                            Touch();
+                                        }
+                                    ),
                                     MenuAction("Publish / export pack…", "", OpenStagePublishing),
                                     MenuAction(
                                         "Export top-down image…",
@@ -3339,8 +3357,56 @@ public partial class StageEditorPhase
             children:
             [
                 NewStageDialog(),
+                Dialog(
+                    () => _renameStageTab != null,
+                    "RENAME / MOVE STAGE FILE",
+                    () => [
+                        EditorText(
+                            style: () => Sx.TextStyles(fontSize: 12),
+                            text: () => "Enter a path relative to user stages, e.g. rar1/dragrace."
+                        ),
+                        EditorField(
+                            () => _renameStagePath,
+                            value => { _renameStagePath = value; Touch(); },
+                            () => "Folder and filename without .txt"
+                        ),
+                        DialogButtons("RENAME", RenameLocalStage, () => { _renameStageTab = null; Touch(); })
+                    ]
+                ),
                 LoadStageDialog(),
                 ExportDialog(),
+                Dialog(
+                    () => _showMusicFolderWarning,
+                    "SHOW IN FOLDER",
+                    () => [
+                        EditorText(
+                            style: () => Sx.TextStyles(fontSize: 12),
+                            text: () => "Opening the music folder may minimize the game. Continue?"
+                        ),
+                        PropertyCheckbox(
+                            "Don't show again",
+                            () => _skipMusicFolderWarning,
+                            () => { _skipMusicFolderWarning = !_skipMusicFolderWarning; Touch(); }
+                        ),
+                        DialogButtons(
+                            "OPEN FOLDER",
+                            () =>
+                            {
+                                _showMusicFolderWarning = false;
+
+                                if (_skipMusicFolderWarning)
+                                {
+                                    _preferences.SkipMusicFolderWarning = true;
+                                    SavePreferences();
+                                }
+
+                                Touch();
+                                ShowMusicFolder();
+                            },
+                            () => { _showMusicFolderWarning = false; Touch(); }
+                        )
+                    ]
+                ),
                 ExitDialog(),
                 CloseTabDialog(),
                 StageCodeDialog(),

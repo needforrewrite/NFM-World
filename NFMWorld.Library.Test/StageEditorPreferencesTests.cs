@@ -22,9 +22,12 @@ public class StageEditorPreferencesTests
             preferences.Toggle("nfmm/road");
             preferences.Toggle("nfmm/turn");
             preferences.Toggle("NFMM/Road");
+            Assert.IsFalse(preferences.SkipMusicFolderWarning);
+            preferences.SkipMusicFolderWarning = true;
             preferences.Save(fs);
 
             var reloaded = StageEditorPreferences.Load(fs);
+            Assert.IsTrue(reloaded.SkipMusicFolderWarning);
             CollectionAssert.AreEqual(new[] { "nfmm/turn" }, reloaded.FavoriteParts);
             Assert.IsTrue(reloaded.IsFavorite("nfmm/TURN"));
 

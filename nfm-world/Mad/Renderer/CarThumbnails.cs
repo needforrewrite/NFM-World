@@ -242,6 +242,19 @@ internal static class CarThumbnails
     /// <summary>Called every frame, before the phase draws.</summary>
     public static void RenderNotices(ICommandBuffer cb)
     {
+        if (_reward is { } preview)
+        {
+            try
+            {
+                preview.Render(cb);
+            }
+            catch (Exception ex)
+            {
+                Logging.Warning($"Reward preview failed: {ex.Message}");
+                EndReward();
+            }
+        }
+
         if (Notices.Count == 0)
             return;
 
@@ -541,6 +554,152 @@ internal static class CarThumbnails
         ReadySignal(id).Value = true;
     }
 
+    private static RewardOrbit? _reward;
+
+    internal static RewardOrbit? BeginReward(CosmeticItem item)
+    {
+        if (_reward?.Item.Id == item.Id)
+            return _reward;
+        EndReward();
+
+        return _reward = item.Kind is CosmeticKind.Wheel or CosmeticKind.Skin ? new RewardOrbit(item) : null;
+    }
+
+    internal static void EndReward()
+    {
+        _reward?.Dispose();
+        _reward = null;
+    }
+
+    internal sealed class RewardOrbit(CosmeticItem item) : IDisposable
+    {
+        internal CosmeticItem Item => item;
+        internal readonly Signal<IImage?> Image = new(null);
+        private readonly List<Vector3> _points = [];
+        private readonly List<MeshedGameObject> _wheels = [];
+        private MeshedGameObject? _body;
+        private RenderQueue? _queue;
+        private IRenderTarget? _target;
+        private float _yaw = 1.06f, _pitch = -0.24f;
+        private long _last = Stopwatch.GetTimestamp();
+
+        internal void Drag(float dx, float dy)
+        {
+            _yaw -= dx * 0.009f;
+            _pitch = Math.Clamp(_pitch + dy * 0.008f, -1.3f, 1.3f);
+            _last = Stopwatch.GetTimestamp() + Stopwatch.Frequency;
+        }
+
+        internal void Render(ICommandBuffer cb)
+        {
+            var skin = item.Kind == CosmeticKind.Skin;
+            const int height = 640;
+            var width = skin ? 1280 : height;
+
+            if (_body == null)
+            {
+                if (!Cache.TryGetValue(skin ? ItemKey(item) : WheelAssetKey(item.Value), out var entry))
+                    return;
+
+                var rad = skin ? CarPaint.CreateInstance(entry.Rad, skin: item.Value.Split('|', 2)[1]) : entry.Rad;
+                _body = new MeshedGameObject(new Mesh(rad)) { GetsShadowed = false };
+                foreach (var wheel in rad.RenderWheels)
+                    _wheels.Add(new WheelMeshBuilder(wheel, rad.Rims).BuildGameObject(_body));
+                _body.Children = _wheels.ToArray();
+                _body.OnBeforeRender(1f);
+                AddMeshPoints(_body, _points);
+                foreach (var wheel in _wheels)
+                    AddMeshPoints(wheel, _points);
+                _queue = new RenderQueue(GameSparker.GraphicsDevice);
+                _target = GameSparker.GraphicsDevice.CreateRenderTarget(
+                    new RenderTargetDesc(width, height, TextureFormat.Rgba8, HasDepthStencil: true)
+                );
+                Image.Value = TheGraphics.G.WrapTexture(_target.ColorTexture);
+            }
+
+            var now = Stopwatch.GetTimestamp();
+
+            if (now > _last)
+            {
+                _yaw += Math.Min(0.1f, (float)Stopwatch.GetElapsedTime(_last, now).TotalSeconds) * 0.32f;
+                _last = now;
+            }
+
+            var direction = new Vector3(
+                MathF.Sin(_yaw) * MathF.Cos(_pitch),
+                MathF.Sin(_pitch),
+                MathF.Cos(_yaw) * MathF.Cos(_pitch)
+            );
+
+            try
+            {
+                cb.SetRenderTarget(_target!);
+                cb.SetViewport(new Viewport(0, 0, width, height));
+                cb.SetScissorRect(new ScissorRect(0, 0, width, height));
+                cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
+                _queue!.Clear();
+                DrawModel(cb, _body, _points, _queue, width, height, direction, 1.5f);
+            }
+            finally
+            {
+                cb.SetRenderTarget(null);
+                cb.SetViewport(new Viewport(0, 0, GameSparker.Game.Window.Width, GameSparker.Game.Window.Height));
+                GameSparker.Game.SetFullScreenScissor(cb);
+            }
+        }
+
+        public void Dispose()
+        {
+            Image.Value = null;
+            _queue?.Dispose();
+            _body?.Mesh.Dispose();
+            foreach (var wheel in _wheels)
+                wheel.Mesh.Dispose();
+            if (_target != null)
+                Retired.Add((_target, LoadingWork.FrameId + 1));
+        }
+    }
+
+    private static void DrawModel(
+        ICommandBuffer cb,
+        MeshedGameObject body,
+        List<Vector3> points,
+        RenderQueue queue,
+        int renderWidth,
+        int renderHeight,
+        Vector3 direction,
+        float outline
+    )
+    {
+        var oldSnap = World.Snap;
+        var oldFade = World.FadeFrom;
+        var oldThickness = World.OutlineThickness;
+        var oldPixels = World.PixelOutlines;
+        var oldOutlineBehavior = World.DistantOutlineBehavior;
+
+        try
+        {
+            var camera = FitCamera(points, renderWidth, renderHeight, Vector3.Normalize(direction));
+
+            World.Snap = new Color3(0, 0, 0);
+            World.FadeFrom = 100_000;
+            World.OutlineThickness = outline;
+            World.PixelOutlines = false;
+            World.DistantOutlineBehavior = DistantOutlineBehavior.AlwaysRender;
+            queue.Begin(camera, null);
+            body.SubmitDraws(queue, camera, null, RenderPass.Main());
+            queue.Flush(cb);
+        }
+        finally
+        {
+            World.Snap = oldSnap;
+            World.FadeFrom = oldFade;
+            World.OutlineThickness = oldThickness;
+            World.PixelOutlines = oldPixels;
+            World.DistantOutlineBehavior = oldOutlineBehavior;
+        }
+    }
+
     internal static IRenderTarget RenderModel(
         ICommandBuffer cb,
         Rad3d rad,
@@ -576,11 +735,6 @@ internal static class CarThumbnails
             mesh.Cosmetics = cosmetics;
             var body = new MeshedGameObject(mesh) { GetsShadowed = false };
             var wheels = new List<MeshedGameObject>();
-            var oldSnap = World.Snap;
-            var oldFade = World.FadeFrom;
-            var oldThickness = World.OutlineThickness;
-            var oldPixels = World.PixelOutlines;
-            var oldOutlineBehavior = World.DistantOutlineBehavior;
 
             try
             {
@@ -595,25 +749,11 @@ internal static class CarThumbnails
                 AddMeshPoints(body, points);
                 foreach (var wheel in wheels)
                     AddMeshPoints(wheel, points);
-                var camera = FitCamera(points, renderWidth, renderHeight, Vector3.Normalize(direction));
-
-                World.Snap = new Color3(0, 0, 0);
-                World.FadeFrom = 100_000;
-                World.OutlineThickness = outline * supersampling;
-                World.PixelOutlines = false;
-                World.DistantOutlineBehavior = DistantOutlineBehavior.AlwaysRender;
                 using var queue = new RenderQueue(GameSparker.GraphicsDevice);
-                queue.Begin(camera, null);
-                body.SubmitDraws(queue, camera, null, RenderPass.Main());
-                queue.Flush(cb);
+                DrawModel(cb, body, points, queue, renderWidth, renderHeight, direction, outline * supersampling);
             }
             finally
             {
-                World.Snap = oldSnap;
-                World.FadeFrom = oldFade;
-                World.OutlineThickness = oldThickness;
-                World.PixelOutlines = oldPixels;
-                World.DistantOutlineBehavior = oldOutlineBehavior;
                 foreach (var wheel in wheels)
                     wheel.Mesh.Dispose();
             }

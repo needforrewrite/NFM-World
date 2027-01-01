@@ -226,17 +226,19 @@ public static partial class GarageView
                 menu, options, detail,
                 thumbnailPreview ? null : PreviewHint(),
                 Sx.Show(() => UiState.Garage.ItemMenu.Value != null, () => ItemContextMenu(actions)),
-                Sx.Show(() => UiState.Garage.Inspection.Value != null, () => InspectionView(actions))]
+                Sx.Show(() => UiState.Garage.Inspection.Value != null, () => InspectionView(actions)),
+                NewItemWindow()]
         );
     }
 
     /// <summary>True when a point is over a panel, so the orbit must not start there.</summary>
-    internal static bool OverUi(int x, int y) => UiState.Garage.Inspection.Value != null
-                                                 ? Inside(_inspectionBar, x, y)
+    internal static bool OverUi(int x, int y) => NewItems.Value != null
+                                                 || (UiState.Garage.Inspection.Value != null
+                                                     ? Inside(_inspectionBar, x, y)
                                                  : !_compactPreview && UiState.Garage.Page.Value == GaragePage.Cars
                                                    || Inside(MenuPanelNode, x, y)
                                                    || Inside(InventoryPanelNode, x, y)
-                                                   || Inside(DetailPanelNode, x, y);
+                                                   || Inside(DetailPanelNode, x, y));
 
     private static bool Inside(View? panel, int x, int y)
     {
@@ -361,7 +363,8 @@ public static partial class GarageView
         () => actions.ActivateHome(index),
         () => UiState.Garage.HomeCursor.Value = index,
         "Garage home " + entry.Label,
-        !entry.Enabled
+        !entry.Enabled,
+        entry.Action == GarageHomeAction.Inventory ? NewItemBadge() : null
     );
 
     // ── Change car ────────────────────────────────────────────────────

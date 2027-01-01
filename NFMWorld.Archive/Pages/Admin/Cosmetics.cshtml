@@ -13,6 +13,26 @@
     <p class="notice" role="status">@message</p>
 }
 
+<details class="workspace-panel">
+    <summary>Manage rarities</summary>
+    <p class="muted">Higher sort orders appear first. Drop weight is relative per eligible item. Prices and duplicate rewards are in Madness Points. Changes apply to every item in the tier.</p>
+    @foreach (var tier in Model.Rarities.Append(new NFMWorld.Archive.Data.CosmeticRarity { Id = "", Color = 0x9EAABE, Weight = 1, Price = 100, DuplicatePoints = 10 }))
+    {
+        <form method="post" asp-page-handler="Rarity" class="archive-form">
+            <input type="hidden" name="id" value="@tier.Id" />
+            <div class="form-fields">
+                <label>Name<input name="tierName" value="@tier.Name" maxlength="40" placeholder="New rarity" required /></label>
+                <label>Colour<input type="color" name="color" value="@($"#{tier.Color:X6}")" required /></label>
+                <label>Sort order<input type="number" name="sortOrder" value="@tier.SortOrder" required /></label>
+                <label>Drop weight<input type="number" name="weight" value="@tier.Weight" min="1" max="1000000" required /></label>
+                <label>Shop price<input type="number" name="price" value="@tier.Price" min="1" max="1000000" required /></label>
+                <label>Duplicate MP<input type="number" name="duplicatePoints" value="@tier.DuplicatePoints" min="0" max="1000000" required /></label>
+            </div>
+            <button type="submit">@(tier.Id.Length == 0 ? "Add rarity" : "Save rarity")</button>
+        </form>
+    }
+</details>
+
 <h2>Wheel uploads awaiting approval</h2>
 <p class="muted">A wheel can only be used once it has an item.</p>
 @if (Model.Wheels.Count == 0)
@@ -113,7 +133,7 @@ else
                         }
                         @(item.Dyeable ? "dyeable" : "")
                     </td>
-                    <td>@item.Rarity</td>
+                    <td>@Model.Rarities.First(r => r.Id == item.Rarity).Name</td>
                     <td>@item.Source</td>
                     <td>@(item.Enabled ? "Yes" : "No")</td>
                 </tr>

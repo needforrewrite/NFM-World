@@ -229,6 +229,37 @@ public class CosmeticInventoryTests
     }
 
     [TestMethod]
+    public async Task InventoryChanges_SignalsGrantsAndPreservesLaterItems()
+    {
+        using var factory = new CosmeticArchiveAppFactory();
+        var alice = await RegisterAsync(factory, "alice");
+        var before = await InventoryAsync(alice);
+        var pending = before.Owned!.Count(item => item.New);
+        var change = alice.Client.GetAsync($"/inventory/changes?pending={pending}");
+        var ids = await WithDb(
+            factory,
+            db => db.CosmeticItems.OrderBy(item => item.Id)
+                .Select(item => item.Id).Take(3).ToArrayAsync()
+        );
+        Task<bool> Grant(int id) => WithDb(factory, db =>
+            CosmeticInventory.GrantAsync(db, alice.Id, id, CosmeticSource.AdminGrant, default));
+
+        Assert.IsTrue(await Grant(ids[0]));
+        using var signal = await change.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(HttpStatusCode.OK, signal.StatusCode);
+        Assert.IsTrue(await Grant(ids[1]));
+        var batch = (await InventoryAsync(alice)).Owned!.Where(item => item.New).Select(item => item.Id).ToArray();
+        Assert.AreEqual(pending + 2, batch.Length);
+
+        Assert.IsTrue(await Grant(ids[2]));
+        using var seen = await alice.Client.PostAsJsonAsync("/inventory/seen", new SeenItemsRequest(batch));
+        Assert.AreEqual(HttpStatusCode.NoContent, seen.StatusCode);
+        var remaining = (await InventoryAsync(alice)).Owned!.Single(item => item.New);
+        Assert.AreEqual(ids[2], remaining.Id);
+        Assert.AreEqual("Gift from the staff", remaining.From);
+    }
+
+    [TestMethod]
     public async Task Achievement_IsGrantedWhenTheStatReachesItsThreshold()
     {
         using var factory = new CosmeticArchiveAppFactory();
@@ -286,6 +317,40 @@ public class CosmeticInventoryTests
 
         using var anonymous = factory.CreateClient();
         Assert.AreEqual(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/inventory/achievements")).StatusCode);
+    }
+
+    [TestMethod]
+    public async Task CustomRarity_AppliesToShopPurchaseAndInventory()
+    {
+        using var factory = new CosmeticArchiveAppFactory();
+        var alice = await RegisterAsync(factory, "alice");
+        var id = await OnlyDropAsync(factory);
+        await InventoryAsync(alice);
+        await WithDb(
+            factory,
+            async db =>
+            {
+                db.CosmeticRarities.Add(new CosmeticRarity
+            {
+                Id = "tier-test", Name = "Mythic", Color = 0xDC3456, SortOrder = 8,
+                Price = 321, Weight = 4, DuplicatePoints = 17
+            });
+                (await db.CosmeticItems.SingleAsync(item => item.Id == id)).Rarity = "tier-test";
+                (await db.CosmeticAccounts.SingleAsync(account => account.UserId == alice.Id)).MadnessPoints = 400;
+
+                return await db.SaveChangesAsync();
+            }
+        );
+
+        var shop = await alice.Client.GetFromJsonAsync("/inventory/shop", InventoryJsonContext.Default.ShopResponse);
+        var entry = shop!.Entries.Single(e => e.Item.Id == id);
+        Assert.AreEqual(321, entry.Price);
+        Assert.AreEqual(new RarityInfo("Mythic", 0xDC3456, 8), entry.Item.Tier);
+        using var purchase = await alice.Client.PostAsync($"/inventory/shop/{id}/buy", null);
+        Assert.AreEqual(HttpStatusCode.OK, purchase.StatusCode);
+        var inventory = await InventoryAsync(alice);
+        Assert.AreEqual(79, inventory.MadnessPoints);
+        Assert.AreEqual(entry.Item.Tier, inventory.Items.Single(item => item.Id == id).Tier);
     }
 
     [TestMethod]

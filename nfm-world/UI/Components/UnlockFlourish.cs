@@ -116,7 +116,7 @@ internal static class UnlockFlourish
         }
     }
 
-    private sealed class Rays(Color color, Func<float> age) : Component
+    internal sealed class Rays(Color color, Func<float> age) : Component
     {
         protected override void Paint(in Canvas canvas)
         {

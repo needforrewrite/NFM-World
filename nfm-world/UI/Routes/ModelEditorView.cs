@@ -35,6 +35,8 @@ public sealed partial class ModelEditorView
     private readonly Signal<int> _polygonVersion = new(0);
 
     private readonly Signal<BottomTab> _bottomTab = new(BottomTab.Controls);
+    private readonly Signal<ModelEditorTab?> _renameModel = new(null);
+    private readonly Signal<string> _renamePath = new("");
     private readonly Signal<bool> _newModelOpen = new(false);
     private readonly Signal<bool> _loadOpen = new(false);
     private readonly Signal<bool> _copyStatsOpen = new(false);
@@ -228,6 +230,7 @@ public sealed partial class ModelEditorView
 
     /// <summary>Any modal or the polygon editor has the screen, so the viewport must not.</summary>
     public bool ModalOpen => _newModelOpen.Value
+                             || _renameModel.Value is not null
                              || _loadOpen.Value
                              || _copyStatsOpen.Value
                              || _publish.IsOpen
@@ -473,6 +476,13 @@ public sealed partial class ModelEditorView
             return true;
         }
 
+        if (_renameModel.Value is not null)
+        {
+            _renameModel.Value = null;
+
+            return true;
+        }
+
         if (_newModelOpen.Value)
         {
             _newModelOpen.Value = false;
@@ -545,6 +555,7 @@ public sealed partial class ModelEditorView
                     }
             ),
             NewModelDialog(),
+            RenameModelDialog(),
             LoadModelDialog(),
             CopyStatsDialog(),
             _publish.Build(),
@@ -609,11 +620,15 @@ public sealed partial class ModelEditorView
             Sx.Show(() => HasDocument, () => ToolbarButton("PUBLISH", PublishActiveModel, name: "Model editor PUBLISH")),
             Sx.Show(
                 () => { _ = _revision.Value; return ModelEditorPhase.GetLocalModelFile(_phase.ActiveTab) is not null; },
-                () => ToolbarButton("DELETE MODEL", RequestDeleteModel, ButtonVariant.Danger)
-            ),
-            ToolbarButton("BACK TO MENU", RequestExit, name: "Model editor BACK TO MENU")
-        ]
-    );
+                () => new object?[]
+                {
+                    ToolbarButton("RENAME / MOVE", OpenRenameModel, name: "Model editor RENAME"),
+                    ToolbarButton("DELETE MODEL", RequestDeleteModel, ButtonVariant.Danger)
+                }
+        ),
+        ToolbarButton("BACK TO MENU", RequestExit, name: "Model editor BACK TO MENU")
+    ]
+        );
 
 
     private Node TabStrip() => Sx.View(
@@ -3846,6 +3861,49 @@ public sealed partial class ModelEditorView
     );
 
     // ── Tabs / files ───────────────────────────────────────────────────
+
+    private void OpenRenameModel()
+    {
+        if (_phase.ActiveTab is not { } tab || ModelEditorPhase.GetLocalModelFile(tab) is not { } path)
+            return;
+
+        var root = $"./data/models/user/{ModelEditorPhase.CategoryFor(tab.ModelType)}";
+        _renamePath.Value = Path.GetRelativePath(root, path)[..^4].Replace('\\', '/');
+        _renameModel.Value = tab;
+    }
+
+    private Node RenameModelDialog() => Modal(
+        () => _renameModel.Value is not null,
+        () => DialogPanel(() => [
+            DialogTitle("RENAME / MOVE MODEL FILE", "Enter a path within the current model category, e.g. rar1/dragrace."),
+            Controls.TextField(
+                () => _renamePath.Value,
+                value => _renamePath.Value = value,
+                () => "Folder and filename without .rad"
+            ),
+            Sx.View(
+                style: () => Sx.Styles(justifyContent: Justify.FlexEnd, gapColumn: 10),
+                children: [
+                    Button.Create(
+                        () => "RENAME",
+                        () =>
+                        {
+                            if (_renameModel.Value is not { } tab)
+                                return;
+                            if (_phase.RenameLocalModel(tab, _renamePath.Value) is { } error)
+                                ShowError("Could not rename model", error);
+                            else
+                                _renameModel.Value = null;
+                        },
+                        ButtonVariant.Primary
+                    ),
+                    Button.Create(() => "CANCEL", () => _renameModel.Value = null)
+                ]
+            )
+        ]
+        ),
+        () => _renameModel.Value = null
+    );
 
     private void RequestDeleteModel()
     {

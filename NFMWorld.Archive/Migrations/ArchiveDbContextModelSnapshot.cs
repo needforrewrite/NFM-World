@@ -68,6 +68,23 @@ partial class ArchiveDbContextModelSnapshot : ModelSnapshot
         );
 
         modelBuilder.Entity(
+            "NFMWorld.Archive.Data.CosmeticRarity",
+            b =>
+            {
+                b.Property<string>("Id").HasColumnType("TEXT");
+                b.Property<string>("Name").IsRequired().HasColumnType("TEXT");
+                b.Property<int>("Color").HasColumnType("INTEGER");
+                b.Property<int>("SortOrder").HasColumnType("INTEGER");
+                b.Property<int>("Weight").HasColumnType("INTEGER");
+                b.Property<int>("Price").HasColumnType("INTEGER");
+                b.Property<int>("DuplicatePoints").HasColumnType("INTEGER");
+                b.HasKey("Id");
+                b.HasIndex("Name").IsUnique();
+                b.ToTable("CosmeticRarities");
+            }
+        );
+
+        modelBuilder.Entity(
             "NFMWorld.Archive.Data.CosmeticDefinition",
             b =>
             {

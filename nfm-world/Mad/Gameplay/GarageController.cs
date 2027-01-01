@@ -141,6 +141,9 @@ internal sealed partial class GarageController
         if (imguiWantsKeyboard && FocusManager.IsEditingText)
             return;
 
+        if (GarageView.HandleNewItemKey(key))
+            return;
+
         switch (UiState.Garage.Page.Value)
         {
             case GaragePage.Home:
@@ -553,7 +556,7 @@ internal sealed partial class GarageController
         SetPreview(false, false);
         FlushThumbnailChanges();
         FlushSaves();
-        LeaveInventory();
+        GarageView.CloseNewItems();
         CosmeticInventory.Changed -= OnInventoryChanged;
         _wheelSelectCancellation?.Cancel();
         _onlineCancellation?.Cancel();
@@ -596,7 +599,7 @@ internal sealed partial class GarageController
             return;
 
         CloseInspection();
-        LeaveInventory();
+        GarageView.CloseNewItems();
 
         FlushSaves();
         SetPreview(false, false);
@@ -619,6 +622,8 @@ internal sealed partial class GarageController
             if (_backendCar == null)
                 SetupCurrentCar();
             SetInventoryTab(UiState.Garage.InventoryTab.Value);
+            if (UiState.Garage.ListingItems)
+                GarageView.OpenNewItems();
             _ = RefreshInventoryAsync();
         }
     }
