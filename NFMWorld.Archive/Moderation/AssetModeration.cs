@@ -44,7 +44,11 @@ public static class AssetModeration
             && string.Equals(pending.ContentHash, contentHash, StringComparison.Ordinal))
         {
             if (status == AssetReviewStatus.Verified
-                && await db.Assets.AnyAsync(row => row.ContentHash == contentHash && row.Id != asset.Id, ct))
+                && (await db.Assets.AnyAsync(row => row.ContentHash == contentHash && row.Id != asset.Id, ct)
+                    || await db.AssetPendingVersions.AnyAsync(
+                        row => row.ContentHash == contentHash && row.AssetId != asset.Id,
+                        ct
+                    )))
                 return false;
 
             db.ModerationActions.Add(
@@ -102,6 +106,12 @@ public static class AssetModeration
             return false;
         if (asset.ReviewStatus == status)
             return true;
+        if (status == AssetReviewStatus.Verified
+            && await db.AssetPendingVersions.AnyAsync(
+                row => row.ContentHash == contentHash && row.AssetId != asset.Id,
+                ct
+            ))
+            return false;
 
         asset.ReviewStatus = status;
         db.ModerationActions.Add(new ModerationAction
@@ -165,6 +175,8 @@ public static class AssetModeration
         );
 
         await db.SaveChangesAsync(ct);
+        if (isTakedown)
+            await TimeTrialInvalidation.InvalidateForRemovedAsync(db, asset.ContentHash, ct);
         if (!wasListed)
             http.SignalPublishedAsset(asset);
         await http.AnnouncePublishedAssetAsync(asset.Id, ct);

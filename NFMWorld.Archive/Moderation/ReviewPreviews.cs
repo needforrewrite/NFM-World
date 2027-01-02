@@ -103,13 +103,14 @@ internal static class ReviewPreviews
 
         if (asset is null
             || PendingHash(asset) != hash
-            || (asset.PendingVersion?.SizeBytes ?? asset.SizeBytes) is <= 0 or > RadpackLimits.MaxCompressedBytes)
+            || (asset.PendingVersion?.SizeBytes ?? asset.SizeBytes) is <= 0
+                or > RadpackLimits.MaxCompressedBytes + RadpackCipher.Overhead)
             return Results.NotFound();
 
         if (storage.OpenRead(asset.PendingVersion?.StoragePath ?? asset.StoragePath) is not { } stream)
             return Results.NotFound();
 
-        if (stream.Length is <= 0 or > RadpackLimits.MaxCompressedBytes)
+        if (stream.Length is <= 0 or > RadpackLimits.MaxCompressedBytes + RadpackCipher.Overhead)
         {
             await stream.DisposeAsync();
 

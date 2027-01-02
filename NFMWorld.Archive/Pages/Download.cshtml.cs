@@ -16,7 +16,7 @@ public sealed class DownloadModel(ArchiveDbContext db, ArchiveOptions options) :
     /// The full browser build. The preview head is deployed under the same origin
     /// (<c>Archive:GamePreviewUrl</c>), with the game itself at its root.
     /// </summary>
-    public string WebUrl => Uri.TryCreate(options.GamePreviewUrl, UriKind.Absolute, out var preview)
+    public string WebUrl => Uri.TryCreate(AssetPreview.PreviewRoot(options), UriKind.Absolute, out var preview)
         ? preview.GetLeftPart(UriPartial.Authority) + "/"
         : "https://play.nfmw.net/";
 
@@ -26,7 +26,7 @@ public sealed class DownloadModel(ArchiveDbContext db, ArchiveOptions options) :
     /// Null when no preview host is configured — the CSP <c>frame-src</c> only admits that origin
     /// then, same gate as the asset previews.
     /// </summary>
-    public string? HeroUrl => Uri.TryCreate(options.GamePreviewUrl, UriKind.Absolute, out var preview)
+    public string? HeroUrl => Uri.TryCreate(AssetPreview.PreviewRoot(options), UriKind.Absolute, out var preview)
         ? preview.GetLeftPart(UriPartial.Authority) + "/?attract=1"
         : null;
 

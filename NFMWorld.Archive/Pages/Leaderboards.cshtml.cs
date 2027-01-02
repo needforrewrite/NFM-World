@@ -108,7 +108,7 @@ public sealed class LeaderboardsModel(
             .Select(
                 g => new
                 {
-                    Key = g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count(), LastReplay = g.Max(t => t.Id)
+                    g.Key, StoredName = g.Min(t => t.StageName)!, Count = g.Count(), LastReplay = g.Max(t => t.Id)
                 }
             )
             .OrderByDescending(stage => stage.Key == StageKey)
@@ -204,7 +204,7 @@ public sealed class LeaderboardsModel(
             .GroupBy(t => t.CarKey!)
             .Select(g => new
             {
-                Key = g.Key,
+                g.Key,
                 StoredName = g.Min(t => t.CarName)!,
                 HasRankedRuns = g.Any(t => t.ReplayVersion >= SavedTimeTrial.OLDEST_RANKED_VERSION)
             })
@@ -337,7 +337,7 @@ public sealed class LeaderboardsModel(
         {
             await using var source = storage.OpenRead(car.StoragePath);
 
-            if (source is null || source.Length > RadpackLimits.MaxCompressedBytes)
+            if (source is null || source.Length > RadpackLimits.MaxCompressedBytes + RadpackCipher.Overhead)
                 return null;
 
             var bytes = new byte[(int)source.Length];

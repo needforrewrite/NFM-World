@@ -53,6 +53,7 @@ public class GameOrchestrator
 
     /// <summary>Matches handed to a game master and not yet reported back, keyed by match key.</summary>
     private readonly ConcurrentDictionary<Guid, PendingMatch> _pendingMatches = new();
+    private readonly ConcurrentDictionary<Guid, Lazy<Task<bool>>> _matchReports = new();
 
     /// <summary>Which match a session's race is, while it runs. An onlooker starts from the session.</summary>
     private readonly ConcurrentDictionary<uint, Guid> _sessionMatches = new();
@@ -100,6 +101,8 @@ public class GameOrchestrator
 
         public TaskCompletionSource ClientsDone { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public volatile string? InvalidatedReason;
     }
 
     private sealed record PendingMatch(
@@ -189,7 +192,7 @@ public class GameOrchestrator
     /// Turns a game master's result report into an archive report and sends it. Called from the
     /// /race-ended HTTP handler, which is the only place a trusted server proves itself.
     /// </summary>
-    public async Task<bool> ReportMatchResultsAsync(
+    public Task<bool> ReportMatchResultsAsync(
         Guid matchKey,
         RaceResults results,
         RaceLiveState? finalState,
@@ -197,11 +200,51 @@ public class GameOrchestrator
         CancellationToken ct
     )
     {
-        if (!_pendingMatches.TryRemove(matchKey, out var pending))
+        if (!_pendingMatches.ContainsKey(matchKey))
         {
             Logging.Warning($"[Lobby] Result for an unknown or already-reported match {matchKey}");
 
-            return false;
+            return Task.FromResult(true);
+        }
+
+        var lazy = _matchReports.GetOrAdd(
+            matchKey,
+            _ => new Lazy<Task<bool>>(
+                () => ProcessMatchResultsAsync(matchKey, results, finalState, gameMasterKeyId, ct)
+            )
+        );
+
+        return AwaitReportAsync(matchKey, lazy);
+    }
+
+    private async Task<bool> AwaitReportAsync(Guid matchKey, Lazy<Task<bool>> lazy)
+    {
+        try
+        {
+            return await lazy.Value;
+        }
+        finally
+        {
+            _matchReports.TryRemove(KeyValuePair.Create(matchKey, lazy));
+        }
+    }
+
+    private async Task<bool> ProcessMatchResultsAsync(
+        Guid matchKey,
+        RaceResults results,
+        RaceLiveState? finalState,
+        string? gameMasterKeyId,
+        CancellationToken ct
+    )
+    {
+        if (!_pendingMatches.TryGetValue(matchKey, out var pending))
+            return true;
+
+        bool FinishPending()
+        {
+            _pendingMatches.TryRemove(KeyValuePair.Create(matchKey, pending));
+
+            return true;
         }
 
         // The race is over, so its players are back in the lobby and free to start another.
@@ -272,17 +315,17 @@ public class GameOrchestrator
         QueueArchiveRefresh();
 
         if (_archive is not { CanReportResults: true })
-            return false;
+            return FinishPending();
 
         // An abandoned race (nobody loaded) reports an empty standing order. There is nothing
         // to rate, and posting it would record a played match that was never played.
 
         if (results.Standings.Length == 0)
-            return false;
+            return FinishPending();
 
         // A community gamemode decides its own result, so it must not earn ratings, items or achievements.
         if (MultiplayerContentPolicy.IsCanonicalArchiveId(pending.Info.Gamemode))
-            return false;
+            return FinishPending();
 
         var players = new List<ResultPlayer>();
         var accounts = new HashSet<int>();
@@ -351,6 +394,11 @@ public class GameOrchestrator
             ct
         );
 
+        if (!reported)
+            return false;
+
+        FinishPending();
+
         // The race may have granted something.
         foreach (var slot in pending.Info.Players.Values)
         {
@@ -366,7 +414,7 @@ public class GameOrchestrator
             _ = RefreshEntitlementsAsync(participant);
         }
 
-        return reported;
+        return true;
     }
 
     /// <summary>Re-reads a player's items unless the cached ones are recent, and re-restricts their car.</summary>
@@ -1984,6 +2032,14 @@ public class GameOrchestrator
 
     private async Task<bool> PrepareRaceAsync(PendingPreparation preparation, bool retainsArchiveContent)
     {
+        if (preparation.InvalidatedReason is { } reason)
+        {
+            _ = preparation.ClientsDone.Task.Exception;
+            FailRaceStart(preparation.SessionId, reason);
+
+            return false;
+        }
+
         if (preparation.ClientsDone.Task.Exception is { } invalidated)
         {
             FailRaceStart(preparation.SessionId, invalidated.GetBaseException().Message);
@@ -2031,6 +2087,21 @@ public class GameOrchestrator
                     ? "The race could not be prepared in time."
                     : $"The race could not be prepared: {ex.Message}"
             );
+
+            return false;
+        }
+
+        if (preparation.InvalidatedReason is { } invalidatedDuringWait)
+        {
+            FailRaceStart(preparation.SessionId, invalidatedDuringWait);
+
+            return false;
+        }
+
+        if (!PreparationParticipantsPresent(preparation))
+        {
+            _preparations.TryRemove(KeyValuePair.Create(preparation.SessionId, preparation));
+            FailRaceStart(preparation.SessionId, "A player left while the race was preparing.");
 
             return false;
         }
@@ -2220,9 +2291,27 @@ public class GameOrchestrator
     /// </summary>
     private void InvalidatePreparation(uint sessionId, string reason)
     {
-        if (!_preparations.TryRemove(sessionId, out var preparation))
+        if (!_preparations.TryGetValue(sessionId, out var preparation))
             return;
 
+        preparation.InvalidatedReason = reason;
         preparation.ClientsDone.TrySetException(new InvalidOperationException(reason));
+        _preparations.TryRemove(KeyValuePair.Create(sessionId, preparation));
+    }
+
+    private bool PreparationParticipantsPresent(PendingPreparation preparation)
+    {
+        if (_sessions.Get(preparation.SessionId) is not { } session)
+            return false;
+
+        foreach (var (index, clientIndex) in preparation.Participants)
+        {
+            if (!session.Players.TryGetValue(index, out var playerId))
+                return false;
+            if (_players.Get(clientIndex) is not { } client || client.Id != playerId)
+                return false;
+        }
+
+        return true;
     }
 }

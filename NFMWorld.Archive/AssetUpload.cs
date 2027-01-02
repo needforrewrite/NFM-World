@@ -105,6 +105,21 @@ public static class AssetUpload
         return null;
     }
 
+    /// <summary>Whether these bytes are already staged as another asset's replacement.</summary>
+    public static async Task<string?> PendingConflictAsync(
+        ArchiveDbContext db,
+        string hash,
+        int? exceptAssetId,
+        CancellationToken ct
+    )
+    {
+        var query = db.AssetPendingVersions.Where(row => row.ContentHash == hash);
+        if (exceptAssetId is { } id)
+            query = query.Where(row => row.AssetId != id);
+
+        return await query.AnyAsync(ct) ? "Those bytes are already awaiting review." : null;
+    }
+
     /// <summary>Drops a staged replacement from the change tracker; the caller saves and then deletes its file.</summary>
     public static string? DiscardPendingVersion(ArchiveDbContext db, Asset asset)
     {
@@ -304,13 +319,16 @@ public static class AssetUpload
         // The kind inside the file has to agree with what the uploader claimed; otherwise a car
         // could be listed as a stage and downloaded into the wrong slot.
 
-        if (result.Output is { } output
-            && output.TryGetProperty("kind", out var validated)
-            && validated.GetString() is { } validatedKind
-            && !string.Equals(validatedKind, AssetKinds.Name(kind), StringComparison.OrdinalIgnoreCase))
+        if (result.Output is not { } output
+            || !output.TryGetProperty("kind", out var validated)
+            || validated.ValueKind != JsonValueKind.String
+            || validated.GetString() is not { Length: > 0 } validatedKind)
+            return "The radpack kind could not be verified.";
+
+        if (!string.Equals(validatedKind, AssetKinds.Name(kind), StringComparison.OrdinalIgnoreCase))
             return $"The asset is a {validatedKind}, not a {AssetKinds.Name(kind)}.";
 
-        return kind == AssetKinds.Campaign ? await CheckReferencesAsync(db, result.Output, ct) : null;
+        return kind == AssetKinds.Campaign ? await CheckReferencesAsync(db, output, ct) : null;
     }
 
     /// <summary>A campaign downloads what it names, so each reference has to be downloadable; it may be unlisted.</summary>

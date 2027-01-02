@@ -945,8 +945,8 @@ public static class ContentCache
     private static async Task PublishAsync(string destination, byte[] bytes, CancellationToken ct)
     {
         // A per-attempt name: two processes (a game and a game master under one account) can
-        // download the same asset at once, and a fixed ".tmp" would make one of them fail.
-        var temporary = $"{destination}.{Guid.NewGuid():N}.tmp";
+        // download the same asset at once, and a fixed ".tmp-" name would make one of them fail.
+        var temporary = $"{destination}.tmp-{Guid.NewGuid():N}";
 
         try
         {

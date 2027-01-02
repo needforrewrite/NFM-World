@@ -32,6 +32,7 @@ public class RaceOrchestrator : IDisposable
         _joinTokens = new();
 
     private readonly ConcurrentDictionary<uint, RaceSession> _sessions = new();
+    private readonly CancellationTokenSource _shutdown = new();
 
     // Server gamemode tick loop
     private CancellationTokenSource? _tickCts;
@@ -312,7 +313,7 @@ public class RaceOrchestrator : IDisposable
                     reliable: true
                 );
 
-                ReportToLobby(session, results, CaptureLiveState(session, item.Standings));
+                ReportToLobby(session, results, CaptureLiveState(session, item.Standings), retryUntilDelivered: true);
 
                 // The race is over, so the worker is done. Keep the session while clients are
                 // still attached, then release it once the last one leaves.
@@ -403,7 +404,8 @@ public class RaceOrchestrator : IDisposable
                 Standings = [],
                 RaceDuration = TimeSpan.Zero,
                 GamemodeId = session.Gamemode
-            }
+            },
+            retryUntilDelivered: true
         );
 
         session.Worker?.Terminate();
@@ -435,7 +437,12 @@ public class RaceOrchestrator : IDisposable
     /// each player slot belongs to, so it composes the report to the archive; the game master
     /// deliberately has no archive key of its own.
     /// </summary>
-    private void ReportToLobby(RaceSession session, RaceResults results, RaceLiveState? finalState = null)
+    private void ReportToLobby(
+        RaceSession session,
+        RaceResults results,
+        RaceLiveState? finalState = null,
+        bool retryUntilDelivered = false
+    )
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LOBBY_RESULTS_URL")))
         {
@@ -454,7 +461,8 @@ public class RaceOrchestrator : IDisposable
                     Results = results,
                     FinalState = finalState
                 }
-            )
+            ),
+            retryUntilDelivered
         );
     }
 
@@ -863,7 +871,7 @@ public class RaceOrchestrator : IDisposable
     /// <summary>
     /// Pushes the latest race stats to the match lobby every five seconds.
     /// </summary>
-    private static void ReportLiveStateIfDue(RaceSession session)
+    private void ReportLiveStateIfDue(RaceSession session)
     {
         if (!session.RaceStarted || session.ResultsBroadcasted)
             return;
@@ -960,7 +968,7 @@ public class RaceOrchestrator : IDisposable
     }
 
     /// <summary>Relays a race chat line to the lobby's game transcript.</summary>
-    private static void ReportChatToLobby(RaceSession session, S2C_RaceChat chat)
+    private void ReportChatToLobby(RaceSession session, S2C_RaceChat chat)
         => PostToLobby(
             "/race-chat",
             "LOBBY_CHAT_URL",
@@ -980,7 +988,12 @@ public class RaceOrchestrator : IDisposable
     /// Posts one signed, versioned body to the lobby. The endpoint comes from the matching
     /// override variable, or the results URL's origin plus <paramref name="path"/>.
     /// </summary>
-    private static void PostToLobby(string path, string overrideVariable, byte[] body)
+    private void PostToLobby(
+        string path,
+        string overrideVariable,
+        byte[] body,
+        bool retryUntilDelivered = false
+    )
     {
         var endpoint = Environment.GetEnvironmentVariable(overrideVariable);
 
@@ -1016,37 +1029,61 @@ public class RaceOrchestrator : IDisposable
             return;
         }
 
-        var bodyNonce = SecureHttpBody.NewNonce();
-        body = SecureHttpBody.SealRequest(secret, path, bodyNonce, body);
-        var auth = HmacAuth.SignWithNonce(
-            "POST",
-            path,
-            body,
-            keyId,
-            secret,
-            Guid.NewGuid().ToString("N")
-        );
-
         _ = Task.Run(
             async () =>
             {
-                try
-                {
-                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-                    {
-                        Content = new ByteArrayContent(body)
-                    };
-                    request.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(auth);
-                    request.Headers.Add(Protocol.HeaderName, Protocol.Version.ToString());
-                    request.Headers.Add(SecureHttpBody.NonceHeader, Convert.ToBase64String(bodyNonce));
+                var delay = TimeSpan.FromSeconds(1);
 
-                    using var response = await LobbyHttp.SendAsync(request);
-                    if (!response.IsSuccessStatusCode)
-                        Logging.Warning($"[GM] Lobby rejected {path}: {(int)response.StatusCode}");
-                }
-                catch (Exception ex)
+                while (!_shutdown.IsCancellationRequested)
                 {
-                    Logging.Warning($"[GM] Could not post {path} to the lobby: {ex.Message}");
+                    try
+                    {
+                        var bodyNonce = SecureHttpBody.NewNonce();
+                        var sealedBody = SecureHttpBody.SealRequest(secret, path, bodyNonce, body);
+                        var auth = HmacAuth.SignWithNonce(
+                            "POST",
+                            path,
+                            sealedBody,
+                            keyId,
+                            secret,
+                            Guid.NewGuid().ToString("N")
+                        );
+
+                        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                        request.Content = new ByteArrayContent(sealedBody);
+                        request.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(auth);
+                        request.Headers.Add(Protocol.HeaderName, Protocol.Version.ToString());
+                        request.Headers.Add(SecureHttpBody.NonceHeader, Convert.ToBase64String(bodyNonce));
+
+                        using var response = await LobbyHttp.SendAsync(request, _shutdown.Token);
+
+                        if (response.IsSuccessStatusCode)
+                            return;
+
+                        Logging.Warning($"[GM] Lobby rejected {path}: {(int)response.StatusCode}");
+                    }
+                    catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        Logging.Warning($"[GM] Could not post {path} to the lobby: {ex.Message}");
+                    }
+
+                    if (!retryUntilDelivered)
+                        return;
+
+                    try
+                    {
+                        await Task.Delay(delay, _shutdown.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+
+                    delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 30));
                 }
             }
         );
@@ -1111,7 +1148,7 @@ public class RaceOrchestrator : IDisposable
         }
     }
 
-    private void AttachLoadedClient(RaceSession session, uint clientIndex, Guid clientId, bool spectator)
+    private static void AttachLoadedClient(RaceSession session, uint clientIndex, Guid clientId, bool spectator)
     {
         // Already attached under another connection index: this is a reconnect. Move the
         // mapping rather than counting the player as loaded twice. A loop, not FirstOrDefault:
@@ -1202,10 +1239,10 @@ public class RaceOrchestrator : IDisposable
         var frame = playerState.State.CarFrame;
         var pos = frame.CarPosition;
 
-        if (!session.PlayerInfos.Values.Any(p => p.Id == reportedId))
+        if (session.PlayerInfos.Values.All(p => p.Id != reportedId))
             return;
 
-        var streamGeneration = 0UL;
+        ulong streamGeneration;
 
         lock (session.ChatLock)
         {
@@ -1675,6 +1712,7 @@ public class RaceOrchestrator : IDisposable
 
     public void Dispose()
     {
+        _shutdown.Cancel();
         StopServerTick();
 
         // Stop every worker before waiting on any of them, so shutdown takes one grace period.

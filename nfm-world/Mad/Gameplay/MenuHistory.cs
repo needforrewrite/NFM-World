@@ -75,9 +75,7 @@ public static class MenuHistory
 
         try
         {
-            using var stream = (fileSystem ?? TheVFS.VFS).OpenWrite(SavePath);
-            using var writer = new StreamWriter(stream);
-            writer.Write(JsonSerializer.Serialize(LastPlayed));
+            (fileSystem ?? TheVFS.VFS).WriteAllBytesAtomic(SavePath, JsonSerializer.SerializeToUtf8Bytes(LastPlayed));
         }
         catch (Exception ex)
         {

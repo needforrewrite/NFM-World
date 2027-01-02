@@ -16,9 +16,14 @@ public sealed class RaceReplayViewerPhase : ReplayPlaybackPhase
     private int _nextPiece;
 
     private int _shown = -1;
-    private int _watched;
+    private int _watched = -1;
 
-    protected override BackendCar? WatchedCar => _playback?.Racers[_watched].Car;
+    protected override BackendCar? WatchedCar => _playback is { Racers.Count: > 0 } playback
+                                                 && _watched >= 0
+                                                 && _watched < playback.Racers.Count
+        ? playback.Racers[_watched].Car
+        : null;
+
     protected override Action<int>? Watch => index => _watched = index;
 
     protected override string PresenceMode => "Watching a race replay";
@@ -47,6 +52,23 @@ public sealed class RaceReplayViewerPhase : ReplayPlaybackPhase
             CarsInRace.Add(racer.Car);
             if (racer.IsLocal)
                 _watched = i;
+        }
+
+        if (_watched < 0)
+        {
+            var firstVisible = -1;
+
+            for (var i = 0; i < _playback.Racers.Count; i++)
+            {
+                if (_playback.Racers[i].IsFake)
+                    continue;
+
+                firstVisible = i;
+
+                break;
+            }
+
+            _watched = firstVisible >= 0 ? firstVisible : 0;
         }
 
         // A published stage is downloaded again if it is no longer cached.

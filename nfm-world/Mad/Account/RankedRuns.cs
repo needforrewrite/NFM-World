@@ -16,7 +16,11 @@ public static class RankedRuns
             return RankedRunTicket.Failed("sign in to rank your times");
 
         // Hashing a stage takes a moment, and every restart asks for the same pair.
-        if (_keys is not { } known || !ReferenceEquals(known.Stage, stage) || !ReferenceEquals(known.Car, car))
+        if (_keys is not { } known
+            || !ReferenceEquals(known.Stage, stage)
+            || !ReferenceEquals(known.Car, car)
+            || known.Keys.IsFaulted
+            || known.Keys.IsCanceled)
             _keys = known = (stage, car, Task.Run(() => (GameplayIdentity.Stage(stage), GameplayIdentity.Model(car))));
 
         var ticket = new RankedRunTicket();

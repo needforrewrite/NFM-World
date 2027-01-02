@@ -99,9 +99,7 @@ public static class CarWheels
 
             try
             {
-                using var stream = (fileSystem ?? TheVFS.VFS).OpenWrite(SavePath);
-                using var writer = new StreamWriter(stream);
-                writer.Write(JsonSerializer.Serialize(Saved));
+                (fileSystem ?? TheVFS.VFS).WriteAllBytesAtomic(SavePath, JsonSerializer.SerializeToUtf8Bytes(Saved));
                 _dirty = false;
                 _lastSave = Environment.TickCount64;
             }

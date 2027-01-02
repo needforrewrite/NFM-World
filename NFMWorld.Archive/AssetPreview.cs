@@ -36,10 +36,9 @@ public static class AssetPreview
 
     private static PreviewRequest? Request(ArchiveOptions options, string? mode, string contentHash)
     {
-        if (mode is null || string.IsNullOrWhiteSpace(options.GamePreviewUrl))
+        if (mode is null || PreviewRoot(options) is not { } root)
             return null;
 
-        var root = options.GamePreviewUrl.TrimEnd('/');
         var archive = options.PublicBaseUrl;
 
         return new PreviewRequest(
@@ -60,20 +59,18 @@ public static class AssetPreview
     /// adds those (<c>hash</c> and <c>item</c>) and keeps them current.
     /// </summary>
     public static string? CosmeticFrame(ArchiveOptions options)
-        => string.IsNullOrWhiteSpace(options.GamePreviewUrl)
-            ? null
-            : $"{options.GamePreviewUrl.TrimEnd('/')}/index.html?preview=cosmetic"
-              + $"&archive={Uri.EscapeDataString(options.PublicBaseUrl)}";
+        => PreviewRoot(options) is { } root
+            ? $"{root}/index.html?preview=cosmetic"
+              + $"&archive={Uri.EscapeDataString(options.PublicBaseUrl)}"
+            : null;
 
-    public static bool CanPreviewTimeTrials(ArchiveOptions options)
-        => !string.IsNullOrWhiteSpace(options.GamePreviewUrl);
+    public static bool CanPreviewTimeTrials(ArchiveOptions options) => PreviewRoot(options) is not null;
 
     public static PreviewRequest? TimeTrialRequest(ArchiveOptions options, int replayId)
     {
-        if (!(replayId > 0) || string.IsNullOrWhiteSpace(options.GamePreviewUrl))
+        if (replayId <= 0 || PreviewRoot(options) is not { } root)
             return null;
 
-        var root = options.GamePreviewUrl.TrimEnd('/');
         var archive = options.PublicBaseUrl;
 
         return new PreviewRequest(
@@ -92,6 +89,15 @@ public static class AssetPreview
     /// </summary>
     public static string? FrameOrigin(ArchiveOptions options)
     {
+        if (PreviewRoot(options) is not { } root
+            || !Uri.TryCreate(root, UriKind.Absolute, out var uri))
+            return null;
+
+        return $"{uri.Scheme}://{uri.Authority}";
+    }
+
+    internal static string? PreviewRoot(ArchiveOptions options)
+    {
         if (string.IsNullOrWhiteSpace(options.GamePreviewUrl))
             return null;
 
@@ -100,8 +106,6 @@ public static class AssetPreview
         if (!url.Contains("://", StringComparison.Ordinal))
             url = "https://" + url;
 
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
-            ? $"{uri.Scheme}://{uri.Authority}"
-            : null;
+        return Uri.TryCreate(url, UriKind.Absolute, out _) ? url.TrimEnd('/') : null;
     }
 }

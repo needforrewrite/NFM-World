@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
 using NFMWorldLibrary.Radpack;
@@ -67,7 +66,11 @@ public sealed class AssetAnnouncements(
                 ["fields"] = new object[]
                 {
                     new { name = "Type", value = KindLabel(asset.Type), inline = true },
-                    new { name = "Uploaded by", value = asset.Owner?.Username ?? "unknown", inline = true }
+                    new
+                    {
+                        name = "Uploaded by", value = asset.Owner is { IsDeleted: false } owner ? owner.Username : "unknown",
+                            inline = true
+                    }
                 },
                 ["image"] = new { url = site + (thumbnail ?? "/branding/share-icon.png") },
                 ["footer"] = new { text = "NFM World Archive" },

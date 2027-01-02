@@ -45,11 +45,12 @@ public static class AccountStore
     {
         try
         {
-            using var stream = TheVFS.VFS.OpenWrite(Path);
-            JsonSerializer.Serialize(
-                stream,
-                new StoredAccount(token, username, role, deletionPendingUntil),
-                AccountJsonContext.Default.StoredAccount
+            TheVFS.VFS.WriteAllBytesAtomic(
+                Path,
+                JsonSerializer.SerializeToUtf8Bytes(
+                    new StoredAccount(token, username, role, deletionPendingUntil),
+                    AccountJsonContext.Default.StoredAccount
+                )
             );
         }
         catch (Exception ex)
@@ -66,11 +67,12 @@ public static class AccountStore
     {
         try
         {
-            using var stream = TheVFS.VFS.OpenWrite(Path);
-            JsonSerializer.Serialize(
-                stream,
-                new StoredAccount("", "", UserRole.User, null),
-                AccountJsonContext.Default.StoredAccount
+            TheVFS.VFS.WriteAllBytesAtomic(
+                Path,
+                JsonSerializer.SerializeToUtf8Bytes(
+                    new StoredAccount("", "", UserRole.User, null),
+                    AccountJsonContext.Default.StoredAccount
+                )
             );
         }
         catch (Exception ex)

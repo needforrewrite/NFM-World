@@ -9,6 +9,9 @@ const bootStatus = document.getElementById('boot-status');
 const bootFill = document.getElementById('boot-fill');
 const query = new URLSearchParams(location.search);
 const previewHash = query.get('hash') ?? '';
+let currentPreviewHash = previewHash;
+let lastPreviewFailed = false;
+let bootErrorListening = true;
 const reviewMode = previewHash && query.get('review') === '1';
 const thumbnailMode = previewHash && query.get('thumbnail') === '1' && window.parent !== window;
 const editorMode = previewHash && query.get('preview') === 'stage' && query.get('thumbnail-editor') === '1'
@@ -132,11 +135,38 @@ function saveDb() {
         saveDbPromise = new Promise((resolve, reject) => {
             const req = indexedDB.open('nfmw-save-v1', 1);
             req.onupgradeneeded = () => req.result.createObjectStore('files', { keyPath: 'path' });
-            req.onsuccess = () => resolve(req.result);
+            req.onsuccess = () => {
+                const db = req.result;
+                db.onversionchange = () => { db.close(); saveDbPromise = null; };
+                resolve(db);
+            };
             req.onerror = () => reject(req.error);
+        }).catch((e) => {
+            saveDbPromise = null;
+            throw e;
         });
     }
     return saveDbPromise;
+}
+
+function runSaveTransaction(mode, operation) {
+    return saveDb().then((db) => new Promise((resolve, reject) => {
+        let tx;
+        try {
+            tx = db.transaction('files', mode);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
+            tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+            operation(tx.objectStore('files'));
+        } catch (e) {
+            try { tx?.abort(); } catch { }
+            reject(e);
+        }
+    })).catch((e) => {
+        if (e?.name === 'InvalidStateError' || e?.name === 'NotFoundError' || e?.name === 'VersionError')
+            saveDbPromise = null;
+        throw e;
+    });
 }
 
 async function loadPersistedWrites() {
@@ -154,17 +184,29 @@ async function loadPersistedWrites() {
 }
 
 globalThis.__nfmwPersistFile = (path, bytes) => {
-    if (thumbnailMode) return;
-    saveDb().then((db) => {
-        db.transaction('files', 'readwrite').objectStore('files').put({ path, bytes: new Uint8Array(bytes) });
-    }).catch((e) => console.warn('[nfmw] could not persist', path, e));
+    if (thumbnailMode) {
+        exports.NFMWorld.Browser.Program.AcknowledgeWrite(path, true);
+        return;
+    }
+    runSaveTransaction('readwrite', (store) => store.put({ path, bytes: new Uint8Array(bytes) }))
+        .then(() => exports.NFMWorld.Browser.Program.AcknowledgeWrite(path, true))
+        .catch((e) => {
+            console.warn('[nfmw] could not persist', path, e);
+            exports.NFMWorld.Browser.Program.AcknowledgeWrite(path, false);
+        });
 };
 
 globalThis.__nfmwDeletePersistedFile = (path) => {
-    if (thumbnailMode) return;
-    saveDb().then((db) => {
-        db.transaction('files', 'readwrite').objectStore('files').delete(path);
-    }).catch((e) => console.warn('[nfmw] could not delete persisted', path, e));
+    if (thumbnailMode) {
+        exports.NFMWorld.Browser.Program.AcknowledgeDelete(path, true);
+        return;
+    }
+    runSaveTransaction('readwrite', (store) => store.delete(path))
+        .then(() => exports.NFMWorld.Browser.Program.AcknowledgeDelete(path, true))
+        .catch((e) => {
+            console.warn('[nfmw] could not delete persisted', path, e);
+            exports.NFMWorld.Browser.Program.AcknowledgeDelete(path, false);
+        });
 };
 
 // Race packets arrive from the WebRTC peer on the page's own events, outside any game
@@ -204,8 +246,14 @@ exports.NFMWorld.Browser.Program.MountAssets(new Uint8Array(await assets.arrayBu
 
 // IndexedDB can stall under the thumbnail worker's about:blank parent.
 if (!thumbnailMode) {
-    for (const [path, bytes] of await loadPersistedWrites())
-        exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
+    for (const [path, bytes] of await loadPersistedWrites()) {
+        try {
+            if (typeof path === 'string' && bytes)
+                exports.NFMWorld.Browser.Program.RestoreWriteFile(path, bytes);
+        } catch (e) {
+            console.warn('[nfmw] could not restore persisted file', path, e);
+        }
+    }
 }
 
 bootStep('Starting game', 97, 15);
@@ -238,8 +286,12 @@ exports.NFMWorld.Browser.Program.SetPreview(
 // `?attract=1` boots the full game into its menu attract shots and never advances: the archive
 // landing page frames it as a living hero behind a pointer-events-none iframe.
 if (query.get('attract') === '1') exports.NFMWorld.Browser.Program.SetAttractMode(true);
-exports.NFMWorld.Browser.Program.Main();
-removeEventListener('error', onBootError);
+try {
+    exports.NFMWorld.Browser.Program.Main();
+} catch (e) {
+    bootFailed(`Could not start the game: ${e?.message ?? e}`);
+    throw e;
+}
 
 // From here the game's own loading pill reports progress, which is what a preview needs while its
 // asset is still downloading. Otherwise the screen stays until the game has drawn a frame.
@@ -254,15 +306,24 @@ addEventListener('message', event => {
     const data = event.data;
     if (!data || data.type !== 'preview') return;
     const replay = typeof data.replay === 'string' && /^[1-9]\d*$/.test(data.replay) ? data.replay : null;
-    const swapHash = typeof data.hash === 'string' && /^[0-9a-f]{64}$/i.test(data.hash) ? data.hash : '';
+    const swapHash = typeof data.hash === 'string' && /^[0-9a-f]{64}$/i.test(data.hash) ? data.hash.toLowerCase() : '';
     if (!replay && !swapHash) return;
+
+    const supplied = data.file instanceof ArrayBuffer ? new Uint8Array(data.file) : null;
+    const suppliedHash = typeof data.fileHash === 'string' && /^[0-9a-f]{64}$/i.test(data.fileHash)
+        ? data.fileHash.toLowerCase()
+        : null;
+    if (swapHash) currentPreviewHash = swapHash;
+    lastPreviewFailed = false;
 
     exports.NFMWorld.Browser.Program.SetPreviewAsset(
         typeof data.mode === 'string' ? data.mode : null,
         swapHash,
         typeof data.archive === 'string' ? data.archive : null,
         replay,
-        typeof data.item === 'string' ? data.item : null
+        typeof data.item === 'string' ? data.item : null,
+        supplied,
+        suppliedHash
     );
     if (thumbnailMode) {
         thumbnailHash = swapHash;
@@ -375,6 +436,10 @@ const capture = thumbnailMode ? (await import('./preview-thumbnail.js')).capture
 addEventListener('pagehide', () => {
     try { exports.NFMWorld.Browser.Program.FlushWrites(); } catch { /* the page is going away */ }
 });
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    try { exports.NFMWorld.Browser.Program.FlushWrites(); } catch { /* best effort */ }
+});
 
 function scheduleFrame() {
     if (framePending) return;
@@ -397,10 +462,18 @@ function frame(now) {
     const game = exports.NFMWorld.Browser.Program;
     if (stageEditor) {
         stageEditor.tick(game, now);
+        if (bootErrorListening) { bootErrorListening = false; removeEventListener('error', onBootError); }
         return;
     }
     game.Tick();
-    if (!thumbnailMode) return;
+    if (bootErrorListening) { bootErrorListening = false; removeEventListener('error', onBootError); }
+    if (!thumbnailMode) {
+        const failed = game.PreviewFailed();
+        if (failed && !lastPreviewFailed)
+            window.parent.postMessage({ type: 'preview-failed', hash: currentPreviewHash }, '*');
+        lastPreviewFailed = failed;
+        return;
+    }
 
     const status = game.ThumbnailStatus();
     if (status === 0) {

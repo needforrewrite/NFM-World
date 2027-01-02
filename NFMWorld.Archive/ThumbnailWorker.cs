@@ -16,7 +16,7 @@ public sealed class ThumbnailWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!options.ThumbnailGenerationEnabled)
+        if (!options.ThumbnailGenerationEnabled && string.IsNullOrWhiteSpace(options.DiscordWebhookUrl))
             return;
 
         var nextBackfill = DateTimeOffset.MinValue;
@@ -27,7 +27,10 @@ public sealed class ThumbnailWorker(
 
             try
             {
-                await ProcessAsync(backfill, stoppingToken);
+                if (options.ThumbnailGenerationEnabled)
+                    await ProcessAsync(backfill, stoppingToken);
+                else if (backfill)
+                    await RetryAnnouncementsAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -52,6 +55,9 @@ public sealed class ThumbnailWorker(
         try
         {
             await ProcessQueuedAsync();
+
+            if (backfill)
+                await RetryAnnouncementsAsync(ct);
 
             while (backfill)
             {
@@ -146,14 +152,45 @@ public sealed class ThumbnailWorker(
 
     private async Task AnnounceModelAsync(Asset asset, CancellationToken ct)
     {
-        if (asset.Type == AssetType.Stage
-            || asset.AnnouncedAt is not null
-            || string.IsNullOrWhiteSpace(options.DiscordWebhookUrl))
+        if (asset.AnnouncedAt is not null || string.IsNullOrWhiteSpace(options.DiscordWebhookUrl))
             return;
 
         using var scope = scopes.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<AssetAnnouncements>()
-            .AnnounceGeneratedThumbnailAsync(asset.Id, ct);
+        var announcements = scope.ServiceProvider.GetRequiredService<AssetAnnouncements>();
+
+        if (AssetPreview.Mode(asset.Type) == "model")
+            await announcements.AnnounceGeneratedThumbnailAsync(asset.Id, ct);
+        else
+            await announcements.AnnounceAsync(asset.Id, ct);
+    }
+
+    private async Task RetryAnnouncementsAsync(CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(options.DiscordWebhookUrl))
+            return;
+
+        using var scope = scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ArchiveDbContext>();
+        var announcements = scope.ServiceProvider.GetRequiredService<AssetAnnouncements>();
+        var ids = await db.Assets.Listed().AsNoTracking()
+            .Where(asset => asset.AnnouncedAt == null)
+            .OrderByDescending(asset => asset.Id)
+            .Take(100)
+            .Select(asset => asset.Id)
+            .ToListAsync(ct);
+
+        foreach (var id in ids)
+        {
+            var asset = await db.Assets.AsNoTracking().FirstOrDefaultAsync(row => row.Id == id, ct);
+
+            if (asset is null)
+                continue;
+
+            if (options.ThumbnailGenerationEnabled && AssetPreview.Mode(asset.Type) == "model")
+                await announcements.AnnounceGeneratedThumbnailAsync(id, ct);
+            else
+                await announcements.AnnounceAsync(id, ct);
+        }
     }
 
     private async Task<List<Asset>> ReadBatchAsync(int after, CancellationToken ct)

@@ -44,11 +44,14 @@ public static class RaceReplayStore
         var entries = new List<Entry>();
         var malformed = 0;
 
-        // The names start with the date.
+        // The names start with the date. Keep scanning past corrupt files until the limit of
+        // readable entries is reached, so a few damaged files cannot hide older valid ones.
         foreach (var file in VFS.EnumerateWriteFiles(Directory, Pattern)
-            .OrderByDescending(file => file, StringComparer.Ordinal)
-            .Take(limit))
+            .OrderByDescending(file => file, StringComparer.Ordinal))
         {
+            if (entries.Count >= limit)
+                break;
+
             try
             {
                 using var stream = VFS.OpenReadFromWriteRoot(file);

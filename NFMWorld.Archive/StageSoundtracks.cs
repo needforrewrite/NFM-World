@@ -107,7 +107,7 @@ public sealed class StageSoundtracks(FileStorage storage, ArchiveOptions options
         {
             await using var file = storage.OpenRead(asset.StoragePath);
 
-            if (file is null || file.Length < 4 || file.Length > RadpackLimits.MaxCompressedBytes)
+            if (file is null || file.Length < 4 || file.Length > RadpackLimits.MaxCompressedBytes + RadpackCipher.Overhead)
                 return null;
 
             var bytes = new byte[(int)file.Length];

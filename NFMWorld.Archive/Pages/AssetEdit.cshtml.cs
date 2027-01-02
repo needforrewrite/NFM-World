@@ -145,6 +145,8 @@ public sealed class AssetEditModel(
             if (ArchiveCommentsEnabled)
                 Asset.CommentsEnabled = CommentsEnabled;
             await Db.SaveChangesAsync();
+            if (wasListed && !Asset.IsListed)
+                await TimeTrialInvalidation.InvalidateForRemovedAsync(Db, Asset.ContentHash, HttpContext.RequestAborted);
             if (!wasListed)
                 HttpContext.SignalPublishedAsset(Asset);
             await HttpContext.AnnouncePublishedAssetAsync(Asset.Id, HttpContext.RequestAborted);
@@ -165,6 +167,8 @@ public sealed class AssetEditModel(
         if (Account!.IsAdmin)
             Asset.IsTakedown = IsTakedown;
         await Db.SaveChangesAsync();
+        if (wasListed && !Asset.IsListed)
+            await TimeTrialInvalidation.InvalidateForRemovedAsync(Db, Asset.ContentHash, HttpContext.RequestAborted);
         if (!wasListed)
             HttpContext.SignalPublishedAsset(Asset);
         await HttpContext.AnnouncePublishedAssetAsync(Asset.Id, HttpContext.RequestAborted);
@@ -338,7 +342,7 @@ public sealed class AssetEditModel(
     {
         await using var source = storage.OpenRead(Asset!.StoragePath) ?? throw new FileNotFoundException();
 
-        if (source.Length > RadpackLimits.MaxCompressedBytes)
+        if (source.Length > RadpackLimits.MaxCompressedBytes + RadpackCipher.Overhead)
             throw new InvalidDataException("The stored upload exceeds the package size limit.");
 
         var bytes = new byte[(int)source.Length];
@@ -352,7 +356,7 @@ public sealed class AssetEditModel(
         var asset = Asset!;
         var bytes = await ReadPackageBytesAsync();
 
-        if (bytes.AsSpan().StartsWith("RAD"u8))
+        if (RadpackCipher.IsEncrypted(bytes) || bytes.AsSpan().StartsWith("RAD"u8))
         {
             return RadpackReader.Read(
                 bytes,
@@ -407,6 +411,9 @@ public sealed class AssetEditModel(
                 ? $"Those bytes are already uploaded as \"{other.Name}\"."
                 : "These bytes are already in the Archive.");
 
+        if (await AssetUpload.PendingConflictAsync(Db, stored.Hash, asset.Id, HttpContext.RequestAborted) is { } pendingConflict)
+            return Refuse(pendingConflict);
+
         // A published, content-locked asset keeps its current bytes; the replacement waits as a
         // pending version until staff verify it.
         if (!staffEdit && asset.IsContentLocked && asset.IsServable)
@@ -460,17 +467,12 @@ public sealed class AssetEditModel(
                     : "The published stage has changed. Reload before editing its code.");
             }
 
-            stalePending = null;
-
-            if (edit == ContentEdit.CarStats)
-            {
-                var pending = Db.AssetPendingVersions.Where(version => version.AssetId == asset.Id);
-                stalePending = await pending.Select(version => version.StoragePath).FirstOrDefaultAsync(
-                    HttpContext.RequestAborted
-                );
-                if (stalePending is not null)
-                    await pending.ExecuteDeleteAsync(HttpContext.RequestAborted);
-            }
+            var pending = Db.AssetPendingVersions.Where(version => version.AssetId == asset.Id);
+            stalePending = await pending.Select(version => version.StoragePath).FirstOrDefaultAsync(
+                HttpContext.RequestAborted
+            );
+            if (stalePending is not null)
+                await pending.ExecuteDeleteAsync(HttpContext.RequestAborted);
 
             await TimeTrialInvalidation.RefreshKeysAfterReplacementAsync(Db, HttpContext.RequestAborted);
             await transaction.CommitAsync(HttpContext.RequestAborted);

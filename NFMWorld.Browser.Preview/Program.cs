@@ -4,7 +4,6 @@
 // What it leaves out is the point: no music archive, no audio, no plugins, no ImGui, no menus, and
 // WebGPU is the only renderer. The page falls back to the full build when the browser has no WebGPU.
 
-#nullable enable
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -73,6 +72,10 @@ public static partial class Program
     [JSExport]
     public static string ThumbnailLayout()
         => (GameSparker.Phases.Root as ArchivePreviewPhase)?.ThumbnailLayout() ?? "[]";
+
+    [JSExport]
+    public static bool PreviewFailed()
+        => GameSparker.Phases.Root is ArchivePreviewPhase preview && preview.Failed;
 
     /// <summary>The asset to show. Called immediately before <see cref="Main"/>, which takes no arguments.</summary>
     [JSExport]
@@ -162,7 +165,10 @@ public static partial class Program
                 GameSparker.ShowPreview(next);
             }
 
-            _game?.Tick(_clock!);
+            if (_game is null || _clock is null)
+                throw new InvalidOperationException("The game is not booted.");
+
+            _game.Tick(_clock);
         }
         catch (Exception ex)
         {

@@ -1,10 +1,7 @@
-using NFMWorld.Gameplay;
 using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Files;
-using NFMWorldLibrary.Multiplayer;
-using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Accounts;
@@ -30,34 +27,47 @@ public static class TimeTrialUploader
 
     public static void Enqueue(TimeTrialCompletion completion)
     {
-        if (SavedTimeTrial.Load(completion.Recording) is { } recording)
-            Enqueue(recording, saveBest: false);
+        var account = GameSparker.AccountManager.ActiveAccount;
+        var prepared = LocalWork.Enqueue(() =>
+            {
+                if (SavedTimeTrial.Load(completion.Recording) is not { } recording)
+                {
+                    Logging.Warning("[TT] Could not read the completed recording; it will not be submitted.");
+
+                    return new Prepared(null, [], "That recording could not be read.");
+                }
+
+                return PrepareRecording(recording, account, saveBest: true);
+            }
+        );
+        _ = ObserveAsync(SubmitAsync(prepared, account));
     }
 
     public static void Enqueue(SavedTimeTrial recording, bool saveBest)
     {
         var account = GameSparker.AccountManager.ActiveAccount;
-        var prepared = LocalWork.Enqueue(() =>
-            {
-                var plain = recording.ToBytes();
-                // Sealed once: the best-run file and the queue entry have to stay the same bytes.
-                var bytes = SavedTimeTrial.Protect(plain);
-                if (saveBest)
-                    VFS.WriteAllBytesAtomic(SavedTimeTrial.GetPathName(recording.CarName, recording.StageName), bytes);
-                var completion = new TimeTrialCompletion(
-                    recording.StageName,
-                    recording.CarName,
-                    recording.DemoData.Ticks.Count,
-                    recording.Version ?? 0,
-                    bytes
-                );
-
-                return recording.RunId is null
-                    ? new Prepared(null, [])
-                    : Prepare(completion, account, recording) with { Finish = ContentHashes.Of(plain) };
-            }
-        );
+        var prepared = LocalWork.Enqueue(() => PrepareRecording(recording, account, saveBest));
         _ = ObserveAsync(SubmitAsync(prepared, account));
+    }
+
+    private static Prepared PrepareRecording(SavedTimeTrial recording, Account? account, bool saveBest)
+    {
+        var plain = recording.ToBytes();
+        // Sealed once: the best-run file and the queue entry have to stay the same bytes.
+        var bytes = SavedTimeTrial.Protect(plain);
+        if (saveBest)
+            VFS.WriteAllBytesAtomic(SavedTimeTrial.GetPathName(recording.CarName, recording.StageName), bytes);
+        var completion = new TimeTrialCompletion(
+            recording.StageName,
+            recording.CarName,
+            recording.DemoData.Ticks.Count,
+            recording.Version ?? 0,
+            bytes
+        );
+
+        return recording.RunId is null
+            ? new Prepared(null, [])
+            : Prepare(completion, account, recording) with { Finish = ContentHashes.Of(plain) };
     }
 
     private static Prepared Prepare(TimeTrialCompletion completion, Account? account, SavedTimeTrial? replay = null)

@@ -34,6 +34,7 @@ public sealed partial class ArchivePreviewPhase
         if (_request.Mode != ArchivePreviewMode.Cosmetic
             || request.Mode != ArchivePreviewMode.Cosmetic
             || !string.Equals(request.Hash, _request.Hash, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(request.ArchiveUrl, _request.ArchiveUrl, StringComparison.Ordinal)
             || _failed && _cosmeticBody is null)
             return false;
 
@@ -143,9 +144,13 @@ public sealed partial class ArchivePreviewPhase
 
     private Task<byte[]> FetchAssetAsync(string hash)
 #if NFMW_PREVIEW
-        => Downloader($"assets/{hash}", _request.ArchiveUrl, _cancellation.Token);
+        => Downloader(
+            _request.Thumbnail? $"assets/{hash}/thumbnail-source": $"assets/{hash}",
+            _request.ArchiveUrl,
+            _cancellation.Token
+        );
 #else
-    => Client.DownloadAsync(hash, RadpackLimits.MaxCompressedBytes, _cancellation.Token);
+    => Client.DownloadAsync(hash, RadpackLimits.MaxCompressedBytes, _cancellation.Token, _request.Thumbnail);
 #endif
 
     private Task<byte[]> FetchSkinAsync(string carId, string skin)

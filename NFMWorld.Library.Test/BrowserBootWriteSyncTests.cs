@@ -75,8 +75,30 @@ public class BrowserBootWriteSyncTests
     public void AtomicTempFiles_AreNotSynced()
     {
         File.WriteAllBytes(Path.Combine(_root, "settings.cfg.tmp-deadbeef"), [1]);
+        File.WriteAllBytes(Path.Combine(_root, "archive-0123.abcdef.tmp"), [2]);
 
         Assert.AreEqual(0, Drain().Written.Count);
+    }
+
+    [TestMethod]
+    public void UnacknowledgedWrite_IsRetriedWithoutBeingReportedTwice()
+    {
+        var inFlight = new Dictionary<string, (long Length, long MtimeTicks)>();
+        var deletes = new HashSet<string>();
+        var file = Path.Combine(_root, "data", "cfg", "settings.cfg");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, [4]);
+
+        var first = BrowserBoot.DrainWriteDelta(_root, _persisted, inFlight, deletes);
+        Assert.AreEqual(1, first.Written.Count);
+        Assert.AreEqual(0, _persisted.Count);
+
+        var whileInFlight = BrowserBoot.DrainWriteDelta(_root, _persisted, inFlight, deletes);
+        Assert.AreEqual(0, whileInFlight.Written.Count);
+
+        inFlight.Clear();
+        var retry = BrowserBoot.DrainWriteDelta(_root, _persisted, inFlight, deletes);
+        Assert.AreEqual(1, retry.Written.Count);
     }
 
     [TestMethod]

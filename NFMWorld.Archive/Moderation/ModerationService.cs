@@ -208,6 +208,10 @@ public sealed class ModerationService(
                 await db.Assets.Where(a => a.OwnerId == target.Id)
                     .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsTakedown, isTakedown), ct);
 
+                if (isTakedown)
+                    foreach (var hash in assets.Select(a => a.ContentHash).Distinct(StringComparer.Ordinal))
+                        await TimeTrialInvalidation.InvalidateForRemovedAsync(db, hash, ct);
+
                 if (!isTakedown)
                 {
                     foreach (var asset in assets)

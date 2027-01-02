@@ -57,9 +57,9 @@ public static class TimeTrialEndpoints
         tt.MapPost(
             "/upload",
             async (
-                HttpRequest request, ArchiveDbContext db, ValidatorRunner validator, GameplayKeyIndex keys,
-                FileStorage storage, TimeTrialAnnouncements announcements, GuardedRequests guard, TimeProvider clock,
-                HttpContext http, CancellationToken ct
+                HttpRequest request, ArchiveDbContext db, ArchiveOptions options, ValidatorRunner validator,
+                GameplayKeyIndex keys, FileStorage storage, TimeTrialAnnouncements announcements, GuardedRequests guard,
+                TimeProvider clock, HttpContext http, CancellationToken ct
             ) =>
             {
                 var user = await http.GetUserAsync(db, ct);
@@ -67,10 +67,17 @@ public static class TimeTrialEndpoints
                 if (user is null)
                     return Results.Unauthorized();
 
+                if (options.ReadOnly)
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
                 if (!request.HasFormContentType)
                     return Results.BadRequest(new { error = "Expected a multipart upload." });
 
-                var form = await request.ReadFormAsync(ct);
+                if (await AssetUpload.ReadFormWithinLimitAsync(request, RadpackLimits.MaxTimeTrialBytes, ct) is not { } form)
+                    return Results.Json(
+                        new { error = "Replay exceeds the size limit." },
+                        statusCode: StatusCodes.Status413PayloadTooLarge
+                    );
                 var file = form.Files["file"];
 
                 if (file is null)
@@ -250,7 +257,6 @@ public static class TimeTrialEndpoints
                 var standing = TimeTrialStanding.For(board, existing?.Id, totalTicks);
 
                 string? replaced = null;
-                TimeTrial saved;
                 int? previousTicks = null;
 
                 if (existing is not null)
@@ -271,7 +277,6 @@ public static class TimeTrialEndpoints
                     existing.CreatedAt = DateTimeOffset.UtcNow;
                     existing.IsValid = true;
                     existing.IsVerified = guard.Verifies;
-                    saved = existing;
                     await db.SaveChangesAsync(ct);
 
                     if (!string.Equals(previous, relative, StringComparison.Ordinal))
@@ -279,7 +284,7 @@ public static class TimeTrialEndpoints
                 }
                 else
                 {
-                    saved = new TimeTrial
+                    TimeTrial saved = new TimeTrial
                     {
                         UserId = user.Id,
                         StageHash = stageAsset.ContentHash,

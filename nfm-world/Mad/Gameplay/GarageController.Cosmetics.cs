@@ -55,6 +55,7 @@ internal sealed partial class GarageController
     {
         CarPaint.Flush();
         CarCosmeticsStore.Flush();
+        CarWheels.Flush();
     }
 
     private async Task PrepareEquippedCosmeticsAsync(BackendCar car, string id)

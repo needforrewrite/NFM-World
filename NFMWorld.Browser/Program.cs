@@ -7,16 +7,18 @@
 // one frame per requestAnimationFrame through Tick. Everything inside a frame is the same code
 // the desktop runs; only who calls it differs.
 
-#nullable enable
+
 extern alias SDL3New;
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
+using NFMWorld.Gameplay;
 using NFMWorld.Platform;
 using NFMWorld.Platform.WebGL;
 using NFMWorld.Platform.WebGPU;
 using NFMWorldLibrary;
+using NFMWorldLibrary.Content;
 using Silk.NET.Core.Contexts;
 using SDL3New::SDL3;
 using static SDL3New::SDL3.SDL;
@@ -27,6 +29,7 @@ public static partial class Program
 {
     private static WorldGame? _game;
     private static Stopwatch? _clock;
+    private static readonly Dictionary<string, byte[]> SuppliedPreviewFiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Mounts the boot archive's data files into the game's VFS. Called from the page after it has
@@ -59,11 +62,40 @@ public static partial class Program
     public static void FlushWrites()
     {
         var (written, deleted) = BrowserBoot.DrainWriteDelta();
+
         foreach (var (path, bytes) in written)
-            PersistWriteFile(path, bytes);
+        {
+            try
+            {
+                PersistWriteFile(path, bytes);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[nfmw] could not send {path} to IndexedDB: {ex.Message}");
+                BrowserBoot.AcknowledgeWrite(path, success: false);
+            }
+        }
+
         foreach (var path in deleted)
-            DeletePersistedWriteFile(path);
+        {
+            try
+            {
+                DeletePersistedWriteFile(path);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[nfmw] could not delete {path} from IndexedDB: {ex.Message}");
+                BrowserBoot.AcknowledgeDelete(path, success: false);
+            }
+        }
     }
+
+    /// <summary>Called by the page after an IndexedDB transaction completes or fails.</summary>
+    [JSExport]
+    public static void AcknowledgeWrite(string path, bool success) => BrowserBoot.AcknowledgeWrite(path, success);
+
+    [JSExport]
+    public static void AcknowledgeDelete(string path, bool success) => BrowserBoot.AcknowledgeDelete(path, success);
 
     [JSImport("globalThis.__nfmwPersistFile")]
     private static partial void PersistWriteFile(string path, byte[] bytes);
@@ -139,7 +171,7 @@ public static partial class Program
     /// One archive asset to show instead of the game, from the page's query string. Null boots the
     /// game as usual.
     /// </summary>
-    private static NFMWorld.Gameplay.ArchivePreviewRequest? _preview;
+    private static ArchivePreviewRequest? _preview;
     private static bool _thumbnailMode;
     private static byte[]? _previewSource;
     private static bool _thumbnailEditor;
@@ -164,12 +196,12 @@ public static partial class Program
 
     [JSExport]
     public static void MoveThumbnailCamera(float forward, float strafe, float rise, float dx, float dy, float elapsed, bool boost)
-        => (GameSparker.Phases.Root as NFMWorld.Gameplay.ArchivePreviewPhase)
+        => (GameSparker.Phases.Root as ArchivePreviewPhase)
             ?.MoveThumbnailCamera(forward, strafe, rise, dx, dy, elapsed, boost);
 
     [JSExport]
     public static void ResetThumbnailCamera()
-        => (GameSparker.Phases.Root as NFMWorld.Gameplay.ArchivePreviewPhase)?.ResetThumbnailCamera();
+        => (GameSparker.Phases.Root as ArchivePreviewPhase)?.ResetThumbnailCamera();
 
     /// <summary>
     /// Records the preview page's request. Called immediately before <see cref="Main"/>, like
@@ -181,7 +213,7 @@ public static partial class Program
     [JSExport]
     public static void SetPreview(string? mode, string? hash, string? archiveUrl, string? replayId = null, string? item = null)
     {
-        _preview = NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item);
+        _preview = ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item);
         if (_preview is not null)
             _preview = _preview with { Thumbnail = _thumbnailMode };
     }
@@ -198,31 +230,48 @@ public static partial class Program
         string? hash,
         string? archiveUrl,
         string? replayId = null,
-        string? item = null
+        string? item = null,
+        byte[]? file = null,
+        string? fileHash = null
     )
     {
         if (_game is null || _preview is null)
-
             return;
-        if (NFMWorld.Gameplay.ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item) is { } request)
-            _nextPreview = request with { Thumbnail = _thumbnailMode };
+        if (ArchivePreviewRequest.Parse(mode, hash, archiveUrl, replayId, item) is not { } request)
+            return;
+
+        if (file is { Length: > 0 }
+            && ContentHashes.TryResolve(fileHash, out var suppliedHash)
+            && ContentHashes.TryResolve(request.Hash, out var requestHash)
+            && string.Equals(suppliedHash, requestHash, StringComparison.Ordinal))
+        {
+            if (SuppliedPreviewFiles.Count >= 8)
+                SuppliedPreviewFiles.Remove(SuppliedPreviewFiles.Keys.First());
+            SuppliedPreviewFiles[suppliedHash] = file;
+        }
+
+        if (ContentHashes.TryResolve(request.Hash, out var normalized)
+            && SuppliedPreviewFiles.TryGetValue(normalized, out var supplied))
+            request = request with { Source = supplied };
+
+        _nextPreview = request with { Thumbnail = _thumbnailMode };
     }
 
     [JSExport]
     public static int ThumbnailStatus()
-        => GameSparker.Phases.Root is NFMWorld.Gameplay.ArchivePreviewPhase preview
+        => GameSparker.Phases.Root is ArchivePreviewPhase preview
             ? preview.ThumbnailFailed ? -1 : preview.ThumbnailReady ? 1 : 0
             : 0;
 
     [JSExport]
     public static string ThumbnailLayout()
-        => (GameSparker.Phases.Root as NFMWorld.Gameplay.ArchivePreviewPhase)?.ThumbnailLayout() ?? "[]";
+        => (GameSparker.Phases.Root as ArchivePreviewPhase)?.ThumbnailLayout() ?? "[]";
 
     /// <summary>
     /// The asset to swap to, applied at the start of a frame rather than from the message handler:
     /// the swap disposes the phase stack, which must not happen between a Tick's own begin and end.
     /// </summary>
-    private static NFMWorld.Gameplay.ArchivePreviewRequest? _nextPreview;
+    private static ArchivePreviewRequest? _nextPreview;
 
     /// <summary>
     /// TEMP: names the boot step that is about to run. A trap in native code kills the module
@@ -382,6 +431,8 @@ public static partial class Program
                     break;
                 frame = frame[(nl + 1)..];
             }
+
+            throw;
         }
     }
 
@@ -398,7 +449,10 @@ public static partial class Program
                 GameSparker.ShowPreview(next);
             }
 
-            _game?.Tick(_clock!);
+            if (_game is null || _clock is null)
+                throw new InvalidOperationException("The game is not booted.");
+
+            _game.Tick(_clock);
 
             if (++_framesSinceFlush >= 30)
             {
@@ -436,6 +490,11 @@ public static partial class Program
 
     private static bool _frameFailureLogged;
     private static int _framesSinceFlush;
+
+    /// <summary>Whether the current preview phase failed to load its asset.</summary>
+    [JSExport]
+    public static bool PreviewFailed()
+        => GameSparker.Phases.Root is ArchivePreviewPhase preview && preview.Failed;
 
     [JSExport]
     public static void StartFrameProfile(int frames) => NFMWorldLibrary.Util.FrameProfile.Start(frames);

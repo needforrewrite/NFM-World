@@ -493,6 +493,11 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
 
                     break;
 
+                case S2C_RaceFailedToStart:
+                    HandleRaceFailedToStart();
+
+                    break;
+
                 case S2C_PrepareContent prepareContent:
                     PrepareContent(prepareContent);
 
@@ -599,20 +604,60 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
         _racedThisSession = false;
         SetStatus("Preparing race content...");
 
-        foreach (var item in request.Content)
+        try
         {
-            var result = await ContentCache.PrepareAsync(
-                GarageController.ContentClient,
-                item.Id,
-                (AssetKind)item.Kind,
-                cancellation.Token
-            );
+            foreach (var item in request.Content)
+            {
+                var result = await ContentCache.PrepareAsync(
+                    GarageController.ContentClient,
+                    item.Id,
+                    (AssetKind)item.Kind,
+                    cancellation.Token
+                );
+
+                if (cancellation.IsCancellationRequested)
+                    return;
+
+                if (result.Ok)
+                    continue;
+
+                transport.SendPacketToServer(
+                    new C2S_ContentReady
+                    {
+                        SessionId = request.SessionId,
+                        PreparationId = request.PreparationId,
+                        Ready = false,
+                        Reason = result.Error
+                    }
+                );
+                SetStatus($"Could not prepare the race: {result.Error}");
+
+                return;
+            }
+
+            await WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
+            await SkinPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
 
             if (cancellation.IsCancellationRequested)
                 return;
 
-            if (result.Ok)
-                continue;
+            transport.SendPacketToServer(
+                new C2S_ContentReady
+                {
+                    SessionId = request.SessionId,
+                    PreparationId = request.PreparationId,
+                    Ready = true
+                }
+            );
+            SetStatus("Content ready. Waiting for the race...");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (cancellation.IsCancellationRequested)
+                return;
 
             transport.SendPacketToServer(
                 new C2S_ContentReady
@@ -620,34 +665,28 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
                     SessionId = request.SessionId,
                     PreparationId = request.PreparationId,
                     Ready = false,
-                    Reason = result.Error
+                    Reason = ex.Message
                 }
             );
-            SetStatus($"Could not prepare the race: {result.Error}");
-
-            return;
+            SetStatus($"Could not prepare the race: {ex.Message}");
         }
+    }
 
-        // Not cancellable: this method is async void, and the helper throws on cancellation.
-        await WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
-        await SkinPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
-
-        if (cancellation.IsCancellationRequested)
+    private void HandleRaceFailedToStart()
+    {
+        if (_racedThisSession)
             return;
 
-        transport.SendPacketToServer(
-            new C2S_ContentReady
-            {
-                SessionId = request.SessionId,
-                PreparationId = request.PreparationId,
-                Ready = true
-            }
-        );
-        SetStatus("Content ready. Waiting for the race...");
+        _preparationCancellation?.Cancel();
+        _pendingSpectate = null;
+        SetStatus("The race could not be started.");
     }
 
     private void StartRace(S2C_RaceStarted raceStarted)
     {
+        if (_racedThisSession)
+            return;
+
         if (!MultiplayerContentPolicy.IsAcceptedGamemode(raceStarted.MatchGameplayInfo.Gamemode))
         {
             SetStatus("This gamemode is not available in multiplayer.");

@@ -28,12 +28,13 @@
         const origin = new URL(viewer.dataset.frame, location.href).origin;
         let ready = false;
         let shown = '';
+        let sending = '';
         let item = '';
         let timer = 0;
 
         const send = async () => {
             const key = `${car.value} ${item}`;
-            if (key === shown) return;
+            if (key === shown || key === sending) return;
             const wheel = /^Wheel;;archive\/([0-9a-f]{64})$/.exec(item)?.[1];
             const skin = /^Skin;;[^|]*\|archive\/([0-9a-f]{64})$/.exec(item)?.[1];
             const upload = wheel ?? skin;
@@ -44,19 +45,27 @@
                 return;
             }
             if (!ready) return;
-            shown = key;
-            const message = { type: 'preview', mode: 'cosmetic', hash: car.value, archive: viewer.dataset.archive, item };
-            if (upload) {
-                // An upload awaiting review is only readable with this page's session.
-                const handler = wheel ? 'Wheel' : 'Skin';
-                const response = await fetch(`/admin/cosmetics?handler=${handler}&hash=${upload}`).catch(() => null);
-                if (response?.ok) {
+            sending = key;
+            try {
+                const message = { type: 'preview', mode: 'cosmetic', hash: car.value, archive: viewer.dataset.archive, item };
+                if (upload) {
+                    // An upload awaiting review is only readable with this page's session.
+                    const handler = wheel ? 'Wheel' : 'Skin';
+                    const response = await fetch(`/admin/cosmetics?handler=${handler}&hash=${upload}`).catch(() => null);
+                    if (key !== sending) return;
+                    if (!response?.ok) {
+                        timer = setTimeout(send, 1000);
+                        return;
+                    }
                     message.file = await response.arrayBuffer();
                     message.fileHash = upload;
+                    if (key !== sending) return;
                 }
-                if (shown !== key) return;
+                shown = key;
+                frame.contentWindow.postMessage(message, origin);
+            } finally {
+                if (sending === key) sending = '';
             }
-            frame.contentWindow.postMessage(message, origin);
         };
 
         addEventListener('message', event => {

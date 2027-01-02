@@ -124,6 +124,20 @@ public sealed class UploadModel(
 
         var existing = await Db.Assets.FirstOrDefaultAsync(a => a.ContentHash == stored.Hash);
 
+        if (existing is null
+            && await AssetUpload.PendingConflictAsync(
+                Db,
+                stored.Hash,
+                exceptAssetId: null,
+                HttpContext
+                    .RequestAborted
+            ) is { } pendingConflict)
+        {
+            Error = pendingConflict;
+
+            return Page();
+        }
+
         if (existing is not null)
         {
             if (!existing.IsListed && existing.OwnerId != Account!.Id)

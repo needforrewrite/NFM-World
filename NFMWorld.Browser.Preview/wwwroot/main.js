@@ -10,6 +10,8 @@ const boot = document.getElementById('boot');
 
 const query = new URLSearchParams(location.search);
 const hash = (query.get('hash') ?? '').toLowerCase();
+let currentPreviewHash = hash;
+let lastPreviewFailed = false;
 const archive = query.get('archive');
 const reviewMode = query.get('review') === '1';
 const thumbnailMode = hash && query.get('thumbnail') === '1' && window.parent !== window;
@@ -41,8 +43,13 @@ const assetUrl = (path, archiveUrl) =>
 
 // The asset this page was opened for, requested before anything else. The game asks for it again
 // when it is ready (see the fetch bridge below) and takes this request over rather than repeating it.
-const early = archive && !reviewMode
-    ? { url: assetUrl(previewPath, archive), request: fetch(assetUrl(previewPath, archive)) }
+const earlyController = new AbortController();
+const early = archive && !reviewMode && !editorMode
+    ? {
+        url: assetUrl(previewPath, archive),
+        controller: earlyController,
+        request: fetch(assetUrl(previewPath, archive), { signal: earlyController.signal })
+    }
     : null;
 if (early) early.request.catch(() => {});
 
@@ -93,27 +100,86 @@ let exports;
 let earlyUsed = false;
 // Files the embedding page sent along, by hash: the archive's staff can preview an unpublished one.
 const supplied = new Map();
+const activeFetches = new Map();
+
+async function readBounded(response, controller, maxBytes) {
+    const declared = Number(response.headers.get('content-length') ?? '');
+    if (Number.isFinite(declared) && declared > maxBytes)
+        return null;
+
+    if (!response.body)
+        return null;
+
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done)
+            break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+            controller.abort();
+            try { await reader.cancel(); } catch { }
+            return null;
+        }
+        chunks.push(value);
+    }
+
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return bytes;
+}
+
 runtime.setModuleImports('fetch.js', {
-    start(id, path, archiveUrl) {
+    start(id, path, archiveUrl, maxBytes) {
         const url = assetUrl(path, archiveUrl);
+        let controller = new AbortController();
         let request;
         const own = path.startsWith('assets/') ? supplied.get(path.slice('assets/'.length)) : null;
         if (own) {
             request = Promise.resolve(new Response(own));
         } else if (!earlyUsed && early && early.url === url) {
             earlyUsed = true;
+            controller = early.controller;
             request = early.request;
         } else {
-            request = fetch(url);
+            request = fetch(url, { signal: controller.signal });
         }
+        activeFetches.set(id, controller);
 
         request
             .then(async response => {
-                if (!response.ok) return exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, null, response.status);
-                const bytes = new Uint8Array(await response.arrayBuffer());
+                if (!response.ok) {
+                    activeFetches.delete(id);
+                    return exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, null, response.status);
+                }
+
+                const bytes = await readBounded(response, controller, maxBytes);
+                if (activeFetches.get(id) !== controller)
+                    return;
+                activeFetches.delete(id);
+                if (bytes === null)
+                    return exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, null, 413);
                 exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, bytes, response.status);
             })
-            .catch(() => exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, null, 0));
+            .catch(() => {
+                if (activeFetches.get(id) !== controller)
+                    return;
+                activeFetches.delete(id);
+                exports.NFMWorld.Browser.Preview.PreviewFetch.Complete(id, null, 0);
+            });
+    },
+    cancel(id) {
+        const controller = activeFetches.get(id);
+        if (controller) {
+            activeFetches.delete(id);
+            controller.abort();
+        }
     },
 });
 
@@ -169,8 +235,13 @@ addEventListener('message', event => {
     if (!replay && !swapHash) return;
     // The game checks these bytes against the hash like any download.
     if (data.file instanceof ArrayBuffer && data.file.byteLength <= 64 * 1024 * 1024
-        && typeof data.fileHash === 'string' && /^[0-9a-f]{64}$/.test(data.fileHash))
-        supplied.set(data.fileHash, data.file);
+        && typeof data.fileHash === 'string' && /^[0-9a-f]{64}$/i.test(data.fileHash)) {
+        if (supplied.size >= 8)
+            supplied.delete(supplied.keys().next().value);
+        supplied.set(data.fileHash.toLowerCase(), data.file);
+    }
+    if (swapHash) currentPreviewHash = swapHash;
+    lastPreviewFailed = false;
 
     program.SetPreviewAsset(
         typeof data.mode === 'string' ? data.mode : null,
@@ -224,7 +295,13 @@ function frame(now) {
         return;
     }
     program.Tick();
-    if (!thumbnailMode) return;
+    if (!thumbnailMode) {
+        const failed = program.PreviewFailed();
+        if (failed && !lastPreviewFailed)
+            window.parent.postMessage({ type: 'preview-failed', hash: currentPreviewHash }, '*');
+        lastPreviewFailed = failed;
+        return;
+    }
 
     const status = program.ThumbnailStatus();
     if (status === 0) {

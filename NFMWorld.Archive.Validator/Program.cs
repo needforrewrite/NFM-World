@@ -328,17 +328,8 @@ public static class Program
         if (!string.IsNullOrEmpty(stage.remasteredMusicPath))
             return Fail("Only the original soundtrack can be published to the Archive.");
 
-        var physics = stage.Physics;
-
-        if (!float.IsFinite(physics.Gravity)
-            || !float.IsFinite(physics.Grip)
-            || !float.IsFinite(physics.Powerloss)
-            || !float.IsFinite(physics.Damage)
-            || !float.IsFinite(physics.Lava)
-            || !float.IsFinite(physics.MaxHit)
-            || !float.IsFinite(physics.Recoil)
-            || !float.IsFinite(physics.Rage))
-            return Fail("Stage physics values must be finite numbers.");
+        if (ValidateStagePhysics(stage.Physics) is { } physicsError)
+            return Fail(physicsError);
 
         var buffer = new ArrayBufferWriter<byte>();
         stage.EmbeddedMusic = original.Stage.EmbeddedMusic;
@@ -416,7 +407,16 @@ public static class Program
             ? assetType
             : AssetKinds.TryParseName(kindName, out var claimed) ? claimed : null;
 
-        if (asset is RadpackRad3d model && ValidateModel(model.Rad, claimedKind) is { } invalid)
+        if (assetType is not { } knownType)
+            return Fail("This radpack type cannot be published to the Archive.");
+        if (claimedKind is not { } claimedType)
+            return Fail("Unknown asset kind.");
+        if (claimedType != knownType)
+            return Fail($"The asset is a {AssetKinds.Name(knownType)}, not a {AssetKinds.Name(claimedType)}.");
+        if (asset is RadpackStage stage && ValidateStagePhysics(stage.Stage.Physics) is { } physicsError)
+            return Fail(physicsError);
+
+        if (asset is RadpackRad3d model && ValidateModel(model.Rad, claimedType) is { } invalid)
             return Fail(invalid);
 
         CampaignReference[] references = [];
@@ -480,6 +480,18 @@ public static class Program
 
         return 0;
     }
+
+    private static string? ValidateStagePhysics(StagePhysics physics)
+        => !float.IsFinite(physics.Gravity)
+           || !float.IsFinite(physics.Grip)
+           || !float.IsFinite(physics.Powerloss)
+           || !float.IsFinite(physics.Damage)
+           || !float.IsFinite(physics.Lava)
+           || !float.IsFinite(physics.MaxHit)
+           || !float.IsFinite(physics.Recoil)
+           || !float.IsFinite(physics.Rage)
+            ? "Stage physics values must be finite numbers."
+            : null;
 
     private static string? ValidateModel(Rad3d rad, byte? kind)
         => kind switch

@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using Hexa.NET.ImGui;
 using NFMWorld.DriverInterface;
 using NFMWorld.DriverInterface.DriverInterface;
@@ -222,12 +223,11 @@ public class SettingsMenu()
             || (pad != GamepadInput.None && key == PadVirtualKey(pad));
 
         private static readonly (System.Reflection.PropertyInfo Key, System.Reflection.PropertyInfo Pad)[] BindingPairs =
-            typeof(KeyBindings).GetProperties()
+            [.. typeof(KeyBindings).GetProperties()
                 .Where(p => p.PropertyType == typeof(Key))
                 .Select(p => (p, typeof(KeyBindings).GetProperty("Pad" + p.Name)))
                 .Where(pair => pair.Item2 is not null)
-                .Select(pair => (pair.Item1, pair.Item2!))
-                .ToArray();
+                .Select(pair => (pair.Item1, pair.Item2!))];
 
         /// <summary>
         /// The keys a pad input delivers: each bound action's keyboard key, or its pad-virtual
@@ -293,8 +293,8 @@ public class SettingsMenu()
         }
     }
 
-    public static KeyBindings Bindings = new KeyBindings();
-    private string? _capturingAction = null;
+    public static KeyBindings Bindings = new();
+    private string? _capturingAction;
     private int _selectedBindingIndex = -1;
 
     // Video settings
@@ -328,7 +328,7 @@ public class SettingsMenu()
         _ => ["Auto", "WebGPU", "OpenGL", "Vulkan via ANGLE", "OpenGL via ANGLE", "OpenGL ES via ANGLE"]
     };
 
-    private static int _selectedRenderer = 0;
+    private static int _selectedRenderer;
     public static string SelectedRendererName => Renderers[_selectedRenderer];
 
     /// <summary>
@@ -373,8 +373,8 @@ public class SettingsMenu()
     private static float _lineWidth = 1;
     private static readonly DistantOutlineBehavior[] DistantOutlineBehaviors = Enum.GetValues<DistantOutlineBehavior>();
     private static DistantOutlineBehavior _distantOutlineBehavior = DistantOutlineBehavior.DistanceFalloffWithCutoff;
-    private static bool _lowLatency = false;
-    private static bool _pixelOutlines = false;
+    private static bool _lowLatency;
+    private static bool _pixelOutlines;
     private static bool _transparentGlass = true;
     private static bool _weatherEffects = true;
 
@@ -390,10 +390,10 @@ public class SettingsMenu()
     private static float _masterVolume = 1.0f;
     private static float _musicVolume = 0.8f;
     private static float _effectsVolume = 0.9f;
-    private static bool _muteAll = false;
+    private static bool _muteAll;
     private static bool _musicMuted;
     private static bool _effectsMuted;
-    private static bool _remasteredMusic = false;
+    private static bool _remasteredMusic;
 
     public static bool VoiceEnabled { get; private set; } = true;
     public static VoiceActivationMode VoiceMode { get; private set; } = VoiceActivationMode.PushToTalk;
@@ -452,8 +452,8 @@ public class SettingsMenu()
 
     static SettingsMenu()
     {
-        NFMWorld.UI.Components.VoiceMuteHook.IsMuted = NFMWorld.Audio.Voice.VoiceService.IsMutedByMe;
-        NFMWorld.UI.Components.VoiceMuteHook.Toggle = NFMWorld.Audio.Voice.VoiceService.ToggleMuteStatic;
+        NFMWorld.UI.Components.VoiceMuteHook.IsMuted = VoiceService.IsMutedByMe;
+        NFMWorld.UI.Components.VoiceMuteHook.Toggle = VoiceService.ToggleMuteStatic;
     }
 
     // Game settings — Camera (static)
@@ -499,7 +499,7 @@ public class SettingsMenu()
     /// <summary>Fired when the resolutions list changes (window resize, fullscreen toggle).</summary>
     public static event Action? ResolutionsChanged;
 
-    private static Vector4 RGB(int r, int g, int b, float a = 1.0f) => new Vector4(r / 255f, g / 255f, b / 255f, a);
+    private static Vector4 RGB(int r, int g, int b, float a = 1.0f) => new(r / 255f, g / 255f, b / 255f, a);
 
     private static string[] GetSupportedResolutions(IntPtr window = default)
     {
@@ -576,7 +576,7 @@ public class SettingsMenu()
                 return aPixels.CompareTo(bPixels);
             }
         );
-        _resolutions = list.ToArray();
+        _resolutions = [.. list];
         _selectedResolution = Array.IndexOf(_resolutions, res);
         ResolutionsChanged?.Invoke();
     }
@@ -686,7 +686,7 @@ public class SettingsMenu()
     {
         _settingMessage = "Settings applied successfully!";
 
-        ApplySettings(out var requireRestart);
+        ApplySettings(out var _);
 
         // Save config to file
         SaveConfig();
@@ -726,7 +726,8 @@ public class SettingsMenu()
         CameraSettings.SmoothFov = _smoothFov;
         FollowCamera.FollowYOffset = _followY;
         FollowCamera.FollowZOffset = _followZ;
-        CameraSettings.RenderDistanceSqr = RenderDistances[_renderDistance] * RenderDistances[_renderDistance];
+        var renderDistance = Math.Clamp(_renderDistance, 0, RenderDistances.Length - 1);
+        CameraSettings.RenderDistanceSqr = RenderDistances[renderDistance] * RenderDistances[renderDistance];
 
         GameSparker.LowLatency = _lowLatency;
 
@@ -739,7 +740,9 @@ public class SettingsMenu()
             graphicsChanged = true;
         }
 
-        if (_antialias > 0)
+        var antialias = Math.Clamp(_antialias, 0, AntialiasSampleCounts.Length - 1);
+
+        if (antialias > 0)
         {
             if (!game.Graphics.PreferMultiSampling)
             {
@@ -747,7 +750,7 @@ public class SettingsMenu()
                 graphicsChanged = true;
             }
 
-            var msaaCount = AntialiasToSampleCount(_antialias);
+            var msaaCount = AntialiasToSampleCount(antialias);
 
             if (game.Graphics.GraphicsDevice.PresentationParameters.MultiSampleCount != msaaCount)
             {
@@ -921,9 +924,7 @@ public class SettingsMenu()
             // Through the VFS: the browser has no writable install directory, so the write root is
             // the in-memory filesystem there.
             const string configPath = "data/cfg/config.cfg";
-            using (var stream = TheVFS.VFS.OpenWrite(configPath))
-            using (var writer = new StreamWriter(stream))
-                writer.Write(content);
+            TheVFS.VFS.WriteAllBytesAtomic(configPath, Encoding.UTF8.GetBytes(content));
             Logging.Debug($"Config saved to {configPath}");
 
             return true;
@@ -1048,6 +1049,7 @@ public class SettingsMenu()
         sw.WriteLine($"key_carcam {(int)Bindings.CarCam}");
         sw.WriteLine($"key_chat {(int)Bindings.OpenChat}");
         sw.WriteLine($"key_ptt {(int)Bindings.PushToTalk}");
+        sw.WriteLine($"key_enter {(int)Bindings.Enter}");
         sw.WriteLine($"key_radarzoomin {(int)Bindings.RadarZoomIn}");
         sw.WriteLine($"key_radarzoomout {(int)Bindings.RadarZoomOut}");
         sw.WriteLine($"key_console {(int)Bindings.ToggleDevConsole}");
@@ -1092,6 +1094,7 @@ public class SettingsMenu()
     /// </summary>
     public static void LoadConfigFromSnapshot(string configString)
     {
+        Bindings = new KeyBindings();
         LockMouseInGame = true;
         HudSkin = HudSkinId.Default;
         HudScale = HudScaleSettings.Default;
@@ -1119,9 +1122,8 @@ public class SettingsMenu()
         MutedVoiceAccounts.Clear();
         InitializeCameraConfig(configString);
         using var sr = new StringReader(configString);
-        string? line;
 
-        while ((line = sr.ReadLine()) != null)
+        while (sr.ReadLine() is { } line)
         {
             var trimmed = line.Trim();
 
@@ -1167,7 +1169,11 @@ public class SettingsMenu()
 
                     break;
                 case "video_antialias":
-                    _antialias = int.Parse(value, CultureInfo.InvariantCulture);
+                    _antialias = Math.Clamp(
+                        int.Parse(value, CultureInfo.InvariantCulture),
+                        0,
+                        AntialiasSampleCounts.Length - 1
+                    );
 
                     break;
                 case "video_fps":
@@ -1203,7 +1209,11 @@ public class SettingsMenu()
 
                     break;
                 case "video_render_distance":
-                    _renderDistance = int.Parse(value, CultureInfo.InvariantCulture);
+                    _renderDistance = Math.Clamp(
+                        int.Parse(value, CultureInfo.InvariantCulture),
+                        0,
+                        RenderDistances.Length - 1
+                    );
 
                     break;
                 case "video_weather_effects":
@@ -1451,6 +1461,10 @@ public class SettingsMenu()
                     break;
                 case "key_ptt":
                     Bindings.PushToTalk = (Key)int.Parse(value, CultureInfo.InvariantCulture);
+
+                    break;
+                case "key_enter":
+                    Bindings.Enter = (Key)int.Parse(value, CultureInfo.InvariantCulture);
 
                     break;
                 case "key_lockslot1": Bindings.LockSlot1 = (Key)int.Parse(value, CultureInfo.InvariantCulture); break;
@@ -1976,7 +1990,7 @@ public class SettingsMenu()
                 break;
             case "antialias":
                 if (AsInt(value) is { } antialias)
-                    _antialias = antialias;
+                    _antialias = Math.Clamp(antialias, 0, AntialiasSampleCounts.Length - 1);
 
                 break;
             case "shadowCascadeLevel":
@@ -1991,7 +2005,7 @@ public class SettingsMenu()
                 break;
             case "renderDistance":
                 if (AsInt(value) is { } renderDistance)
-                    _renderDistance = renderDistance;
+                    _renderDistance = Math.Clamp(renderDistance, 0, RenderDistances.Length - 1);
 
                 break;
             case "lowLatency":

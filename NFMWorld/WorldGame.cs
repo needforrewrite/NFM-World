@@ -120,7 +120,6 @@ public partial class WorldGame : IDisposable, IGameHost
     /// context somebody else made current and never creates or destroys one, which is why the
     /// destroy below is here rather than in the backend's own Dispose.
     /// </summary>
-#pragma warning disable CS0649 // only assigned on the two GL renderers; see the constructor
     private readonly IntPtr _glContext;
 #pragma warning restore CS0649
 
@@ -1121,6 +1120,10 @@ public partial class WorldGame : IDisposable, IGameHost
             NFMWorld.Accounts.TimeTrialUploader.FlushPendingSaves();
             NFMWorldLibrary.Files.RaceReplayStore.WhenIdle().GetAwaiter().GetResult();
         }
+
+        CarPaint.Flush();
+        CarCosmeticsStore.Flush();
+        CarWheels.Flush();
 
         _uiRenderer?.Dispose();
         ShadowMapDebugView.Dispose();

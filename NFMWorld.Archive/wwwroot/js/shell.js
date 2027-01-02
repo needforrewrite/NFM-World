@@ -47,6 +47,11 @@ function deliver(request) {
     frame?.contentWindow?.postMessage(request, gameOrigin);
 }
 
+addEventListener('message', event => {
+    if (!frame || event.source !== frame.contentWindow || event.origin !== gameOrigin) return;
+    if (event.data?.type === 'preview-failed') shownKey = '';
+});
+
 // Points the live frame at another asset. Nothing here reloads it: the runtime swaps its own phase.
 function show(request) {
     if (!frame) return;
@@ -84,6 +89,7 @@ function adopt(nextHost) {
         host.hidden = true;
         columns.classList.remove('preview-on');
         pending = null;
+        shownKey = '';
         return;
     }
 

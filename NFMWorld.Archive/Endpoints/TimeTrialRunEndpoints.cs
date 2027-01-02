@@ -36,12 +36,15 @@ public static class TimeTrialRunEndpoints
         runs.MapPost(
             "",
             async (
-                RankedRunRequest body, HttpContext http, ArchiveDbContext db, GuardedRequests guard, GameplayKeyIndex keys,
-                TimeProvider clock, CancellationToken ct
+                RankedRunRequest body, HttpContext http, ArchiveDbContext db, ArchiveOptions options, GuardedRequests guard,
+                GameplayKeyIndex keys, TimeProvider clock, CancellationToken ct
             ) =>
             {
                 if (await http.GetUserAsync(db, ct) is not { } user)
                     return Results.Unauthorized();
+
+                if (options.ReadOnly)
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 if (guard.Check(http.Request, user, ProofPurpose.TimeTrialRun, body.StageKey, body.CarKey) is { } refused)
                     return Results.BadRequest(new { error = refused });
@@ -89,12 +92,15 @@ public static class TimeTrialRunEndpoints
         runs.MapPost(
             "/{runId}/finish",
             async (
-                string runId, RankedRunFinishRequest body, HttpContext http, ArchiveDbContext db, GuardedRequests guard,
-                TimeProvider clock, CancellationToken ct
+                string runId, RankedRunFinishRequest body, HttpContext http, ArchiveDbContext db, ArchiveOptions options,
+                GuardedRequests guard, TimeProvider clock, CancellationToken ct
             ) =>
             {
                 if (await http.GetUserAsync(db, ct) is not { } user)
                     return Results.Unauthorized();
+
+                if (options.ReadOnly)
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
                 var ticks = body.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

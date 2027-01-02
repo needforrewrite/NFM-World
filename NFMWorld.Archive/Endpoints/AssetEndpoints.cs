@@ -198,6 +198,10 @@ public static class AssetEndpoints
                     .Include(a => a.Owner)
                     .FirstOrDefaultAsync(a => a.ContentHash == stored.Hash, ct);
 
+                if (existing is null
+                    && await AssetUpload.PendingConflictAsync(db, stored.Hash, exceptAssetId: null, ct) is { } pendingConflict)
+                    return Results.Conflict(new { error = pendingConflict });
+
                 if (existing is not null)
                 {
                     if (!existing.IsListed && existing.OwnerId != user.Id)
@@ -292,7 +296,7 @@ public static class AssetEndpoints
                             a.DownloadCount,
                             a.Description,
                             a.Tags,
-                            a.Owner != null ? a.Owner.Username : null,
+                            a.Owner != null && a.Owner.DeletedAt == null ? a.Owner.Username : null,
                             a.CreatedAt,
                             a.UpdatedAt,
                             a.IsValidated,
@@ -408,6 +412,7 @@ public static class AssetEndpoints
             {
                 if (!IsHash(hash))
                     return Results.BadRequest(new { error = "Not a content hash." });
+                hash = hash.ToLowerInvariant();
 
                 var asset = await db.Assets.Servable().Include(a => a.Owner)
                     .FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
@@ -432,7 +437,7 @@ public static class AssetEndpoints
                         DateTimeOffset.UnixEpoch,
                         null,
                         stock.Type != AssetType.Stage,
-                        AssetReviewStatus.Verified.ToString(),
+                        nameof(AssetReviewStatus.Verified),
                         false,
                         false,
                         false,
@@ -542,6 +547,8 @@ public static class AssetEndpoints
                 if (changed)
                 {
                     await db.SaveChangesAsync(ct);
+                    if (wasListed && !asset.IsListed)
+                        await TimeTrialInvalidation.InvalidateForRemovedAsync(db, asset.ContentHash, ct);
                     if (!wasListed)
                         http.SignalPublishedAsset(asset);
                     await http.AnnouncePublishedAssetAsync(asset.Id, ct);
@@ -640,10 +647,16 @@ public static class AssetEndpoints
                     if (asset.Name == name && asset.Description == description && asset.IsPublic == isPublic)
                         return Results.Ok(new { status = "unchanged", asset = ToOwnedInfo(asset) });
 
+                    var wasListed = asset.IsListed;
                     asset.Name = name;
                     asset.Description = description;
                     asset.IsPublic = isPublic;
                     await db.SaveChangesAsync(ct);
+                    if (wasListed && !asset.IsListed)
+                        await TimeTrialInvalidation.InvalidateForRemovedAsync(db, asset.ContentHash, ct);
+                    if (!wasListed && asset.IsListed)
+                        http.SignalPublishedAsset(asset);
+                    await http.AnnouncePublishedAssetAsync(asset.Id, ct);
                     await http.PurgeAssetsAsync([asset.ContentHash]);
 
                     return Results.Ok(new { status = "updated", asset = ToOwnedInfo(asset) });
@@ -656,6 +669,7 @@ public static class AssetEndpoints
                 {
                     // Metadata rides with the staged version in the helper's single save; a
                     // refusal there saves neither, so the live row is untouched.
+                    var wasListed = asset.IsListed;
                     asset.Name = name;
                     asset.Description = description;
                     asset.IsPublic = isPublic;
@@ -663,6 +677,11 @@ public static class AssetEndpoints
                     if (await AssetUpload.StagePendingReplacementAsync(db, storage, asset, stored, ct) is { } stageError)
                         return Results.BadRequest(new { error = stageError });
 
+                    if (wasListed && !asset.IsListed)
+                        await TimeTrialInvalidation.InvalidateForRemovedAsync(db, asset.ContentHash, ct);
+                    if (!wasListed && asset.IsListed)
+                        http.SignalPublishedAsset(asset);
+                    await http.AnnouncePublishedAssetAsync(asset.Id, ct);
                     await http.PurgeAssetsAsync([asset.ContentHash]);
 
                     return Results.Ok(new { status = "pending", asset = ToOwnedInfo(asset) });
@@ -684,6 +703,9 @@ public static class AssetEndpoints
                             : "These bytes are already in the Archive."
                         }
                     );
+
+                if (await AssetUpload.PendingConflictAsync(db, stored.Hash, asset.Id, ct) is { } pendingConflict)
+                    return Results.BadRequest(new { error = pendingConflict });
 
                 var previous = asset.StoragePath;
                 var previousHash = asset.ContentHash;
@@ -774,6 +796,7 @@ public static class AssetEndpoints
             {
                 if (!IsHash(hash))
                     return Results.BadRequest();
+                hash = hash.ToLowerInvariant();
 
                 var asset = await db.Assets.Servable()
                     .FirstOrDefaultAsync(a => a.ContentHash == hash && a.Type == AssetType.Stage, ct);
@@ -821,6 +844,7 @@ public static class AssetEndpoints
 
                 if (!IsHash(hash))
                     return Results.BadRequest();
+                hash = hash.ToLowerInvariant();
 
                 var asset = await db.Assets.Listed().AsNoTracking().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
 
@@ -886,7 +910,7 @@ public static class AssetEndpoints
                     return Results.NotFound();
 
                 http.Response.Headers.CacheControl = "public, max-age=300";
-                http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                http.Response.Headers.XContentTypeOptions = "nosniff";
 
                 return Results.File(stream, "image/webp");
             }
@@ -902,6 +926,7 @@ public static class AssetEndpoints
             {
                 if (!IsHash(hash))
                     return Results.BadRequest();
+                hash = hash.ToLowerInvariant();
 
                 var asset = await db.Assets.Servable().FirstOrDefaultAsync(a => a.ContentHash == hash, ct);
                 var stock = asset is null
@@ -993,7 +1018,7 @@ public static class AssetEndpoints
         a.DownloadCount,
         a.Description,
         a.Tags,
-        a.Owner != null ? a.Owner.Username : null,
+        a.Owner is { DeletedAt: null } ? a.Owner.Username : null,
         a.CreatedAt,
         a.UpdatedAt,
         a.IsValidated,

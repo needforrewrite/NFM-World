@@ -91,6 +91,9 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
 
     public bool ThumbnailFailed { get; private set; }
 
+    /// <summary>Whether the current asset failed to load.</summary>
+    public bool Failed => _failed;
+
     public ArchivePreviewPhase(ArchivePreviewRequest request) : this(request, null, null)
     {
     }
@@ -317,7 +320,11 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
                     _request.Thumbnail
                 ));
 #else
-            : await Downloader($"assets/{hash}", _request.ArchiveUrl, _cancellation.Token));
+            : await Downloader(
+                _request.Thumbnail ? $"assets/{hash}/thumbnail-source" : $"assets/{hash}",
+                _request.ArchiveUrl,
+                _cancellation.Token
+            ));
 #endif
             bytes = RadpackCipher.Plain(bytes);
 

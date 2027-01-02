@@ -1,5 +1,4 @@
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace NFMWorld.Archive.Cache;
@@ -44,16 +43,22 @@ public sealed class CloudflareCache(HttpClient http, ArchiveOptions options, ILo
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
+        var failed = 0;
+
         for (var start = 0; start < files.Length; start += BatchSize)
         {
             var batch = files[start..Math.Min(start + BatchSize, files.Length)];
 
-            // A refused or unreachable API fails every batch; don't make a bulk unlist wait 5s per
-            // 30 URLs. A transient failure is followed by the next moderation action anyway.
-
             if (!await PurgeAsync(batch))
-                return;
+                failed++;
         }
+
+        if (failed > 0)
+            logger.LogWarning(
+                "[Cache] {Failed} of {Total} Cloudflare purge batch(es) failed; those hashes may remain cached.",
+                failed,
+                (files.Length + BatchSize - 1) / BatchSize
+            );
     }
 
     private async Task<bool> PurgeAsync(string[] files)
@@ -66,10 +71,8 @@ public sealed class CloudflareCache(HttpClient http, ArchiveOptions options, ILo
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
                 $"https://api.cloudflare.com/client/v4/zones/{options.CloudflareZoneId}/purge_cache"
-            )
-            {
-                Content = JsonContent.Create(new { files })
-            };
+            );
+            request.Content = JsonContent.Create(new { files });
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.CloudflareApiToken);
 
             using var response = await http.SendAsync(request, timeout.Token);

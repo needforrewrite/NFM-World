@@ -18,7 +18,7 @@
 // NFMWorld.Browser.csproj. Music is deliberately separate: it is ~90% of the data tree and is
 // fetched per track rather than up front.
 
-#nullable enable
+
 using NFMWorld.PhysicsFS;
 using NFMWorldLibrary;
 
@@ -36,6 +36,9 @@ public static class BrowserBoot
     /// <summary>Files as last synced to IndexedDB: write-root-relative path to (length, mtime ticks).</summary>
     private static readonly Dictionary<string, (long Length, long MtimeTicks)> Persisted = [];
 
+    private static readonly Dictionary<string, (long Length, long MtimeTicks)> InFlightWrites = [];
+    private static readonly HashSet<string> InFlightDeletes = [];
+
     /// <summary>
     /// Mounts the boot archive's entries into the game's VFS and points writes at MEMFS.
     /// </summary>
@@ -49,6 +52,8 @@ public static class BrowserBoot
         TheVFS.VFS.MountZip(zipBytes);
 
         TheVFS.VFS.MountWriteDestination(WriteRoot);
+        InFlightWrites.Clear();
+        InFlightDeletes.Clear();
     }
 
     /// <summary>
@@ -80,7 +85,25 @@ public static class BrowserBoot
     /// relative paths that vanished. The browser head pushes both into IndexedDB.
     /// </summary>
     public static (List<(string Path, byte[] Bytes)> Written, List<string> Deleted) DrainWriteDelta()
-        => DrainWriteDelta(WriteRoot, Persisted);
+        => DrainWriteDelta(WriteRoot, Persisted, InFlightWrites, InFlightDeletes);
+
+    /// <summary>Confirms one write sent to IndexedDB; a failed write is retried by the next drain.</summary>
+    public static void AcknowledgeWrite(string relativePath, bool success)
+    {
+        if (!InFlightWrites.Remove(relativePath, out var stamp) || !success)
+            return;
+
+        Persisted[relativePath] = stamp;
+    }
+
+    /// <summary>Confirms one delete sent to IndexedDB; a failed delete is retried by the next drain.</summary>
+    public static void AcknowledgeDelete(string relativePath, bool success)
+    {
+        if (!InFlightDeletes.Remove(relativePath) || !success)
+            return;
+
+        Persisted.Remove(relativePath);
+    }
 
     internal static void RestoreWriteFile(
         string root,
@@ -101,7 +124,9 @@ public static class BrowserBoot
 
     internal static (List<(string Path, byte[] Bytes)> Written, List<string> Deleted) DrainWriteDelta(
         string root,
-        Dictionary<string, (long Length, long MtimeTicks)> persisted
+        Dictionary<string, (long Length, long MtimeTicks)> persisted,
+        Dictionary<string, (long Length, long MtimeTicks)>? inFlightWrites = null,
+        HashSet<string>? inFlightDeletes = null
     )
     {
         var written = new List<(string Path, byte[] Bytes)>();
@@ -111,25 +136,51 @@ public static class BrowserBoot
         {
             foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
             {
-                // WriteAllBytesAtomic's temp files are mid-write noise; the rename carries the state.
-                if (Path.GetFileName(file).Contains(".tmp-", StringComparison.Ordinal))
+                var name = Path.GetFileName(file);
+
+                // Atomic and content-cache temp files are mid-write noise; the rename carries the state.
+                if (name.Contains(".tmp-", StringComparison.Ordinal)
+                    || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 var relative = Relative(root, file);
                 seen.Add(relative);
+
+                if (inFlightWrites?.ContainsKey(relative) == true
+                    || inFlightDeletes?.Contains(relative)
+                    == true)
+                    continue;
+
                 var stamp = (new FileInfo(file).Length, File.GetLastWriteTimeUtc(file).Ticks);
 
                 if (persisted.TryGetValue(relative, out var known) && known == stamp)
                     continue;
 
-                persisted[relative] = stamp;
+                if (inFlightWrites is null)
+                    persisted[relative] = stamp;
+                else
+                    inFlightWrites[relative] = stamp;
+
                 written.Add((relative, File.ReadAllBytes(file)));
             }
         }
 
-        var deleted = persisted.Keys.Where(path => !seen.Contains(path)).ToList();
+        var deleted = persisted.Keys
+            .Where(path => !seen.Contains(path)
+                           && inFlightWrites?.ContainsKey(path)
+                           != true
+                           && inFlightDeletes?.Contains(path)
+                           != true
+            )
+            .ToList();
+
         foreach (var path in deleted)
-            persisted.Remove(path);
+        {
+            if (inFlightDeletes is null)
+                persisted.Remove(path);
+            else
+                inFlightDeletes.Add(path);
+        }
 
         return (written, deleted);
     }
