@@ -45,7 +45,12 @@ public sealed record CosmeticItem(
     int[] Colors,
     bool Dyeable,
     ItemRarity Rarity
-);
+)
+{
+    public RarityInfo? Tier { get; init; }
+}
+
+public sealed record RarityInfo(string Name, int Color, int SortOrder);
 
 /// <summary><c>GET /inventory</c>.</summary>
 public sealed record InventoryResponse(

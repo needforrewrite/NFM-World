@@ -474,6 +474,7 @@ public static class UiState
 
         /// <summary>Empty while signed out.</summary>
         public Signal<string> SupporterCode { get; } = new("");
+        public Signal<bool> SupporterCodeCopied { get; } = new(false);
         public Signal<bool> Supporter { get; } = new(false);
         public Signal<int> MadnessPoints { get; } = new(0);
         public Signal<bool> CustomizeTabsFocused { get; } = new(false);

@@ -245,14 +245,16 @@ public partial class StageLoader
     [TightPackOrder(30), PluginVisible, AffectsGameplay]
     public UnlimitedArray<Rad3dBoxDef> walls = new();
 
+    [TightPackIgnore] public Rad3d? BorderModel;
+
     [TightPackOrder(31), PluginVisible, AffectsGameplay]
-    public int maxr = 0;
+    public int maxr;
 
     [TightPackOrder(32), PluginVisible, AffectsGameplay]
     public int maxl = 100;
 
     [TightPackOrder(33), PluginVisible, AffectsGameplay]
-    public int maxt = 0;
+    public int maxt;
 
     [TightPackOrder(34), PluginVisible, AffectsGameplay]
     public int maxb = 100;
@@ -348,7 +350,7 @@ public partial class StageLoader
 
     /// <summary>Per-stage physics overrides (phy-addons stage properties).</summary>
     [TightPackOrder(39), PluginVisible, AffectsGameplay]
-    public StagePhysics Physics { get; set; } = new StagePhysics();
+    public StagePhysics Physics { get; set; } = new();
 
     // Fields are stored by position, not number: a new one must take the highest order.
     [TightPackOrder(69), PluginVisible, NoGameplayEffect]
@@ -794,6 +796,7 @@ public partial class StageLoader
                 && !line.StartsWith("chk(")
                 && !line.StartsWith("fchk(")
                 && !line.StartsWith("fix(")
+                && !line.StartsWith("wallmodel(")
                 && !line.StartsWith("model("))
                 continue;
 
@@ -811,8 +814,7 @@ public partial class StageLoader
                 if (rest.Length >= length && RadpackReader.IsArchiveId(rest[..length].ToString()))
                 {
                     var reference = rest[..length].ToString().ToLowerInvariant();
-                    if (!references.Contains(reference))
-                        references.Add(reference);
+                    references.Add(reference);
                 }
 
                 rest = rest[RadpackReader.ArchivePrefix.Length..];
@@ -1734,7 +1736,7 @@ public partial class StageLoader
                     string folder = Utility.GetString("soundtrack", line, 0);
                     string fileName = Utility.GetString("soundtrack", line, 1);
 
-                    if (folder.Contains(".") || folder.Contains("/") || fileName.Contains("..") || fileName.Contains("/"))
+                    if (folder.Contains('.') || folder.Contains('/') || fileName.Contains("..") || fileName.Contains('/'))
                     {
                         Logging.Error("Invalid folder or file name in soundtrack() directive");
                     }
@@ -1771,7 +1773,7 @@ public partial class StageLoader
                     string folder = Utility.GetString("soundtrackremaster", line, 0);
                     string fileName = Utility.GetString("soundtrackremaster", line, 1);
 
-                    if (folder.Contains(".") || folder.Contains("/") || fileName.Contains("..") || fileName.Contains("/"))
+                    if (folder.Contains('.') || folder.Contains('/') || fileName.Contains("..") || fileName.Contains('/'))
                     {
                         Logging.Error("Invalid folder or file name in soundtrackremaster() directive");
                     }
@@ -1782,9 +1784,18 @@ public partial class StageLoader
                 }
 
                 // stage walls
+                else if (line.StartsWith("wallmodel("))
+                {
+                    if (wallDefs.Count != 0)
+                        throw new FormatException("Place wallmodel before the border rows.");
+                    if (TryGetPieceToPlace(Utility.GetString("wallmodel", line, 0).Trim(), out var model))
+                        BorderModel = model;
+                }
                 else if (line.StartsWith("maxr"))
                 {
-                    if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
+                    var wall = BorderModel;
+
+                    if (wall == null && !TryGetPieceToPlace("nfmm/thewall", out wall))
                         continue;
 
                     var n = GetWallCount("maxr", line);
@@ -1823,7 +1834,9 @@ public partial class StageLoader
                 }
                 else if (line.StartsWith("maxl"))
                 {
-                    if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
+                    var wall = BorderModel;
+
+                    if (wall == null && !TryGetPieceToPlace("nfmm/thewall", out wall))
                         continue;
 
                     var n = GetWallCount("maxl", line);
@@ -1862,7 +1875,9 @@ public partial class StageLoader
                 }
                 else if (line.StartsWith("maxt"))
                 {
-                    if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
+                    var wall = BorderModel;
+
+                    if (wall == null && !TryGetPieceToPlace("nfmm/thewall", out wall))
                         continue;
 
                     var n = GetWallCount("maxt", line);
@@ -1901,7 +1916,9 @@ public partial class StageLoader
                 }
                 else if (line.StartsWith("maxb"))
                 {
-                    if (!TryGetPieceToPlace("nfmm/thewall", out var wall))
+                    var wall = BorderModel;
+
+                    if (wall == null && !TryGetPieceToPlace("nfmm/thewall", out wall))
                         continue;
 
                     var n = GetWallCount("maxb", line);

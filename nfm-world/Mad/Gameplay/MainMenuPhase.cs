@@ -856,7 +856,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
-        base.Render(cb, alpha);
+        if (_garage?.InventoryCoversScene != true)
+            base.Render(cb, alpha);
 
         // The garage is inline here, so its card images are baked from the menu's frame.
         if (_garage != null)

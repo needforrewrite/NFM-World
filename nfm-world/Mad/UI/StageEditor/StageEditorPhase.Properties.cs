@@ -36,6 +36,8 @@ public partial class StageEditorPhase
     private const string MusicNoneEntry = "(none)";
 
     private string[]? _musicEntries;
+    private bool _showMusicFolderWarning;
+    private bool _skipMusicFolderWarning;
     private ISeekableMusic? _previewMusic;
     private string? _previewMusicPath;
     private IRadicalMusic? _musicBeforePreview;
@@ -1029,22 +1031,28 @@ public partial class StageEditorPhase
                     Sx.View(
                         style: () => Sx.Styles(width: 280, flexShrink: 0),
                         children: Controls.Dropdown(
-                            options: MusicDropdownEntries,
+                            options: MusicEntries,
                             value: Observe(() => MusicEntryIndex(tab)),
-                            onSelect: index => SetMusicPath(tab, MusicDropdownEntries()[index]),
-                            unselectedLabel: "(none)",
+                            onSelect: index => SetMusicPath(tab, MusicEntries()[index]),
+                            searchPlaceholder: "Search songs or folders…",
+                            unselectedLabel: "(missing)",
                             width: 280,
                             compact: true
                         )
                     ),
                     EditorControls.CompactButton(() => "IMPORT", ImportMusic),
-                    EditorControls.CompactButton(() => "STOP", () => StopMusicPreview())
+                    EditorControls.CompactButton(() => "STOP", () => StopMusicPreview()),
+                    EditorControls.CompactButton(() => "REFRESH", RefreshMusic),
+                    OperatingSystem.IsBrowser() ? null :
+                    EditorControls.CompactButton(() => "SHOW IN FOLDER", RequestMusicFolder)
                 ]
             ),
             MusicPreviewControls(),
             EditorText(
                 style: () => Sx.TextStyles(fontSize: 9, foregroundColor: new Color(255, 255, 255, 110)),
-                text: () => "Imports are copied into data/music/custom."
+                text: Observe(() => MusicEntryIndex(tab) < 0
+                    ? $"Missing soundtrack: {tab.MusicPath}"
+                    : "Imports are copied into data/music/custom.")
             )
         ),
         PropertySection(
@@ -1270,34 +1278,78 @@ public partial class StageEditorPhase
     private static bool IsMusicFile(string path)
         => MusicExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
 
-    /// <summary>Dropdown options: (none), every file in the music folder, and the current path if missing.</summary>
-    private IReadOnlyList<string> MusicDropdownEntries()
-    {
-        _ = _uiRevision.Value;
-        var entries = MusicEntries();
-        var current = ActiveTab?.MusicPath ?? "";
-
-        if (current.Length == 0 || entries.Contains(current, StringComparer.OrdinalIgnoreCase))
-            return entries;
-
-        var list = entries.ToList();
-        list.Insert(1, current);
-
-        return list;
-    }
-
     private int MusicEntryIndex(StageEditorTab tab)
     {
-        var current = tab.MusicPath;
-        var entries = MusicDropdownEntries();
+        if (string.IsNullOrEmpty(tab.MusicPath))
+            return 0;
 
-        for (var i = 0; i < entries.Count; i++)
+        var entries = MusicEntries();
+
+        return Array.BinarySearch(entries, 1, entries.Length - 1, tab.MusicPath, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void RefreshMusic()
+    {
+        _musicEntries = null;
+        if (ActiveTab is { } tab && MusicEntryIndex(tab) < 0)
+            StopMusicPreview(notify: false);
+        Touch();
+    }
+
+    private void RequestMusicFolder()
+    {
+        if (_preferences.SkipMusicFolderWarning)
         {
-            if (string.Equals(entries[i], current, StringComparison.OrdinalIgnoreCase))
-                return i;
+            ShowMusicFolder();
+
+            return;
         }
 
-        return 0;
+        _skipMusicFolderWarning = false;
+        _showMusicFolderWarning = true;
+        Touch();
+    }
+
+    private void ShowMusicFolder()
+    {
+        if (OperatingSystem.IsBrowser() || ActiveTab is not { } tab)
+            return;
+
+        try
+        {
+            var index = MusicEntryIndex(tab);
+
+            if (index < 0)
+                throw new IOException("The selected track is missing. Refresh the music list and choose another track.");
+
+            if (index == 0)
+            {
+                var folder = Path.GetFullPath("data/music");
+
+                if (!Directory.Exists(folder))
+                    throw new IOException("The local music folder could not be found.");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+
+                return;
+            }
+
+            using var stream = VFS.OpenRead("data/music/" + MusicEntries()[index]);
+
+            if (stream is not FileStream file)
+                throw new IOException("This soundtrack is packed and has no separate file to show.");
+
+            var start = OperatingSystem.IsWindows()
+                ? new System.Diagnostics.ProcessStartInfo("explorer.exe") { Arguments = $"/select,\"{file.Name}\"" }
+                : OperatingSystem.IsMacOS()
+                    ? new System.Diagnostics.ProcessStartInfo("open") { ArgumentList = { "-R", file.Name } }
+                    : new System.Diagnostics.ProcessStartInfo(Path.GetDirectoryName(file.Name)!) { UseShellExecute = true };
+            System.Diagnostics.Process.Start(start);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+                                   or InvalidOperationException or NotSupportedException)
+        {
+            GameSparker.MessageWindow.ShowMessage("Could not show music folder", ex.Message);
+        }
     }
 
     /// <summary>Native picker; the chosen files are copied into the music folder.</summary>
@@ -1591,6 +1643,7 @@ public partial class StageEditorPhase
     /// <summary>Ends whichever viewport tool is active: placing, carrying, mirror picking or the driving order.</summary>
     private void CancelPlacement()
     {
+        _pickingBorderModel = false;
         PendingPart = null;
         _carried = null;
         _pickingMirrorPoint = false;
@@ -1755,7 +1808,7 @@ public partial class StageEditorPhase
 
         var draft = new Signal<string?>(null);
         TextInput? input = null;
-        input = NFMWorld.UI.Components.EditorControls.NumberField(
+        input = EditorControls.NumberField(
             Observe(() => input is { IsFocused: true } && draft.Value is { } typed
                 ? typed
                 : Read().ToString(CultureInfo.InvariantCulture)),

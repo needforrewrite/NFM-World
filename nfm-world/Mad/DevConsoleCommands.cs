@@ -5,7 +5,6 @@ using NFMWorldLibrary;
 using NFMWorldLibrary.Backend;
 using NFMWorldLibrary.Backend.Gamemodes;
 using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Gamemodes.DotNet;
 using NFMWorldLibrary.Gamemodes.RaceHost;
 using NFMWorldLibrary.Multiplayer;
 using NFMWorldLibrary.Util;
@@ -100,6 +99,7 @@ public static class DevConsoleCommands
         console.RegisterCommand("ui_open_devcam", (c, args) => ToggleCameraSettings(c));
         console.RegisterCommand("ui_open_devmsg", ShowMessageTest);
         console.RegisterCommand("ui_test_notification", ShowNotificationTest);
+        console.RegisterCommand("profile_frames", (_, _) => _ = CaptureFramesAsync());
 
         console.RegisterCommand("music_remastered", RemasteredMusic);
 
@@ -502,6 +502,24 @@ public static class DevConsoleCommands
         }
     }
 
+    private static async Task CaptureFramesAsync()
+    {
+        if (FrameProfile.Enabled)
+            return;
+
+        Logging.Info("Close the console. Capturing 120 frames in one second.");
+        await Task.Delay(1000);
+        await LoadingWork.NextFrame;
+
+        if (FrameProfile.Enabled)
+            return;
+
+        FrameProfile.Start(120);
+        while (FrameProfile.Enabled)
+            await LoadingWork.NextFrame;
+        Logging.Info(FrameProfile.Report());
+    }
+
     private static void ClearLog(DevConsole console)
     {
         console.ClearLog();
@@ -631,9 +649,9 @@ public static class DevConsoleCommands
 
         var objectName = args[0];
 
-        if (GameSparker.CurrentPhase is RacePhase inRacePhase)
+        if (GameSparker.CurrentPhase is RacePhase { CurrentStage.Backend: { } backend })
         {
-            inRacePhase.CurrentStage.Backend.CreateObject(objectName, x, y, z, r);
+            backend.CreateObject(objectName, x, y, z, r);
         }
         else
         {

@@ -319,7 +319,7 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
                                     layout: () => Sx.Styles(width: 100.Percent()),
                                     text: () => notice.Title
                                 ),
-                                Sx.Text(
+                                notice.Message.Length == 0 ? null : Sx.Text(
                                     style: () => Sx.WrappingText(
                                         fontSize: 12,
                                         foregroundColor: notice.Flash.Value > 0.45f ? CardFill : UiTheme.Current.Text

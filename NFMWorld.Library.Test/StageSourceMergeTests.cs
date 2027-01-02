@@ -172,6 +172,22 @@ public class StageSourceMergeTests
     }
 
     [TestMethod]
+    public void BorderModelRoundTripsAcrossAllWallRows()
+    {
+        const string rows = "maxl(1,-9000,0)\nmaxr(1,12000,0)\nmaxb(1,-5000,0)\nmaxt(1,7000,0)";
+        var custom = "wallmodel(test/fence)\n" + rows;
+        var source = StageSourceMerge.Apply(rows, rows, custom);
+        var mesh = new Rad3d([], false, "test/fence");
+        var stage = StageLoader.FromLines("test", source.Split('\n'), (id, _) => id == mesh.FileName ? mesh : null);
+        Assert.AreEqual(4, stage.pieces.Count);
+        Assert.IsTrue(stage.pieces.All(piece => piece.IsWall && piece.Object == mesh));
+        var (text, models) = StageCode.Reconstruct(stage);
+        var loaded = StageLoader.FromLines("test", text.Split('\n'), (id, _) => models.GetValueOrDefault(id));
+        Assert.AreSame(mesh, loaded.BorderModel);
+        Assert.IsFalse(StageSourceMerge.Apply(source, custom, rows).Contains("wallmodel("));
+    }
+
+    [TestMethod]
     public void FlatIslandUsesWallPositionsAndCanBeRemoved()
     {
         const string walls = "maxl(1,-9000,0)\nmaxr(1,12000,0)\nmaxb(1,-5000,0)\nmaxt(1,7000,0)";

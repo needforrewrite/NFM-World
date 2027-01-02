@@ -22,30 +22,11 @@ public static class InventoryRewards
         InventoryResponse current
     )
     {
-        const int maxSeparate = 3;
         var known = previous?.Items.Select(item => item.Id).ToHashSet() ?? [];
-        var items = current.Items.ToDictionary(item => item.Id);
-        var earned = (current.Owned ?? []).Where(item => item.New && !known.Contains(item.Id)).ToArray();
+        var count = (current.Owned ?? []).Count(item => item.New && !known.Contains(item.Id));
 
-        if (earned.Length > maxSeparate || previous is null && earned.Length > 0)
-            yield return new InventoryNotice(
-                $"{earned.Length} new item{(earned.Length == 1 ? "" : "s")}",
-                "They are in your garage inventory.",
-                Unlocked: "New items"
-            );
-        else
-            foreach (var info in earned)
-                if (items.TryGetValue(info.Id, out var item))
-                    yield return info.Achievement is { } achievement
-                        ? new InventoryNotice(
-                            achievement.Name,
-                            $"{achievement.Goal}\nYour reward: {item.Name}",
-                            item,
-                            IsNew: true,
-                            Unlocked: "Achievement unlocked",
-                            IsAchievement: true
-                        )
-                        : new InventoryNotice(item.Name, info.From, item, IsNew: true, Unlocked: "New item");
+        if (count > 0)
+            yield return new InventoryNotice($"You got {count} new item{(count == 1 ? "" : "s")}!", "", IsNew: true);
 
         // Points only ever rise through duplicate drops.
         if (previous is null || current.MadnessPoints <= previous.MadnessPoints)

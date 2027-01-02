@@ -222,7 +222,7 @@ public class VirtualFS
     /// that cannot serve one throws instead of blocking, so the caller must use this path for the
     /// files that live in it.
     /// </summary>
-    public async System.Threading.Tasks.Task<Stream> OpenReadAsync(string path)
+    public async Task<Stream> OpenReadAsync(string path)
     {
         if (SavedConfigPath(path) is { } saved)
             return File.OpenRead(saved);
@@ -292,6 +292,14 @@ public class VirtualFS
 
     public Stream OpenReadFromWriteRoot(string path)
         => File.Open(ResolveWritePath(path), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
+    public void MoveWriteFile(string source, string destination)
+    {
+        var from = ResolveWritePath(source);
+        var to = ResolveWritePath(destination);
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Move(from, to);
+    }
 
     public bool DeleteWriteFile(string path)
     {

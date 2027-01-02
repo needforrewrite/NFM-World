@@ -39,7 +39,7 @@ public static class CosmeticCatalog
         Kind = kind,
         Value = value,
         Colors = colors,
-        Rarity = rarity,
+        Rarity = rarity.ToString(),
         Source = source,
         Dyeable = dyeable
     };

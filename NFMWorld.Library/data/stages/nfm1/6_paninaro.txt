@@ -1,10 +1,8 @@
-
 snap(0,0,40)
 
 sky(217,241,255)
 fog(206,225,255) 
 ground(205,207,226)
-
 
 fadefrom(7000)
 
@@ -19,67 +17,66 @@ soundtrack(nfm1,stage6.zipo)
 soundtrackfreqmul(1.01)
 soundtrackremaster(nfm1,stage6remastered.opus)
 
-set(10,0,0,0)p
-set(10,0,5600,0)p
-set(10,0,11200,0)p
-set(10,0,16000,0)p
-set(31,0,20109,0)pr
-set(23,0,21789,180)p
-set(23,0,31411,0)p
-set(30,0,33091,180)p
-set(10,0,39200,0)p
-set(10,0,44800,0)p
-set(10,0,50400,0)
-chk(40,0,50400,0)
-set(14,0,54950,-90)pt
-set(10,-4550,54950,90)p
-set(10,-10150,54950,90)p
-set(10,-15750,54950,90)p
-set(10,-21350,54950,90)p
-chk(40,-23100,54950,90)
-set(14,-25900,54950,90)pt
-set(10,-25900,59500,0)p
-set(10,-25900,65100,0)p
-set(10,-25900,70700,0)p
-set(14,-25900,75250,0)pt
-set(10,-21350,75250,90)
-chk(40,-21350,75250,90)
-set(14,-16800,75250,-90)pt
-set(10,-16800,70700,180)p
-set(10,-16800,65100,0)
-set(23,-16800,58000,0)
-set(31,-16800,58991,180)pr
+polys(false)
 
-set(23,-16800,51900,180)
-set(10,-16800,47950,180)p
-set(31,-16800,50909,0)p
-
-set(10,-16800,42350,0)p
-set(10,-16800,36750,0)p
-set(10,-16800,31150,0)p
-chk(40,-16800,28350,0)
-set(14,-16800,26600,90)pt
-
-set(20,-12250,26600,90)p
+set(10,0,0,0)p @nodetail
+set(10,0,5600,0)p @nodetail
+set(10,0,11200,0)p @nodetail
+set(10,0,16000,0)p @nodetail
+set(31,0,20109,0)pr @nodetail
+set(23,0,21789,180)p @nodetail
+set(23,0,31411,0)p @nodetail
+set(30,0,33091,180)p @nodetail
+set(10,0,39200,0)p @nodetail
+set(10,0,44800,0)p @nodetail
+set(10,0,50400,0) @nodetail
+chk(40,0,50400,0) @nodetail
+set(14,0,54950,-90)pt @nodetail
+set(10,-4550,54950,90)p @nodetail
+set(10,-10150,54950,90)p @nodetail
+set(10,-15750,54950,90)p @nodetail
+set(10,-21350,54950,90)p @nodetail
+chk(40,-23100,54950,90) @nodetail
+set(14,-25900,54950,90)pt @nodetail
+set(10,-25900,59500,0)p @nodetail
+set(10,-25900,65100,0)p @nodetail
+set(10,-25900,70700,0)p @nodetail
+set(14,-25900,75250,0)pt @nodetail
+set(10,-21350,75250,90) @nodetail
+chk(40,-21350,75250,90) @nodetail
+set(14,-16800,75250,-90)pt @nodetail
+set(10,-16800,70700,180)p @nodetail
+set(10,-16800,65100,0) @nodetail
+set(23,-16800,58000,0) @nodetail
+set(31,-16800,58991,180)pr @nodetail
+set(23,-16800,51900,180) @nodetail
+set(10,-16800,47950,180)p @nodetail
+set(31,-16800,50909,0)p @nodetail
+set(10,-16800,42350,0)p @nodetail
+set(10,-16800,36750,0)p @nodetail
+set(10,-16800,31150,0)p @nodetail
+chk(40,-16800,28350,0) @nodetail
+set(14,-16800,26600,90)pt @nodetail
+set(20,-12250,26600,90)p @nodetail
 set(15,-6650,26600,90)p
 set(15,-1050,26600,90)
 set(35,-3800,26600,90)pr
 fix(41,-1200,26600,-1000,90)s
 set(15,4550,26600,90)p
 set(17,9100,26600,-90)pt
-set(20,9100,22050,180)p
-set(23,9100,14000,180)
-set(31,9100,15941,180)pr
+set(20,9100,22050,180)p @nodetail
+set(23,9100,14000,180) @nodetail
+set(31,9100,15941,180)pr @nodetail
+set(10,9100,11200,180)p @nodetail
+set(10,9100,5600,180)p @nodetail
+set(10,9100,0,180)p @nodetail
+chk(40,9100,-2800,0) @nodetail
+set(14,9100,-4550,180)pt @nodetail
+set(10,4550,-4550,90)p @nodetail
+set(14,0,-4550,90)pt @nodetail
 
-set(10,9100,11200,180)p
-set(10,9100,5600,180)p
-set(10,9100,0,180)p
-chk(40,9100,-2800,0)
-set(14,9100,-4550,180)pt
-set(10,4550,-4550,90)p
-set(14,0,-4550,90)pt
 
-
+wallmodel(nfmm/thewall_old)
 maxr(19,14000,-7000)
 maxb(9,-9400,-26800)
 maxl(19,-29200,-7000)

@@ -165,13 +165,6 @@ internal sealed partial class GarageController
             UiState.Garage.InventoryStatus.Value = $"Could not refresh your inventory: {error}";
     }
 
-    /// <summary>Everything new has been on screen, so it stops being marked.</summary>
-    private static void LeaveInventory()
-    {
-        if (UiState.Garage.Page.Value == GaragePage.Inventory && UiState.Garage.ListingItems)
-            _ = CosmeticInventory.MarkAllSeenAsync(GameSparker.AccountManager);
-    }
-
     /// <summary>One click selects a tile, a second uses it: wear, take off, customize with or ask to buy.</summary>
     private void ClickTile(int index)
     {
@@ -208,6 +201,7 @@ internal sealed partial class GarageController
 
     private void OnInventoryChanged()
     {
+        GarageView.SyncNewItems();
         UiState.Garage.ItemMenu.Value = null;
 
         if (_inspectionSession != null)
@@ -284,6 +278,7 @@ internal sealed partial class GarageController
         if (tab == GarageInventoryTab.Shop)
             state.ShopCategory.Value = GarageInventoryTab.All;
         state.InventoryTab.Value = tab;
+        state.SupporterCodeCopied.Value = false;
         state.InventoryStatus.Value = GameSparker.AccountManager.LoggedIn
             ? "" : "Sign in from the main menu to see the items you own.";
         state.CustomizeTabsFocused.Value = false;
@@ -608,7 +603,7 @@ internal sealed partial class GarageController
             [
                 .. _tiles.OrderBy(tile => tile.Locked)
                 .ThenBy(tile => tile.Item!.Id == 0)
-                .ThenByDescending(tile => tile.Item!.Rarity)
+                .ThenByDescending(tile => tile.Item!.Tier?.SortOrder ?? (int)tile.Item!.Rarity)
                 .ThenBy(tile => tile.Item!.Kind)
                 .ThenBy(tile => tile.Label, StringComparer.OrdinalIgnoreCase)
             ];
@@ -1924,8 +1919,11 @@ internal sealed partial class GarageController
                 Kind = GarageControlKind.Button, Id = "Shop copy code", Label = "COPY SUPPORTER CODE",
                 Activate = () =>
                 {
-                    TextInput.DefaultSetClipboardText?.Invoke(inventory.SupporterCode);
-                    UiState.Garage.InventoryStatus.Value = "Supporter code copied.";
+                    if (TextInput.DefaultSetClipboardText is not { } copy)
+                        return;
+
+                    copy(inventory.SupporterCode);
+                    UiState.Garage.SupporterCodeCopied.Value = true;
                 }
             });
 

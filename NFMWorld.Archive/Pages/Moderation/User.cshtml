@@ -12,6 +12,7 @@
 @if (Model.IsAdmin && !target.IsDeleted)
 {
     <p><a asp-page="/Admin/SavedAssets" asp-route-userId="@target.Id">View saved assets</a></p>
+    <p><a asp-page="/Admin/Inventory" asp-route-userId="@target.Id">Manage cosmetic inventory</a></p>
 }
 @if (target.Hwid is not null)
 {

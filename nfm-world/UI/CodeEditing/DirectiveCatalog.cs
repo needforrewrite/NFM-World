@@ -734,6 +734,7 @@ public sealed class DirectiveCatalog
             ),
             D("soundtrack", "Sets the soundtrack folder and file.", s, T("folder"), T("file")),
             D("soundtrackremaster", "Sets the remastered soundtrack folder and file.", s, T("folder"), T("file")),
+            D("wallmodel", "Sets the border part before all wall rows.", s, T("model")),
             D("maxr", "Places a right wall row.", s, I("count"), I("position"), I("start")),
             D("maxl", "Places a left wall row.", s, I("count"), I("position"), I("start")),
             D("maxt", "Places a top wall row.", s, I("count"), I("position"), I("start")),

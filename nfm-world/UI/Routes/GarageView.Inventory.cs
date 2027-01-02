@@ -22,19 +22,25 @@ public static partial class GarageView
     private const int InventoryPanelLeft = PanelInset + MenuWidth + 12;
     private const int InventoryPanelWidth = 320;
 
-    internal static Color RarityColor(ItemRarity rarity) => rarity switch
+    internal static Color RarityColor(CosmeticItem item)
     {
-        ItemRarity.Common => new Color(158, 170, 190),
-        ItemRarity.Uncommon => new Color(86, 204, 112),
-        ItemRarity.Rare => new Color(184, 104, 255),
-        _ => new Color(255, 178, 46)
-    };
+        if (item.Tier is { Color: var rgb })
+            return new Color((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+
+        return item.Rarity switch
+        {
+            ItemRarity.Common => new Color(158, 170, 190),
+            ItemRarity.Uncommon => new Color(86, 204, 112),
+            ItemRarity.Rare => new Color(184, 104, 255),
+            _ => new Color(255, 178, 46)
+        };
+    }
 
     private const string ItemSources =
         "Items drop from online races and the NFM 1 campaign, and come from achievements, events, the shop and supporting the game.";
 
     private static Color TileColor(CosmeticItem item)
-        => item.Id == 0 ? new Color(96, 112, 140) : RarityColor(item.Rarity);
+        => item.Id == 0 ? new Color(96, 112, 140) : RarityColor(item);
 
     private static string KindName(CosmeticKind kind) => kind switch
     {
@@ -52,7 +58,8 @@ public static partial class GarageView
 
     private static string Describe(CosmeticItem item)
     {
-        var rarity = item.Id == 0 ? "Free" : item.Rarity == ItemRarity.UltraRare ? "Ultra rare" : item.Rarity.ToString();
+        var rarity = item.Id == 0 ? "Free" : item.Tier?.Name
+                                             ?? (item.Rarity == ItemRarity.UltraRare ? "Ultra rare" : item.Rarity.ToString());
 
         return $"{rarity} {KindName(item.Kind)}{(item.Dyeable ? "  ·  choose your own colours" : "")}";
     }
@@ -362,7 +369,21 @@ public static partial class GarageView
             style: () => Sx.Styles(width: 100.Percent(), height: 100.Percent(), flexDirection: FlexDirection.Column),
             children:
             [
-                PageHeader(title, subtitle, () => actions.Navigate(GaragePage.Home)),
+                state.InventoryTab.Value == GarageInventoryTab.Shop
+                    ? Sx.View(
+                        style: () => Sx.Styles(
+                            justifyContent: Justify.SpaceBetween,
+                            alignItems: Align.Center,
+                            flexWrap: Wrap.Wrap,
+                            flexShrink: 0,
+                            gap: 8
+                        ),
+                        children: [
+                            PageHeader(title, subtitle, () => actions.Navigate(GaragePage.Home)),
+                            ShopHeader(actions)
+                        ]
+                    )
+                : PageHeader(title, subtitle, () => actions.Navigate(GaragePage.Home)),
                 !state.BrowsingItems ? null : Sx.View(
                     style: () => Sx.Styles(
                         flexDirection: FlexDirection.Row,
@@ -415,7 +436,6 @@ public static partial class GarageView
                         ),
                         children:
                         [
-                            Sx.Show(() => state.InventoryTab.Value == GarageInventoryTab.Shop, () => ShopHeader(actions)),
                             achievements ? AchievementList() : ItemGrid(hovered, actions),
                             Sx.Show(
                                 () => Tiles().Length == 0 && state.InventoryStatus.Value.Length == 0,
@@ -599,22 +619,41 @@ public static partial class GarageView
     {
         var state = UiState.Garage;
 
-        return Sx.View(
-            name: () => "Garage shop header",
-            style: () => Sx.Styles(width: 100.Percent(), flexShrink: 0, flexDirection: FlexDirection.Column),
-            children:
-            [
-                InventoryNote(() => "Duplicate drops turn into Madness Points, which buy items here.", MenuDim),
-                Sx.For(each: Options, row: (control, index) =>
-                    CosmeticControl(control, state.MainControlCount + index, actions)),
-                InventoryNote(
-                    () => state.SupporterCode.Value.Length == 0 ? ""
-                        : (state.Supporter.Value ? "Thank you for supporting! " : "")
-                          + "Donate on Ko-fi with this code in your message to unlock donator items: "
-                          + state.SupporterCode.Value,
-                    TextBlue
-                )
-            ]
+        return Sx.For(
+            each: Options,
+            row: (control, index) => Sx.View(
+                name: () => "Garage shop header",
+                style: () => Sx.Styles(flexDirection: FlexDirection.Column, alignItems: Align.FlexEnd, gapRow: 4),
+                children: [
+                    Sx.View(
+                        style: () => Sx.Styles(alignItems: Align.Center, gapColumn: 10),
+                        children: [
+                            Sx.Text(
+                                style: () => Sx.TextStyles(fontSize: 13, fontStyle: FontStyle.Bold, foregroundColor: TextBlue),
+                                text: () => state.SupporterCode.Value
+                            ),
+                            Button.Create(
+                                () => state.SupporterCodeCopied.Value ? "CODE COPIED" : control.Label,
+                                () =>
+                                {
+                                    actions.SetCosmeticCursor?.Invoke(state.MainControlCount + index);
+                                    control.Activate?.Invoke();
+                                },
+                                active: () => !state.CustomizeTabsFocused.Value
+                                              && state.ControlCursor.Value == state.MainControlCount + index,
+                                size: ButtonSize.Sm,
+                                style: () => Sx.Styles(minWidth: 158),
+                                name: () => "Garage cosmetic row " + control.Id
+                            )
+                        ]
+                    ),
+                    Sx.Text(
+                        style: () => Sx.WrappingText(fontSize: 11, foregroundColor: MenuDim),
+                        text: () => (state.Supporter.Value ? "Thanks for supporting! " : "")
+                                    + "Include this code in your Ko-fi message to unlock donator items."
+                    )
+                ]
+            )
         );
     }
 
@@ -854,9 +893,20 @@ public static partial class GarageView
                     flexShrink: 0
                 )
             },
-            () => CarThumbnails.RequestItem(item)
-                ? new LoadingSpinner { Styles = Sx.Styles(width: 100.Percent(), aspectRatio: 1, flexShrink: 0) }
-                : new View()
+            () => new ItemSpinner(item, key)
+            {
+                Styles = Sx.Styles(width: 100.Percent(), aspectRatio: 1, flexShrink: 0)
+            }
         );
+    }
+
+    private sealed class ItemSpinner(CosmeticItem item, string key) : LoadingSpinner
+    {
+        protected override void RenderContent(Vector2 position, Vector2 size)
+        {
+            // Clipped inventory rows never reach paint.
+            CarThumbnails.RequestVisibleItem(item, key);
+            base.RenderContent(position, size);
+        }
     }
 }

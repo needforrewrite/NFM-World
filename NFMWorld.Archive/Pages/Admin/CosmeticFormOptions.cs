@@ -12,6 +12,7 @@ public sealed record FormOption(string Group, string Value, string Label);
 
 /// <summary>What the item form's dropdowns offer.</summary>
 public sealed record CosmeticFormOptions(
+    IReadOnlyList<CosmeticRarity> Rarities,
     IReadOnlyList<FormOption> Values,
     IReadOnlyList<FormOption> Stats,
     IReadOnlyList<FormOption> Campaigns,
@@ -105,6 +106,7 @@ public sealed record CosmeticFormOptions(
             );
 
         return new CosmeticFormOptions(
+            await db.CosmeticRarities.AsNoTracking().OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync(ct),
             values,
             stats,
             [

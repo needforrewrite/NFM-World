@@ -158,7 +158,7 @@ public class ArchiveSkinTests
         Name = "Custom Tornado",
         Kind = CosmeticKind.Skin,
         Value = value,
-        Rarity = ItemRarity.Rare,
+        Rarity = nameof(ItemRarity.Rare),
         Source = CosmeticSource.Drop,
         Enabled = true
     };

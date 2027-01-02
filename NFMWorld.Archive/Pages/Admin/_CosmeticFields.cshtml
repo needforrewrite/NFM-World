@@ -66,9 +66,9 @@
     <div class="form-fields">
         <label>Rarity
             <select name="Form.Rarity">
-                @foreach (var rarity in Enum.GetValues<ItemRarity>())
+                @foreach (var rarity in options.Rarities)
                 {
-                    <option value="@rarity" selected="@(rarity == Model.Rarity)">@Words(rarity.ToString())</option>
+                    <option value="@rarity.Id" selected="@(rarity.Id == Model.Rarity)">@rarity.Name</option>
                 }
             </select>
         </label>

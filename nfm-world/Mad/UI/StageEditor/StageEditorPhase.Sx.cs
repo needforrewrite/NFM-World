@@ -114,7 +114,12 @@ public partial class StageEditorPhase
 
     private void Touch() => _uiRevision.Value = _uiRevision.Value + 1;
 
+    private StageEditorTab? _renameStageTab;
+    private string _renameStagePath = "";
+
     private bool EditorDialogOpen() => _showNewStageDialog
+                                       || _renameStageTab != null
+                                       || _showMusicFolderWarning
                                        || _showLoadStageDialog.Value
                                        || _showExportDialog
                                        || _publish.IsOpen
@@ -410,6 +415,19 @@ public partial class StageEditorPhase
                                 () => new[]
                                 {
                                     MenuAction("Save", "Ctrl+S", () => { if (HasActiveStage) SaveStage(); }),
+                                    MenuAction(
+                                        "Rename / move stage file…",
+                                        "",
+                                        () =>
+                                        {
+                                            if (ActiveTab is not { StageFileName: { } file } tab)
+                                                return;
+
+                                            _renameStagePath = file;
+                                            _renameStageTab = tab;
+                                            Touch();
+                                        }
+                                    ),
                                     MenuAction("Publish / export pack…", "", OpenStagePublishing),
                                     MenuAction(
                                         "Export top-down image…",
@@ -916,6 +934,22 @@ public partial class StageEditorPhase
             }
         );
 
+    private bool _pickingBorderModel;
+
+    private void SetBorderModel(Rad3d? part)
+    {
+        CancelPlacement();
+
+        if (ActiveTab is not { Stage: { } stage } tab || stage.StageLoader.BorderModel == part)
+            return;
+
+        PushUndoSnapshot();
+        stage.StageLoader.BorderModel = part;
+        tab.HasUnsavedChanges = true;
+        RebuildAllWalls();
+        Touch();
+    }
+
     private Node BordersHeader()
         => Sx.View(
             style: () => Sx.Styles(
@@ -938,6 +972,29 @@ public partial class StageEditorPhase
                         )
                     ),
                     text: () => "STAGE BORDERS"
+                ),
+                RevisionButton(
+                    () => _pickingBorderModel ? "CANCEL WALL PICK" :
+                        "WALL: " + Clip(ActiveTab?.Stage?.StageLoader.BorderModel?.FileName ?? "nfmm/thewall", 24),
+                    () =>
+                    {
+                        var start = !_pickingBorderModel;
+                        CancelPlacement();
+                        _isSwapMode = false;
+                        _pickingBorderModel = start;
+
+                        if (start)
+                        {
+                            _paintTarget.Value = null;
+                            SelectBottomTab(BottomTab.Parts);
+                        }
+
+                        Touch();
+                    }
+                ),
+                EditorShow(
+                    () => ActiveTab?.Stage?.StageLoader.BorderModel != null,
+                    () => ActionButton("RESET WALL MODEL", () => SetBorderModel(null))
                 ),
                 PropertyCheckbox(
                     "Auto-update walls",
@@ -1766,7 +1823,9 @@ public partial class StageEditorPhase
         var snap = _snapEnabled ? "Snap: ON" : "Snap: OFF";
         var grid = _gridSnapEnabled ? $"Grid: {_gridSnapSize:0}" : "Grid: OFF";
         var gizmo = _preferences.ShowGizmo ? "Gizmo: ON" : "Gizmo: OFF";
-        var placement = PendingPart is not null
+        var placement = _pickingBorderModel
+            ? "  ·  Pick a border wall model from Parts  [Esc] cancel"
+            : PendingPart is not null
             ? $"  ·  Placing {ShortName(PendingPart!.FileName, PendingPart!.Stats.Name)}  [Q/E] rotate  [LMB] place  [Esc] cancel"
             : _carried is { } carried
                 ? $"  ·  Placing {carried.Pieces.Length} {(carried.Pieces.Length == 1 ? "piece" : "pieces")}  [Q/E] rotate  [LMB] place  [Esc] cancel"
@@ -3127,6 +3186,13 @@ public partial class StageEditorPhase
         if (!HasActiveStage)
             return;
 
+        if (_pickingBorderModel)
+        {
+            SetBorderModel(part.FileName == "nfmm/thewall" ? null : part.PaintSource ?? part);
+
+            return;
+        }
+
         CancelPlacement();
         PendingPart = part;
         _pendingPlacementYaw = 0;
@@ -3291,8 +3357,56 @@ public partial class StageEditorPhase
             children:
             [
                 NewStageDialog(),
+                Dialog(
+                    () => _renameStageTab != null,
+                    "RENAME / MOVE STAGE FILE",
+                    () => [
+                        EditorText(
+                            style: () => Sx.TextStyles(fontSize: 12),
+                            text: () => "Enter a path relative to user stages, e.g. rar1/dragrace."
+                        ),
+                        EditorField(
+                            () => _renameStagePath,
+                            value => { _renameStagePath = value; Touch(); },
+                            () => "Folder and filename without .txt"
+                        ),
+                        DialogButtons("RENAME", RenameLocalStage, () => { _renameStageTab = null; Touch(); })
+                    ]
+                ),
                 LoadStageDialog(),
                 ExportDialog(),
+                Dialog(
+                    () => _showMusicFolderWarning,
+                    "SHOW IN FOLDER",
+                    () => [
+                        EditorText(
+                            style: () => Sx.TextStyles(fontSize: 12),
+                            text: () => "Opening the music folder may minimize the game. Continue?"
+                        ),
+                        PropertyCheckbox(
+                            "Don't show again",
+                            () => _skipMusicFolderWarning,
+                            () => { _skipMusicFolderWarning = !_skipMusicFolderWarning; Touch(); }
+                        ),
+                        DialogButtons(
+                            "OPEN FOLDER",
+                            () =>
+                            {
+                                _showMusicFolderWarning = false;
+
+                                if (_skipMusicFolderWarning)
+                                {
+                                    _preferences.SkipMusicFolderWarning = true;
+                                    SavePreferences();
+                                }
+
+                                Touch();
+                                ShowMusicFolder();
+                            },
+                            () => { _showMusicFolderWarning = false; Touch(); }
+                        )
+                    ]
+                ),
                 ExitDialog(),
                 CloseTabDialog(),
                 StageCodeDialog(),

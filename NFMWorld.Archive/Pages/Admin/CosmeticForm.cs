@@ -20,7 +20,7 @@ public sealed class CosmeticForm
     public bool LockStart { get; set; }
 
     public bool Dyeable { get; set; }
-    public ItemRarity Rarity { get; set; }
+    public string Rarity { get; set; } = "Common";
     public CosmeticSource Source { get; set; } = CosmeticSource.Drop;
     public string? AchievementStat { get; set; }
     public string? AchievementName { get; set; }
@@ -80,7 +80,9 @@ public sealed class CosmeticForm
 
         if (name.Length is 0 or > 80)
             return "Enter a name of 1-80 characters.";
-        if (!Enum.IsDefined(Kind) || !Enum.IsDefined(Rarity) || !Enum.IsDefined(Source))
+        if (!Enum.IsDefined(Kind)
+            || !Enum.IsDefined(Source)
+            || !await db.CosmeticRarities.AnyAsync(r => r.Id == Rarity, ct))
             return "Unknown kind, rarity or source.";
 
         var value = Value?.Trim() ?? "";
