@@ -1,8 +1,9 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Content;
+using NFMWorldLibrary.Rad;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
@@ -36,10 +37,6 @@ public static partial class StockNavigation
     public static string HashText(string text)
         => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r", ""))));
 
-    // Skins are only looks, so declaring one must not rebake every stage.
-    [GeneratedRegex(@"^skin\(.*\n", RegexOptions.Multiline)]
-    private static partial Regex SkinLines { get; }
-
     /// <summary>Identifies the shipped cars and the given shipped stage parts, whose names follow the hash.</summary>
     /// <param name="root">The folder holding <c>data</c>.</param>
     /// <param name="parts">The parts a stage file names. A published stage holds its own.</param>
@@ -56,7 +53,13 @@ public static partial class StockNavigation
                     .Concat(used.Select(part => Path.Combine(folder, "stage", part + ".rad")))
                     .Select(file => (Name: Path.GetRelativePath(folder, file).Replace('\\', '/'), File: file))
                     .OrderBy(model => model.Name, StringComparer.Ordinal)
-                    .Select(model => model.Name + "\n" + SkinLines.Replace(File.ReadAllText(model.File), ""))
+                    .Select(
+                        model => model.Name
+                                 + "\n"
+                                 + GameplayIdentity.Model(
+                                     RadParser.ParseRad(File.ReadAllText(model.File), model.Name)
+                                 )
+                    )
             )
         );
 
@@ -91,7 +94,7 @@ public static partial class StockNavigation
     internal static NavCacheData? Find(string stagePath)
     {
         if (RadpackReader.IsArchiveId(stagePath))
-            return Content.ContentCache.ReadNavigation(stagePath) is { } published
+            return ContentCache.ReadNavigation(stagePath) is { } published
                 ? TryRead(published, stagePath[RadpackReader.ArchivePrefix.Length..].ToLowerInvariant(), stagePath)
                 : null;
 

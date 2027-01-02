@@ -22,7 +22,7 @@
         <_NavCacheInput Include="$(_NavCacheLibrary)Navigation/NavigationVersion.cs;$(_NavCacheLibrary)Mad/Files/SavedTimeTrial.cs"/>
         <_NavCacheInput Include="$(_NavCacheLibrary)data/stages/**/*.txt" Exclude="$(_NavCacheLibrary)data/stages/user/**"/>
         <_NavCacheInput Include="$(_NavCacheLibrary)data/models/nfmm/cars/*.rad;$(_NavCacheLibrary)data/models/nfmm/stage/*.rad"/>
-        <_NavCacheInput Include="$(_NavCacheLibrary)Navigation/StockNavigation.cs;$(_NavCacheLibrary)Navigation/StockNavigationBaker.cs;$(_NavCacheTool)Program.cs"/>
+        <_NavCacheInput Include="$(_NavCacheLibrary)Navigation/StockNavigation.cs;$(_NavCacheLibrary)Navigation/StockNavigationBaker.cs;$(_NavCacheLibrary)Content/GameplayIdentity.cs;$(_NavCacheTool)Program.cs"/>
     </ItemGroup>
 
     <!-- The launcher is built inside the skipped target, so an up-to-date build pays nothing. It loads the

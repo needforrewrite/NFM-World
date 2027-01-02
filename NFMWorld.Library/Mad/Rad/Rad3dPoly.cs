@@ -8,6 +8,7 @@ using NFMWorld.Sentry;
 
 namespace NFMWorldLibrary.Rad;
 
+[TightPackable(GenerateType.CircularReference)]
 [PluginVisible]
 public readonly partial record struct Rad3dPoly
 {

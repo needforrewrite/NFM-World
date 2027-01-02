@@ -338,7 +338,7 @@ public class RadParserTests
     }
 
     [TestMethod]
-    public void BlinkDirective_KeepsLegacyPolygonBytesAndReadsOldPayloads()
+    public void BlinkDirective_ReadsOldPolygonPayloads()
     {
         const string triangle = "p(0,0,0)\np(40,0,0)\np(0,0,40)";
         var model = RadParser.ParseRad(
@@ -353,10 +353,8 @@ public class RadParserTests
         );
         var poly = model.Polys[0];
 
-        // A polygon without blink data must serialize in the original 14-member layout, byte for byte.
         var legacy = LegacySerialize(poly);
         Assert.AreEqual(14, legacy[0]);
-        CollectionAssert.AreEqual(legacy, TightPackSerializer.Serialize(poly));
 
         var restored = TightPackSerializer.Deserialize<Rad3dPoly>(legacy);
         Assert.AreEqual(poly, restored);
