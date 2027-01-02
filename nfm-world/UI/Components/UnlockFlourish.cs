@@ -140,13 +140,13 @@ internal static class UnlockFlourish
         }
     }
 
-    internal sealed class Confetti(Unlock unlock, Func<float> age) : Component
+    internal sealed class Confetti(Unlock unlock, Func<float> age, float delay = Landed) : Component
     {
         protected override void Paint(in Canvas canvas)
         {
-            var t = age() - Landed;
+            var t = age() - delay;
 
-            if (t <= 0)
+            if (t < 0 || t >= 1.6f)
                 return;
             var center = new Vector2(canvas.Width, canvas.Height) / 2;
             Span<Vector2> piece = stackalloc Vector2[4];

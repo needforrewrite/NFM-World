@@ -29,7 +29,7 @@ internal static class CarThumbnails
     private const float NearPlane = 50f;
     private const float FrameFill = 0.88f;
 
-    private sealed record Entry(IRenderTarget Target, IImage Image, Rad3d Rad)
+    private sealed record Entry(IDisposable Target, IImage Image, Rad3d Rad)
     {
         public long Used = Stopwatch.GetTimestamp();
     }
@@ -41,7 +41,7 @@ internal static class CarThumbnails
         new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Queue<(string Id, Rad3d Rad, int Version, long ReadyAfterFrame)> Pending = new();
-    private static readonly List<(IRenderTarget Target, long AfterFrame)> Retired = [];
+    private static readonly List<(IDisposable Target, long AfterFrame)> Retired = [];
     private static readonly Dictionary<string, int> Versions = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> Queued = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<object> Users = new(ReferenceEqualityComparer.Instance);
@@ -246,6 +246,7 @@ internal static class CarThumbnails
         {
             try
             {
+                using var profile = FrameProfile.Measure(FrameProfilePhase.RewardPreview);
                 preview.Render(cb);
             }
             catch (Exception ex)
@@ -281,6 +282,83 @@ internal static class CarThumbnails
 
     private const string ItemPrefix = "$item/";
     private const int ItemSize = 256;
+    private static readonly List<AtlasPage> Pages = [];
+
+    private sealed class AtlasPage(int cellSize, int columns)
+    {
+        public readonly int CellSize = cellSize;
+        public readonly int Columns = columns;
+        public readonly Stack<int> Free = new(Enumerable.Range(0, columns * columns).Reverse());
+        public readonly IRenderTarget Target = GameSparker.GraphicsDevice.CreateRenderTarget(
+            new RenderTargetDesc(cellSize * columns, cellSize * columns, TextureFormat.Rgba8, HasDepthStencil: false)
+        );
+    }
+
+    private sealed class AtlasSlot(AtlasPage page, int index) : IDisposable
+    {
+        public IRenderTarget Target => page.Target;
+        public int X => index % page.Columns * page.CellSize;
+        public int Y => index / page.Columns * page.CellSize;
+
+        public void Dispose()
+        {
+            page.Free.Push(index);
+
+            if (page.Free.Count != page.Columns * page.Columns)
+                return;
+            Pages.Remove(page);
+            page.Target.Dispose();
+        }
+    }
+
+    // Sharing a texture lets ShapeBatch draw adjacent cards without flushing between them.
+    private static void BakeCard(
+        ICommandBuffer cb,
+        string key,
+        Rad3d original,
+        Rad3d model,
+        int width,
+        int height,
+        CarCosmetics? cosmetics,
+        float outline
+    )
+    {
+        var page = Pages.Find(p => p.CellSize == width && p.Free.Count > 0);
+
+        if (page == null)
+        {
+            page = new AtlasPage(width, width == ItemSize ? 6 : 2);
+            Pages.Add(page);
+        }
+
+        var slot = new AtlasSlot(page, page.Free.Pop());
+
+        try
+        {
+            RenderInto(
+                cb,
+                model,
+                width,
+                height,
+                new Vector3(0.85f, -0.24f, 0.46f),
+                cosmetics,
+                outline,
+                Supersampling,
+                slot
+            );
+        }
+        catch
+        {
+            slot.Dispose();
+
+            throw;
+        }
+
+        var texture = slot.Target.ColorTexture;
+        var top = GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin ? texture.Height - slot.Y - height : slot.Y;
+        Store(key, slot, original, new ThumbnailRegion(texture, slot.X, top, width, height));
+    }
+
     private static readonly Dictionary<string, CosmeticItem> Items = new(StringComparer.OrdinalIgnoreCase);
     private static Rad3d? _sample;
     private static Rad3d? _outlinedSample;
@@ -290,6 +368,12 @@ internal static class CarThumbnails
         => $"{ItemPrefix}{item.Kind}/{item.Value}/{string.Join(',', item.Colors)}";
 
     public static bool IsItemKey(string key) => key.StartsWith(ItemPrefix, StringComparison.Ordinal);
+
+    internal static void RequestVisibleItem(CosmeticItem item, string key)
+    {
+        if (!Queued.Contains(key) && !Cache.ContainsKey(key) && !FailedModels.Contains(key))
+            RequestItem(item);
+    }
 
     /// <summary>
     /// A paint or outline item on a sample ball, or a skin on its own car. False when there is
@@ -369,16 +453,16 @@ internal static class CarThumbnails
     {
         var skin = item.Kind == CosmeticKind.Skin;
         var model = skin ? CarPaint.CreateInstance(rad, skin: item.Value[(item.Value.IndexOf('|') + 1)..]) : rad;
-        var target = RenderModel(
+        BakeCard(
             cb,
+            key,
+            rad,
             model,
             ItemSize,
             skin ? ItemSize / 2 : ItemSize,
-            new Vector3(0.85f, -0.24f, 0.46f),
             skin ? null : SampleCosmetics(item),
             skin ? 0.75f : 4f
         );
-        Store(key, target, rad);
     }
 
     private static void RequestWheelModel(string key, Rad3d source)
@@ -414,10 +498,25 @@ internal static class CarThumbnails
         }
     }
 
+    private static long _nextTrim;
+
     /// <summary>Renders at most one queued car. Called from the garage phase's frame.</summary>
     public static void RenderPending(ICommandBuffer cb, Func<string, bool> visible)
     {
-        TrimUnused(visible);
+        var now = System.Environment.TickCount64;
+
+        if (now >= _nextTrim)
+        {
+            TrimUnused(visible);
+            _nextTrim = now + 1000;
+        }
+
+        if (_reward is { } reward && Queued.Contains(reward.Key))
+        {
+            for (var i = Pending.Count; i > 0 && Pending.Peek().Id != reward.Key; i--)
+                Pending.Enqueue(Pending.Dequeue());
+        }
+
         (string Id, Rad3d Rad, int Version, long ReadyAfterFrame) next = default;
         var found = false;
 
@@ -455,6 +554,7 @@ internal static class CarThumbnails
 
         try
         {
+            using var profile = FrameProfile.Measure(FrameProfilePhase.ThumbnailBake);
             Render(cb, id, rad);
         }
         catch (Exception ex)
@@ -542,15 +642,22 @@ internal static class CarThumbnails
             CarPaint.Apply(rad, id);
         }
 
+        if (IsWheelAssetKey(id))
+        {
+            BakeCard(cb, id, rad, rad, Width, Width, null, 0.75f);
+
+            return;
+        }
+
         var target = RenderModel(cb, rad, Width, square ? Width : Height, new Vector3(0.85f, -0.24f, 0.46f), cosmetics);
-        Store(id, target, rad);
+        Store(id, target, rad, TheGraphics.G.WrapTexture(target.ColorTexture)!);
     }
 
-    private static void Store(string id, IRenderTarget target, Rad3d rad)
+    private static void Store(string id, IDisposable target, Rad3d rad, IImage image)
     {
         if (Cache.Remove(id, out var previous))
             Retired.Add((previous.Target, LoadingWork.FrameId + 1));
-        Cache[id] = new(target, TheGraphics.G.WrapTexture(target.ColorTexture)!, rad);
+        Cache[id] = new(target, image, rad);
         ReadySignal(id).Value = true;
     }
 
@@ -574,8 +681,16 @@ internal static class CarThumbnails
     internal sealed class RewardOrbit(CosmeticItem item) : IDisposable
     {
         internal CosmeticItem Item => item;
+        internal string Key { get; } = item.Kind == CosmeticKind.Skin ? ItemKey(item) : WheelAssetKey(item.Value);
         internal readonly Signal<IImage?> Image = new(null);
-        private readonly List<Vector3> _points = [];
+
+        private readonly PerspectiveCamera _camera = new()
+        {
+            Fov = CarThumbnails.Fov, Near = NearPlane, UpWithoutInterpolation = -Vector3.UnitY
+        };
+
+        private Vector3 _center;
+        private float _distance;
         private readonly List<MeshedGameObject> _wheels = [];
         private MeshedGameObject? _body;
         private RenderQueue? _queue;
@@ -598,7 +713,7 @@ internal static class CarThumbnails
 
             if (_body == null)
             {
-                if (!Cache.TryGetValue(skin ? ItemKey(item) : WheelAssetKey(item.Value), out var entry))
+                if (!Cache.TryGetValue(Key, out var entry))
                     return;
 
                 var rad = skin ? CarPaint.CreateInstance(entry.Rad, skin: item.Value.Split('|', 2)[1]) : entry.Rad;
@@ -607,9 +722,19 @@ internal static class CarThumbnails
                     _wheels.Add(new WheelMeshBuilder(wheel, rad.Rims).BuildGameObject(_body));
                 _body.Children = _wheels.ToArray();
                 _body.OnBeforeRender(1f);
-                AddMeshPoints(_body, _points);
+                var points = new List<Vector3>();
+                AddMeshPoints(_body, points);
                 foreach (var wheel in _wheels)
-                    AddMeshPoints(wheel, _points);
+                    AddMeshPoints(wheel, points);
+
+                // A fixed bounding sphere keeps the orbit stable even when viewed end-on.
+                _camera.Width = width;
+                _camera.Height = height;
+                _center = ModelCenter(points);
+                _camera.LookAtWithoutInterpolation = _center;
+                var radius = points.Count == 0 ? 0f : points.Max(p => (p - _center).Length());
+                var halfAngle = MathF.Atan(FrameFill * MathF.Tan(Fov * MathF.PI / 360));
+                _distance = MathF.Max(radius + NearPlane * 2, radius / MathF.Sin(halfAngle));
                 _queue = new RenderQueue(GameSparker.GraphicsDevice);
                 _target = GameSparker.GraphicsDevice.CreateRenderTarget(
                     new RenderTargetDesc(width, height, TextureFormat.Rgba8, HasDepthStencil: true)
@@ -638,7 +763,9 @@ internal static class CarThumbnails
                 cb.SetScissorRect(new ScissorRect(0, 0, width, height));
                 cb.Clear(ClearOptions.Color | ClearOptions.Depth, new ColorRgba(0, 0, 0, 0));
                 _queue!.Clear();
-                DrawModel(cb, _body, _points, _queue, width, height, direction, 1.5f);
+                _camera.PositionWithoutInterpolation = _center + direction * _distance;
+                _camera.OnBeforeRender(1f);
+                DrawModel(cb, _body, _camera, _queue, 1.5f);
             }
             finally
             {
@@ -663,11 +790,8 @@ internal static class CarThumbnails
     private static void DrawModel(
         ICommandBuffer cb,
         MeshedGameObject body,
-        List<Vector3> points,
+        PerspectiveCamera camera,
         RenderQueue queue,
-        int renderWidth,
-        int renderHeight,
-        Vector3 direction,
         float outline
     )
     {
@@ -679,8 +803,6 @@ internal static class CarThumbnails
 
         try
         {
-            var camera = FitCamera(points, renderWidth, renderHeight, Vector3.Normalize(direction));
-
             World.Snap = new Color3(0, 0, 0);
             World.FadeFrom = 100_000;
             World.OutlineThickness = outline;
@@ -710,14 +832,28 @@ internal static class CarThumbnails
         float outline = 0.75f,
         int supersampling = Supersampling
     )
+        => RenderInto(cb, rad, width, height, direction, cosmetics, outline, supersampling, null);
+
+    private static IRenderTarget RenderInto(
+        ICommandBuffer cb,
+        Rad3d rad,
+        int width,
+        int height,
+        Vector3 direction,
+        CarCosmetics? cosmetics,
+        float outline,
+        int supersampling,
+        AtlasSlot? slot
+    )
     {
         supersampling = Math.Max(1, supersampling);
         var direct = supersampling == 1;
         var renderWidth = width * supersampling;
         var renderHeight = height * supersampling;
-        var target = GameSparker.GraphicsDevice.CreateRenderTarget(
-            new RenderTargetDesc(width, height, TextureFormat.Rgba8, HasDepthStencil: direct)
-        );
+        var target = slot?.Target
+                     ?? GameSparker.GraphicsDevice.CreateRenderTarget(
+                         new RenderTargetDesc(width, height, TextureFormat.Rgba8, HasDepthStencil: direct)
+                     );
 
         try
         {
@@ -750,7 +886,8 @@ internal static class CarThumbnails
                 foreach (var wheel in wheels)
                     AddMeshPoints(wheel, points);
                 using var queue = new RenderQueue(GameSparker.GraphicsDevice);
-                DrawModel(cb, body, points, queue, renderWidth, renderHeight, direction, outline * supersampling);
+                var camera = FitCamera(points, renderWidth, renderHeight, Vector3.Normalize(direction));
+                DrawModel(cb, body, camera, queue, outline * supersampling);
             }
             finally
             {
@@ -759,13 +896,14 @@ internal static class CarThumbnails
             }
 
             if (!direct)
-                Downsample(cb, samples!.ColorTexture, target, width, height, supersampling);
+                Downsample(cb, samples!.ColorTexture, target, width, height, supersampling, slot?.X ?? 0, slot?.Y ?? 0);
 
             return target;
         }
         catch
         {
-            target.Dispose();
+            if (slot == null)
+                target.Dispose();
 
             throw;
         }
@@ -783,7 +921,9 @@ internal static class CarThumbnails
         IRenderTarget target,
         int width,
         int height,
-        int supersampling
+        int supersampling,
+        int x,
+        int y
     )
     {
         var device = GameSparker.GraphicsDevice;
@@ -802,8 +942,8 @@ internal static class CarThumbnails
             )
         );
         cb.SetRenderTarget(target);
-        cb.SetViewport(new Viewport(0, 0, width, height));
-        cb.SetScissorRect(new ScissorRect(0, 0, width, height));
+        cb.SetViewport(new Viewport(x, y, width, height));
+        cb.SetScissorRect(new ScissorRect(x, y, width, height));
         cb.SetPipeline(Effects.ThumbnailPipeline);
         cb.SetVertexBuffer(0, buffer, 16);
         Effects.ThumbnailParameters.TexelSize.SetValue(
@@ -822,11 +962,14 @@ internal static class CarThumbnails
             points.Add(Vector3.Transform(point, transform));
     }
 
-    private static PerspectiveCamera FitCamera(IReadOnlyList<Vector3> points, int width, int height, Vector3 direction)
-    {
-        var center = points.Count > 0
+    private static Vector3 ModelCenter(IReadOnlyList<Vector3> points)
+        => points.Count > 0
             ? (points.Aggregate(Vector3.Min) + points.Aggregate(Vector3.Max)) * 0.5f
             : Vector3.Zero;
+
+    private static PerspectiveCamera FitCamera(IReadOnlyList<Vector3> points, int width, int height, Vector3 direction)
+    {
+        var center = ModelCenter(points);
         var right = Vector3.Normalize(Vector3.Cross(-direction, -Vector3.UnitY));
         var up = Vector3.Cross(right, -direction);
         var tanVertical = MathF.Tan(Fov * MathF.PI / 360);

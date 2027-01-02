@@ -557,6 +557,7 @@ internal sealed partial class GarageController
         FlushThumbnailChanges();
         FlushSaves();
         GarageView.CloseNewItems();
+        CosmeticInventory.EndGarageVisit();
         CosmeticInventory.Changed -= OnInventoryChanged;
         _wheelSelectCancellation?.Cancel();
         _onlineCancellation?.Cancel();
@@ -1328,6 +1329,13 @@ internal sealed partial class GarageController
         FlushThumbnailChanges();
     }
 
+    internal bool InventoryCoversScene => !_quickSelect
+                                          && UiState.Garage.Page.Value == GaragePage.Inventory
+                                          && UiState.Garage.Inspection.Value == null;
+
+    private IReadOnlyList<GarageControl>? _wheelThumbnailControls;
+    private long _nextWheelCheck;
+
     public void RenderThumbnails(NFMWorld.Graphics.ICommandBuffer cb)
     {
         if (_painting)
@@ -1359,9 +1367,17 @@ internal sealed partial class GarageController
         }
         else if (ShowingItems && _backendCar is { } itemCar)
         {
-            foreach (var control in UiState.Garage.SectionControls.Value)
-                if (control.Item is { Kind: CosmeticKind.Wheel } wheel)
-                    CarThumbnails.RequestWheelAsset(wheel.Value, itemCar.Rad);
+            var controls = UiState.Garage.SectionControls.Value;
+            var now = System.Environment.TickCount64;
+
+            if (!ReferenceEquals(controls, _wheelThumbnailControls) || now >= _nextWheelCheck)
+            {
+                _wheelThumbnailControls = controls;
+                _nextWheelCheck = now + 500;
+                foreach (var control in controls)
+                    if (control.Item is { Kind: CosmeticKind.Wheel } wheel)
+                        CarThumbnails.RequestWheelAsset(wheel.Value, itemCar.Rad);
+            }
 
             CarThumbnails.RenderPending(
                 cb,

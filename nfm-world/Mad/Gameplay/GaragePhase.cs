@@ -195,7 +195,8 @@ public class GaragePhase : BaseStageRenderingPhase
 
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
-        base.Render(cb, alpha);
+        if (!_garage.InventoryCoversScene)
+            base.Render(cb, alpha);
 
         // One card image per frame, into an offscreen target; the backbuffer is restored.
         _garage.RenderThumbnails(cb);

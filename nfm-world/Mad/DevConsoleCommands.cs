@@ -99,6 +99,7 @@ public static class DevConsoleCommands
         console.RegisterCommand("ui_open_devcam", (c, args) => ToggleCameraSettings(c));
         console.RegisterCommand("ui_open_devmsg", ShowMessageTest);
         console.RegisterCommand("ui_test_notification", ShowNotificationTest);
+        console.RegisterCommand("profile_frames", (_, _) => _ = CaptureFramesAsync());
 
         console.RegisterCommand("music_remastered", RemasteredMusic);
 
@@ -499,6 +500,24 @@ public static class DevConsoleCommands
         {
             Logging.Info($"- {command}");
         }
+    }
+
+    private static async Task CaptureFramesAsync()
+    {
+        if (FrameProfile.Enabled)
+            return;
+
+        Logging.Info("Close the console. Capturing 120 frames in one second.");
+        await Task.Delay(1000);
+        await LoadingWork.NextFrame;
+
+        if (FrameProfile.Enabled)
+            return;
+
+        FrameProfile.Start(120);
+        while (FrameProfile.Enabled)
+            await LoadingWork.NextFrame;
+        Logging.Info(FrameProfile.Report());
     }
 
     private static void ClearLog(DevConsole console)

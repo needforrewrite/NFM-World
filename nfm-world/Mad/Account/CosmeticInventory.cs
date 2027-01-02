@@ -23,6 +23,7 @@ internal static partial class CosmeticInventory
     private static long _nextCheck;
     private static int _revision;
     private static bool _acknowledging;
+    private static readonly HashSet<int> AcknowledgedThisVisit = [];
     private static int _lastApplied;
     private static int _requestId;
     internal static readonly SignalsDotnet.Signal<int> PendingCount = new(0);
@@ -113,6 +114,7 @@ internal static partial class CosmeticInventory
         _nextCheck = 0;
         _revision++;
         _acknowledging = false;
+        AcknowledgedThisVisit.Clear();
         _username = account?.Username;
 #if DEBUG
         _everything = null;
@@ -189,8 +191,12 @@ internal static partial class CosmeticInventory
         }
     }
 
+    internal static void EndGarageVisit() => AcknowledgedThisVisit.Clear();
+
     public static bool IsNew(int itemId)
-        => Current?.Owned is { } owned && Array.Exists(owned, item => item.New && item.Id == itemId);
+        => AcknowledgedThisVisit.Contains(itemId)
+           || Current?.Owned is { } owned
+           && Array.Exists(owned, item => item.New && item.Id == itemId);
 
     internal static async Task MarkSeenAsync(AccountManager account, int[] ids)
     {
@@ -199,6 +205,7 @@ internal static partial class CosmeticInventory
 
         var token = account.ActiveAccount?.Token;
         var seen = ids.ToHashSet();
+        AcknowledgedThisVisit.UnionWith(seen);
         _acknowledging = true;
         var revision = ++_revision;
         Current = inventory with

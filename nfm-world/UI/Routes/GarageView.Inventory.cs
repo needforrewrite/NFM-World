@@ -893,12 +893,20 @@ public static partial class GarageView
                     flexShrink: 0
                 )
             },
-            () =>
+            () => new ItemSpinner(item, key)
             {
-                CarThumbnails.RequestItem(item);
-
-                return new LoadingSpinner { Styles = Sx.Styles(width: 100.Percent(), aspectRatio: 1, flexShrink: 0) };
+                Styles = Sx.Styles(width: 100.Percent(), aspectRatio: 1, flexShrink: 0)
             }
         );
+    }
+
+    private sealed class ItemSpinner(CosmeticItem item, string key) : LoadingSpinner
+    {
+        protected override void RenderContent(Vector2 position, Vector2 size)
+        {
+            // Clipped inventory rows never reach paint.
+            CarThumbnails.RequestVisibleItem(item, key);
+            base.RenderContent(position, size);
+        }
     }
 }

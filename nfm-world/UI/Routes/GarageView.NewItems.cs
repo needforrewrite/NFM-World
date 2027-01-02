@@ -224,7 +224,7 @@ public static partial class GarageView
                                     )
                                 ),
                                 Arrow(">", 1),
-                                new UnlockFlourish.Confetti(unlock, Age)
+                                new UnlockFlourish.Confetti(unlock, Age, delay: 0)
                                 {
                                     Styles = Sx.Styles(position: Position.Absolute, inset: 0, pointerEvents: false)
                                 },
