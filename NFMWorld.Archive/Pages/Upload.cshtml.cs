@@ -27,7 +27,7 @@ public sealed class UploadModel(
 
     /// <summary>The kinds the publish form offers. Replays are not published here.</summary>
     public IReadOnlyList<string> PublishableTypes { get; } =
-        ["Car", "Stage", "StagePiece", "Wheel", "Texture", "Ai", "Gamemode", "Campaign"];
+        ["Car", "Stage", "StagePiece", "Wheel", "Skin", "Texture", "Ai", "Gamemode", "Campaign"];
 
     public async Task<IActionResult> OnGetAsync()
     {

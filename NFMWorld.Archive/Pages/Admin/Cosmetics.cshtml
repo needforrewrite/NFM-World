@@ -32,6 +32,25 @@ else
     </ul>
 }
 
+<h2>Skin uploads awaiting approval</h2>
+<p class="muted">A skin can only be used once it has an item.</p>
+@if (Model.Skins.Count == 0)
+{
+    <p class="muted">None.</p>
+}
+else
+{
+    <ul>
+        @foreach (var skin in Model.Skins)
+        {
+            <li>
+                <a href="/asset/@skin.Id">@skin.Name</a> by @(skin.Owner ?? "unknown")
+                — <a href="/admin/cosmetics?skin=@skin.Id#create">Approve</a>
+            </li>
+        }
+    </ul>
+}
+
 <h2 id="create">Create an item</h2>
 <form method="post" asp-page-handler="Create" class="archive-form workspace-panel">
     <partial name="_CosmeticFields" model="Model.Form" />

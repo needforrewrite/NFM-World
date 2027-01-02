@@ -125,12 +125,13 @@ public class ModelEditorTab
     public int ReferenceCarIndex { get; set; } = 0;
     public float ReferenceOpacity { get; set; } = 0.5f;
 
-    // Model type (car, stage scenery or standalone wheel)
+    // Model type (car, stage scenery, standalone wheel or car skin)
     public enum ModelTypeEnum
     {
         Car,
         Stage,
-        Wheel
+        Wheel,
+        Skin
     }
 
     public ModelTypeEnum ModelType { get; set; } = ModelTypeEnum.Car;
@@ -244,7 +245,7 @@ public partial class ModelEditorPhase : BasePhase
         const string userModelsPath = "./data/models/user";
         var modelList = new List<string>();
 
-        foreach (var category in new[] { "cars", "stage", "wheels" })
+        foreach (var category in new[] { "cars", "stage", "wheels", "skins" })
         {
             if (OperatingSystem.IsBrowser())
             {
@@ -714,14 +715,14 @@ public partial class ModelEditorPhase : BasePhase
         if (importReference && selectedReferenceModel >= 0 && type != ModelEditorTab.ModelTypeEnum.Wheel)
         {
             // Built-in models come from mounted game data, not the process working directory.
-            var refModels = type == ModelEditorTab.ModelTypeEnum.Car
-                ? BackendGameSparker.CarRads
-                : BackendGameSparker.StageRads;
+            var isCar = type is ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin;
+            var refModels = isCar ? BackendGameSparker.CarRads : BackendGameSparker.StageRads;
 
             if (selectedReferenceModel >= refModels.Length)
                 return "Select a reference model.";
 
-            var refFile = $"data/models/nfmm/{category}/{refModels[selectedReferenceModel]}.rad";
+            var refCategory = isCar ? "cars" : "stage";
+            var refFile = $"data/models/nfmm/{refCategory}/{refModels[selectedReferenceModel]}.rad";
 
             if (!VFS.FileExists(refFile))
                 return $"Reference model not found: {refFile}";
@@ -764,6 +765,7 @@ public partial class ModelEditorPhase : BasePhase
         {
             "Car" => (ModelEditorTab.ModelTypeEnum.Car, RadpackType.Car),
             "Wheel" => (ModelEditorTab.ModelTypeEnum.Wheel, RadpackType.Wheel),
+            "Skin" => (ModelEditorTab.ModelTypeEnum.Skin, RadpackType.Skin),
             _ => (ModelEditorTab.ModelTypeEnum.Stage, RadpackType.TrackPiece)
         };
 
@@ -782,7 +784,7 @@ public partial class ModelEditorPhase : BasePhase
                             RadpackLimits.MaxCompressedBytes,
                             RadpackLimits.MaxDecompressedBytes
                         )).Rad,
-                        modelType == ModelEditorTab.ModelTypeEnum.Car
+                        modelType is ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin
                     );
 
                 using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
@@ -1406,8 +1408,8 @@ public partial class ModelEditorPhase : BasePhase
     {
         if (ActiveTab is not { } tab)
             return "No model open.";
-        if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-            return "Colour definitions are only available for cars.";
+        if (tab.ModelType is not (ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin))
+            return "Colour definitions are only available for cars and skins.";
         if (tab.Object is null)
             return "The model must parse before colours can be defined.";
 
@@ -2204,8 +2206,8 @@ public partial class ModelEditorPhase : BasePhase
     {
         if (ActiveTab is not { } tab)
             return "No model open.";
-        if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-            return "Wheels are only available for cars.";
+        if (tab.ModelType is not (ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin))
+            return "Wheels are only available for cars and skins.";
         if (GetWheelSpecs(tab).Count > 0)
             return null;
 
@@ -2653,16 +2655,19 @@ public partial class ModelEditorPhase : BasePhase
 
         if (relative.StartsWith("stage/", StringComparison.OrdinalIgnoreCase))
             return ModelEditorTab.ModelTypeEnum.Stage;
+        if (relative.StartsWith("wheels/", StringComparison.OrdinalIgnoreCase))
+            return ModelEditorTab.ModelTypeEnum.Wheel;
+        if (relative.StartsWith("skins/", StringComparison.OrdinalIgnoreCase))
+            return ModelEditorTab.ModelTypeEnum.Skin;
 
-        return relative.StartsWith("wheels/", StringComparison.OrdinalIgnoreCase)
-            ? ModelEditorTab.ModelTypeEnum.Wheel
-            : ModelEditorTab.ModelTypeEnum.Car;
+        return ModelEditorTab.ModelTypeEnum.Car;
     }
 
     private static string CategoryFor(ModelEditorTab.ModelTypeEnum type) => type switch
     {
         ModelEditorTab.ModelTypeEnum.Stage => "stage",
         ModelEditorTab.ModelTypeEnum.Wheel => "wheels",
+        ModelEditorTab.ModelTypeEnum.Skin => "skins",
         _ => "cars"
     };
 

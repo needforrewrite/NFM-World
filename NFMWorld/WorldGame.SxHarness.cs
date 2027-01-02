@@ -905,6 +905,11 @@ public partial class WorldGame
                         Render();
 
                     break;
+                case "dismiss-notifications":
+                    ui.Notifications.ClearAll();
+                    Render();
+
+                    break;
                 case "wait-visible":
                     var visibleName = step.GetProperty("target").GetString()!;
                     WaitUntil(() => Nodes(ui.ActiveRoot!).Any(node => node.Name == visibleName && node.IsDisplayed));

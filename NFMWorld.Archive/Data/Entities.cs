@@ -241,7 +241,8 @@ public enum AssetType : byte
     Replay = 5,
     Gamemode = 6,
     Ai = 7,
-    Campaign = 8
+    Campaign = 8,
+    Skin = 9
 }
 
 public sealed class Asset

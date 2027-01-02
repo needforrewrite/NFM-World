@@ -150,7 +150,10 @@ public static class RadpackTypes
         => payload switch
         {
             RadpackStage => declared == RadpackType.Track,
-            RadpackRad3d => declared is RadpackType.Car or RadpackType.TrackPiece or RadpackType.Wheel,
+            RadpackRad3d => declared is RadpackType.Car
+                or RadpackType.TrackPiece
+                or RadpackType.Wheel
+                or RadpackType.Skin,
             RadpackTexture => declared == RadpackType.Texture,
             RadpackLua => declared == RadpackType.LuaScript,
             RadpackGamemode => declared == RadpackType.GamemodePackage,
@@ -305,5 +308,6 @@ public enum RadpackType : byte
     LuaScript,
     GamemodePackage,
     AiPackage,
-    Max = AiPackage
+    Skin,
+    Max = Skin
 }

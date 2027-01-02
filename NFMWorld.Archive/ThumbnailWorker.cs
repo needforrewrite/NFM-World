@@ -166,7 +166,8 @@ public sealed class ThumbnailWorker(
                         && (a.Type == AssetType.Car
                             || a.Type == AssetType.Stage
                             || a.Type == AssetType.StagePiece
-                            || a.Type == AssetType.Wheel)
+                            || a.Type == AssetType.Wheel
+                            || a.Type == AssetType.Skin)
             )
             .OrderByDescending(a => a.Id).Take(100).ToListAsync(ct);
     }

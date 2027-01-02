@@ -153,7 +153,7 @@ public static class AssetUpload
             return "Only .radpack and .rad files are accepted.";
 
         if (!AssetKinds.IsUploadExtensionAllowed(kind, extension))
-            return "A legacy .rad file can only be a Car, StagePiece or Wheel.";
+            return "A legacy .rad file can only be a Car, StagePiece, Wheel or Skin.";
 
         return null;
     }

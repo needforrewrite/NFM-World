@@ -872,6 +872,15 @@ public static class ContentCache
                 return false;
             }
 
+            if (kind == RadpackType.Skin
+                && asset is RadpackRad3d skin
+                && SkinModelValidator.Validate(skin.Rad) is { } skinInvalid)
+            {
+                error = $"The skin cannot be used: {skinInvalid}";
+
+                return false;
+            }
+
             error = null;
 
             return true;

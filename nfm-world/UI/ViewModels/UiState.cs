@@ -462,7 +462,7 @@ public static class UiState
         public GarageInventoryTab ItemCategory => InventoryTab.Value == GarageInventoryTab.Shop
             ? ShopCategory.Value : InventoryTab.Value;
 
-        public bool BrowsingItems => Page.Value == GaragePage.Inventory && ItemCategory <= GarageInventoryTab.Wheels;
+        public bool BrowsingItems => Page.Value == GaragePage.Inventory && ListingItems;
         public Signal<GarageControl?> ItemMenu { get; } = new((GarageControl?)null);
         public Vector2 ItemMenuPosition { get; set; }
         public Signal<GarageControl?> Inspection { get; } = new((GarageControl?)null);

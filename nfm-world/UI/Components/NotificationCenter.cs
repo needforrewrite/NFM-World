@@ -181,6 +181,13 @@ internal sealed class NotificationCenter(Action? requestAttention = null, TimePr
         FillVisible();
     }
 
+    /// <summary>Removes every queued and visible notice immediately.</summary>
+    public void ClearAll()
+    {
+        _pending.Clear();
+        _visible.Value = [];
+    }
+
     public void Update()
     {
         if (_visible.Value.Count == 0)

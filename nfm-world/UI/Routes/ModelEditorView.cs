@@ -454,8 +454,11 @@ public sealed partial class ModelEditorView
         _copyStatsOpen.Value = false;
         _pendingErrorLine = null;
         _activeTab.Value = _phase.ActiveTab;
-        if (_phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Wheel }
-            && _bottomTab.Value is BottomTab.Wheels or BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive)
+        if (_phase.ActiveTab is { } active
+            && (active.ModelType == ModelEditorTab.ModelTypeEnum.Wheel
+                && _bottomTab.Value is BottomTab.Wheels or BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive
+                || active.ModelType == ModelEditorTab.ModelTypeEnum.Skin
+                && _bottomTab.Value is BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive))
             _bottomTab.Value = BottomTab.Controls;
         _contentVersion.Value++;
         _polygonVersion.Value++;
@@ -1172,9 +1175,9 @@ public sealed partial class ModelEditorView
                     BottomTabButton("COLOR EDIT", BottomTab.Color),
                     BottomTabButton("SCALE & ALIGN", BottomTab.Scale),
                     Sx.Show(IsNotWheelDocument, () => BottomTabButton("WHEELS", BottomTab.Wheels)),
-                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("STATS & CLASS", BottomTab.Stats)),
-                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("PHYSICS", BottomTab.Physics)),
-                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("TEST DRIVE", BottomTab.TestDrive)),
+                    Sx.Show(ShowsCarStatsTabs, () => BottomTabButton("STATS & CLASS", BottomTab.Stats)),
+                    Sx.Show(ShowsCarStatsTabs, () => BottomTabButton("PHYSICS", BottomTab.Physics)),
+                    Sx.Show(ShowsCarStatsTabs, () => BottomTabButton("TEST DRIVE", BottomTab.TestDrive)),
                     Sx.View(style: () => Sx.Styles(flexGrow: 1)),
                     Sx.View(
                         style: () => Sx.Styles(alignSelf: Align.Center),
@@ -1204,6 +1207,13 @@ public sealed partial class ModelEditorView
         _ = _revision.Value;
 
         return _phase.ActiveTab is not { ModelType: ModelEditorTab.ModelTypeEnum.Wheel };
+    }
+
+    private bool ShowsCarStatsTabs()
+    {
+        _ = _revision.Value;
+
+        return _phase.ActiveTab is not { ModelType: ModelEditorTab.ModelTypeEnum.Wheel or ModelEditorTab.ModelTypeEnum.Skin };
     }
 
     private Node BottomTabButton(string label, BottomTab tab)
@@ -1443,7 +1453,8 @@ public sealed partial class ModelEditorView
                 {
                     _ = _revision.Value;
 
-                    return _phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Car };
+                    return _phase
+                        .ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin };
                 },
                 then: ColorSlots
             )
@@ -3042,9 +3053,9 @@ public sealed partial class ModelEditorView
         var tab = _phase.ActiveTab;
 
         if (tab is null)
-            return PlaceholderTab("Open a car model to edit its wheels.");
-        if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-            return PlaceholderTab("Wheel editing is available for car models.");
+            return PlaceholderTab("Open a car or skin model to edit its wheels.");
+        if (tab.ModelType is not (ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin))
+            return PlaceholderTab("Wheel editing is available for car and skin models.");
 
         var specs = _phase.GetWheelSpecs(tab);
 
@@ -4195,6 +4206,7 @@ public sealed partial class ModelEditorView
                     children:
                         [
                             TypeButton("CAR", ModelEditorTab.ModelTypeEnum.Car, "Model type Car"),
+                            TypeButton("SKIN", ModelEditorTab.ModelTypeEnum.Skin, "Model type Skin"),
                             TypeButton("STAGE SCENERY", ModelEditorTab.ModelTypeEnum.Stage, "Model type Scenery"),
                             TypeButton("WHEEL", ModelEditorTab.ModelTypeEnum.Wheel, "Model type Wheel")
                         ]
@@ -4232,8 +4244,9 @@ public sealed partial class ModelEditorView
                                     text: () => "REFERENCE"
                                 ),
                                 Controls.Dropdown(
-                                    options: () => _newType.Value == ModelEditorTab.ModelTypeEnum.Car
-                                        ? BackendGameSparker.CarRads
+                                    options: () => _newType.Value is ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab
+                                        .ModelTypeEnum.Skin
+                                            ? BackendGameSparker.CarRads
                                         : BackendGameSparker.StageRads,
                                     value: () => _newReference.Value,
                                     onSelect: index => _newReference.Value = index
@@ -4253,6 +4266,7 @@ public sealed partial class ModelEditorView
                             {
                                 ModelEditorTab.ModelTypeEnum.Car => "Car",
                                 ModelEditorTab.ModelTypeEnum.Wheel => "Wheel",
+                                ModelEditorTab.ModelTypeEnum.Skin => "Skin",
                                 _ => "StagePiece"
                             },
                             () => _newName.Value,
@@ -4283,7 +4297,7 @@ public sealed partial class ModelEditorView
                     NewModelCancelButton
                 )
             ],
-            style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
+            style: () => Sx.Styles(width: 520, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
         ),
         () => _newModelOpen.Value = false,
         name: () => "Model editor new dialog"
@@ -4305,6 +4319,8 @@ public sealed partial class ModelEditorView
             {
                 _newType.Value = type;
                 _newReference.Value = 0;
+                if (type == ModelEditorTab.ModelTypeEnum.Skin)
+                    _newImport.Value = true;
             },
             active: () => _newType.Value == type,
             size: ButtonSize.Sm,
@@ -4733,6 +4749,7 @@ public sealed partial class ModelEditorView
         {
             ModelEditorTab.ModelTypeEnum.Car => AssetKind.Car,
             ModelEditorTab.ModelTypeEnum.Wheel => AssetKind.Wheel,
+            ModelEditorTab.ModelTypeEnum.Skin => AssetKind.Skin,
             _ => AssetKind.StagePiece
         };
 
@@ -4741,6 +4758,13 @@ public sealed partial class ModelEditorView
             && !parsed.Wheels.Any(wheel => wheel.Polys is { Length: > 0 }))
         {
             ShowError("Publish", "This wheel has no polygons.");
+
+            return;
+        }
+
+        if (kind == AssetKind.Skin && SkinModelValidator.Validate(parsed) is { } invalid)
+        {
+            ShowError("Publish", $"This skin cannot be published: {invalid}");
 
             return;
         }

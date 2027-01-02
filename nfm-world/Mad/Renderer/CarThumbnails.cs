@@ -48,6 +48,7 @@ internal static class CarThumbnails
     private static int _nextVersion;
     private static readonly HashSet<string> LoadingModels = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> FailedModels = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> SkinPrefetches = new(StringComparer.OrdinalIgnoreCase);
     private static CancellationTokenSource? _modelLoads;
 
     /// <summary>Flips when a card's image is (re)rendered. Cards bind to their own signal.</summary>
@@ -86,11 +87,55 @@ internal static class CarThumbnails
 
     public static void Request(string id, Rad3d rad)
     {
-        if (id.Length == 0 || Cache.ContainsKey(id) || !Queued.Add(id))
+        if (id.Length == 0 || Cache.ContainsKey(id) || Queued.Contains(id))
+            return;
+
+        if (IsCarKey(id)
+            && CarCosmeticsStore.Get(id).Skin is { } skin
+            && CarSkins.IsArchiveSkin(skin)
+            && !ContentCache.IsPrepared(skin))
+        {
+            if (!FailedModels.Contains(id) && SkinPrefetches.Add(id))
+                _ = PrefetchCarSkinAsync(id, rad);
+
+            return;
+        }
+
+        if (!Queued.Add(id))
             return;
 
         var version = Versions[id] = ++_nextVersion;
         Pending.Enqueue((id, rad, version, LoadingWork.FrameId + 1));
+    }
+
+    private static bool IsCarKey(string id)
+        => !IsStockKey(id) && !IsItemKey(id) && !IsWheelAssetKey(id);
+
+    private static async Task PrefetchCarSkinAsync(string id, Rad3d rad)
+    {
+        try
+        {
+            await Gameplay.SkinPrefetch.PrepareAsync([CarCosmeticsStore.Get(id)]);
+            await LoadingWork.NextFrame;
+            SkinPrefetches.Remove(id);
+
+            if (CarCosmeticsStore.Get(id).Skin is { } skin
+                && CarSkins.IsArchiveSkin(skin)
+                && !ContentCache.IsPrepared(skin))
+            {
+                FailedModels.Add(id);
+
+                return;
+            }
+
+            Request(id, rad);
+        }
+        catch (Exception ex)
+        {
+            SkinPrefetches.Remove(id);
+            FailedModels.Add(id);
+            Logging.Warning($"Could not prepare the skin for thumbnail '{id}': {ex.Message}");
+        }
     }
 
     private const string StockPrefix = "$stock/";
@@ -224,11 +269,23 @@ internal static class CarThumbnails
                 _ = RequestWheelForNoticeAsync(item);
 
                 return;
+            case CosmeticKind.Skin when Gameplay.SkinPrefetch.ArchiveSkinOf(item) is { } skin:
+                _ = RequestSkinForNoticeAsync(item, skin);
+
+                return;
             default:
                 Notices[ItemKey(item)] = item;
 
                 return;
         }
+    }
+
+    private static async Task RequestSkinForNoticeAsync(CosmeticItem item, string skin)
+    {
+        await Gameplay.SkinPrefetch.PrepareAsync([new CarCosmetics { Skin = skin }]);
+        await LoadingWork.NextFrame;
+        if (ContentCache.IsPrepared(skin))
+            Notices[ItemKey(item)] = item;
     }
 
     private static async Task RequestWheelForNoticeAsync(CosmeticItem item)
@@ -289,7 +346,7 @@ internal static class CarThumbnails
         switch (item.Kind)
         {
             case CosmeticKind.Skin:
-                model = item.Value.Split('|') is [var carId, _] ? BackendGameSparker.FindLoadedCar(carId) : null;
+                model = item.Value.Split('|', 2) is [var carId, _] ? BackendGameSparker.FindLoadedCar(carId) : null;
 
                 break;
             case CosmeticKind.OutlineColor or CosmeticKind.OutlineGradient or CosmeticKind.Stonecold:
@@ -302,13 +359,97 @@ internal static class CarThumbnails
                 break;
         }
 
-        if (model is null)
-            return false;
         var key = ItemKey(item);
+
+        if (model is null)
+        {
+            if (item.Kind == CosmeticKind.Skin
+                && item.Value.Split('|', 2) is [var itemCarId, _]
+                && RadpackReader.IsArchiveId(itemCarId)
+                && !FailedModels.Contains(key))
+            {
+                if (SkinPrefetches.Add(key))
+                    _ = LoadItemCarAsync(key, item, itemCarId);
+
+                return true;
+            }
+
+            return false;
+        }
+
+        if (FailedModels.Contains(key))
+            return false;
+
+        if (item.Kind == CosmeticKind.Skin
+            && Gameplay.SkinPrefetch.ArchiveSkinOf(item) is { } archiveSkin
+            && !ContentCache.IsPrepared(archiveSkin))
+        {
+            if (SkinPrefetches.Add(key))
+                _ = PrefetchItemSkinAsync(key, item, archiveSkin);
+
+            return true;
+        }
+
         Items[key] = item;
         Request(key, model);
 
         return true;
+    }
+
+    private static async Task LoadItemCarAsync(string key, CosmeticItem item, string carId)
+    {
+        try
+        {
+            var prepared = await ContentCache.PrepareAsync(
+                Gameplay.GarageController.ContentClient,
+                carId,
+                AssetKind.Car,
+                CancellationToken.None
+            );
+            await LoadingWork.NextFrame;
+            SkinPrefetches.Remove(key);
+
+            if (!prepared.Ok || BackendGameSparker.GetCar(carId).Rad is null)
+            {
+                FailedModels.Add(key);
+
+                return;
+            }
+
+            RequestItem(item);
+        }
+        catch (Exception ex)
+        {
+            SkinPrefetches.Remove(key);
+            FailedModels.Add(key);
+            Logging.Warning($"Could not prepare the car for thumbnail '{key}': {ex.Message}");
+        }
+    }
+
+    private static async Task PrefetchItemSkinAsync(string key, CosmeticItem item, string skin)
+    {
+        try
+        {
+            await Gameplay.SkinPrefetch.PrepareAsync([new CarCosmetics { Skin = skin }]);
+            await LoadingWork.NextFrame;
+            SkinPrefetches.Remove(key);
+
+            if (!ContentCache.IsPrepared(skin))
+            {
+                FailedModels.Add(key);
+
+                return;
+            }
+
+            if (!RequestItem(item))
+                FailedModels.Add(key);
+        }
+        catch (Exception ex)
+        {
+            SkinPrefetches.Remove(key);
+            FailedModels.Add(key);
+            Logging.Warning($"Could not prepare the skin for thumbnail '{key}': {ex.Message}");
+        }
     }
 
     private static Rad3d SampleBall(int rings, int segments, LineType? lines, Color3 color)

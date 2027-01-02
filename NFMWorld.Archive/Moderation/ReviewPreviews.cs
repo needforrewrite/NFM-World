@@ -18,6 +18,7 @@ internal static class ReviewPreviews
             || asset.Type == AssetType.Stage
             || asset.Type == AssetType.StagePiece
             || asset.Type == AssetType.Wheel
+            || asset.Type == AssetType.Skin
             || asset.Type == AssetType.Texture)
     );
 

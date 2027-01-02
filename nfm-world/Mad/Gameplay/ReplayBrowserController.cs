@@ -8,7 +8,6 @@ using NFMWorldLibrary.Anticheat;
 using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.Radpack;
-using NFMWorldLibrary.Util;
 using TightPack;
 
 namespace NFMWorld.Gameplay;
@@ -417,6 +416,12 @@ internal sealed class ReplayBrowserController : IDisposable
                 return;
             }
 
+            await SkinPrefetch.PrepareAsync([replay.Cosmetics]);
+            await LoadingWork.NextFrame;
+
+            if (_disposed || generation != _onlineGeneration)
+                return;
+
             GameSparker.PushPhase(new ReplayViewerPhase(replay));
         }
         catch (Exception ex)
@@ -467,6 +472,12 @@ internal sealed class ReplayBrowserController : IDisposable
 
                 return;
             }
+
+            await SkinPrefetch.PrepareAsync([replay.Cosmetics]);
+            await LoadingWork.NextFrame;
+
+            if (_disposed || generation != _onlineGeneration)
+                return;
 
             _state.Status.Value = "";
             GameSparker.PushPhase(new ReplayViewerPhase(replay));

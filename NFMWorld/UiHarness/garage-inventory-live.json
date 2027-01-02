@@ -7,6 +7,7 @@
   "steps": [
     { "action": "click", "target": "Garage home INVENTORY" },
     { "action": "frames", "value": 20, "capture": "live-all" },
+    { "action": "dismiss-notifications" },
     { "action": "assert-visible", "target": "Garage cosmetic Item 13" },
     { "action": "assert-count", "prefix": "Garage cosmetic Free", "count": 0 },
     { "action": "assert-count", "prefix": "Garage worn", "count": 0 },

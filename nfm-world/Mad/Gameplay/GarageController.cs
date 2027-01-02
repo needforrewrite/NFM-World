@@ -115,6 +115,8 @@ internal sealed partial class GarageController
         if (currentCar == null)
             return;
 
+        var matched = false;
+
         foreach (var (collection, cars) in BackendGameSparker.cars)
         {
             var index = cars.FindIndex(c => c.FileName == currentCar.Rad.FileName);
@@ -124,8 +126,18 @@ internal sealed partial class GarageController
             _currentCollection = collection;
             _cars = cars;
             _selectedCarIdx = index;
+            matched = true;
 
             break;
+        }
+
+        // A saved archive car is not in any installed collection; keep it as the only car so
+        // rebuilding the preview for a new paint or skin stays on the same car.
+        if (!matched && RadpackReader.IsArchiveId(currentCar.Rad.FileName))
+        {
+            _cars = new UnlimitedArray<Rad3d>();
+            _cars.Add(currentCar.Rad);
+            _selectedCarIdx = 0;
         }
     }
 
@@ -526,7 +538,7 @@ internal sealed partial class GarageController
             _visualOf?.Invoke(_backendCar)?.RefreshCosmetics();
             PushCurrentCar();
             PushColorSlots();
-            _ = PrepareEquippedWheelsAsync(_backendCar, _selectedCarIdentity);
+            _ = PrepareEquippedCosmeticsAsync(_backendCar, _selectedCarIdentity);
         }
 
         if (_quickSelect)
@@ -556,6 +568,7 @@ internal sealed partial class GarageController
         LeaveInventory();
         CosmeticInventory.Changed -= OnInventoryChanged;
         _wheelSelectCancellation?.Cancel();
+        _skinSelectCancellation?.Cancel();
         _onlineCancellation?.Cancel();
         _onlineCancellation?.Dispose();
         _onlineCancellation = null;
@@ -1040,7 +1053,7 @@ internal sealed partial class GarageController
                 _backendCar.Rotation = previous.Rotation;
             _previewSource = rad;
             _sceneCars[0] = _backendCar;
-            _ = PrepareEquippedWheelsAsync(_backendCar, identity);
+            _ = PrepareEquippedCosmeticsAsync(_backendCar, identity);
         }
 
         PushCurrentCar();
@@ -1130,8 +1143,14 @@ internal sealed partial class GarageController
         PushSectionControls();
         state.ControlCursor.Value = 0;
 
-        if (section == GarageCustomizeSection.Wheels)
-            _ = PrefetchWheelsAsync(CosmeticInventory.Items);
+        if (section is GarageCustomizeSection.Paint or GarageCustomizeSection.Wheels)
+            _ = PrefetchItemsAsync(
+                CosmeticInventory.Items.Where(item => CategoryOf(item.Kind).Section == section
+                                                      && (item.Kind != CosmeticKind.Skin
+                                                          || CurrentIdentity() is not { } identity
+                                                          || SkinFitsCar(item, identity))
+                )
+            );
     }
 
     private void UpdateWheelSlots()

@@ -2,14 +2,18 @@ using System.Collections.Concurrent;
 using System.Text;
 using NFMWorld.PluginSystem;
 using NFMWorldLibrary.Backend;
+using NFMWorldLibrary.Content;
 using NFMWorldLibrary.Rad;
+using NFMWorldLibrary.Radpack;
 
 namespace NFMWorldLibrary.Util;
 
 /// <summary>
-/// Alternate bodies for bundled cars, declared in the car's .rad as <c>skin(Name,skins/file.rad)</c>
-/// relative to <c>data/models</c>. A skin is a complete copy of the car with different visuals; only
-/// its polygons, colours, rims and visual wheel geometry are used.
+/// Alternate bodies for cars. A bundled skin is declared in the car's .rad as
+/// <c>skin(Name,skins/file.rad)</c> relative to <c>data/models</c>; an archive skin is a Skin
+/// radpack addressed by its canonical <c>archive/&lt;sha256&gt;</c> id. A skin is a complete copy
+/// of the car with different visuals; only its polygons, colours, rims and visual wheel geometry
+/// are used, so the source car's simulation fields and gameplay key are kept.
 /// </summary>
 [PluginVisible]
 public static class CarSkins
@@ -22,14 +26,62 @@ public static class CarSkins
 
     private static readonly ConcurrentDictionary<(Rad3d, string), Rad3d> Variants = new();
 
+    /// <summary>Decoded archive skin art, keyed by canonical id. Null means the asset was unusable.</summary>
+    private static readonly Dictionary<string, Rad3d?> Archive = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Lock Gate = new();
+
     public static IReadOnlyList<string> Names(string carId)
         => Declarations(carId).Select(static skin => skin.Name).ToArray();
 
-    /// <summary>The skinned variant of a bundled car, or <paramref name="source"/> if it has no such skin.</summary>
+    /// <summary>Whether <paramref name="skin"/> names an archive skin asset rather than a bundled one.</summary>
+    public static bool IsArchiveSkin(string? skin)
+        => skin is not null && RadpackReader.IsArchiveId(skin);
+
+    /// <summary>Supplies an archive skin that was downloaded without the content cache.</summary>
+    public static bool Preload(string skinAsset, Rad3d skin)
+    {
+        if (SkinModelValidator.Validate(skin) is not null)
+            return false;
+
+        lock (Gate)
+            Archive[RadpackReader.Identity(skinAsset)] = skin;
+
+        return true;
+    }
+
+    /// <summary>The art of an archive skin, or null when it is not cached or unusable.</summary>
+    public static Rad3d? ReadArchive(string skinAsset)
+    {
+        if (!RadpackReader.IsArchiveId(skinAsset))
+            return null;
+
+        var id = RadpackReader.Identity(skinAsset);
+
+        lock (Gate)
+            return LoadArchive(id);
+    }
+
+    /// <summary>
+    /// The skinned variant of <paramref name="source"/> for a bundled or archive skin, or
+    /// <paramref name="source"/> when it declares no such skin or the archive asset is not cached.
+    /// </summary>
     public static Rad3d Resolve(Rad3d source, string? skin)
     {
         if (string.IsNullOrEmpty(skin))
             return source;
+
+        if (RadpackReader.IsArchiveId(skin))
+        {
+            var id = RadpackReader.Identity(skin);
+
+            if (Variants.TryGetValue((source, id), out var archived))
+                return archived;
+
+            if (ReadArchive(id) is not { } art)
+                return source;
+
+            return Variants.GetOrAdd((source, id), _ => Combine(source, art));
+        }
 
         if (Variants.TryGetValue((source, skin), out var cached))
             return cached;
@@ -52,6 +104,32 @@ public static class CarSkins
         }
 
         return source;
+    }
+
+    private static Rad3d? LoadArchive(string id)
+    {
+        if (Archive.TryGetValue(id, out var cached))
+            return cached;
+
+        // Not remembered as missing: it may be downloaded later.
+        if (!ContentCache.IsPrepared(id))
+            return null;
+
+        if (RadpackReader.TryRead(id, RadpackType.Skin, out var error) is not RadpackRad3d asset)
+        {
+            Logging.Warning($"Could not read skin '{id}': {error}");
+
+            return null;
+        }
+
+        if (SkinModelValidator.Validate(asset.Rad) is { } invalid)
+        {
+            Logging.Warning($"Unusable skin '{id}': {invalid}");
+
+            return Archive[id] = null;
+        }
+
+        return Archive[id] = asset.Rad;
     }
 
     /// <summary>

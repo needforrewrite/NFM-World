@@ -35,21 +35,24 @@
             const key = `${car.value} ${item}`;
             if (key === shown) return;
             const wheel = /^Wheel;;archive\/([0-9a-f]{64})$/.exec(item)?.[1];
+            const skin = /^Skin;;[^|]*\|archive\/([0-9a-f]{64})$/.exec(item)?.[1];
+            const upload = wheel ?? skin;
             if (!frame.src) {
-                // A wheel has to be sent along, so the car starts plain and changes once it can listen.
-                shown = wheel ? '' : key;
-                frame.src = `${viewer.dataset.frame}&hash=${car.value}&item=${encodeURIComponent(wheel ? '' : item)}`;
+                // An archive upload has to be sent along, so the car starts plain and changes once it can listen.
+                shown = upload ? '' : key;
+                frame.src = `${viewer.dataset.frame}&hash=${car.value}&item=${encodeURIComponent(upload ? '' : item)}`;
                 return;
             }
             if (!ready) return;
             shown = key;
             const message = { type: 'preview', mode: 'cosmetic', hash: car.value, archive: viewer.dataset.archive, item };
-            if (wheel) {
-                // A wheel awaiting review is only readable with this page's session.
-                const response = await fetch(`/admin/cosmetics?handler=Wheel&hash=${wheel}`).catch(() => null);
+            if (upload) {
+                // An upload awaiting review is only readable with this page's session.
+                const handler = wheel ? 'Wheel' : 'Skin';
+                const response = await fetch(`/admin/cosmetics?handler=${handler}&hash=${upload}`).catch(() => null);
                 if (response?.ok) {
                     message.file = await response.arrayBuffer();
-                    message.fileHash = wheel;
+                    message.fileHash = upload;
                 }
                 if (shown !== key) return;
             }

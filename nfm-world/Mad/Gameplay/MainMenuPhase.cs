@@ -258,23 +258,43 @@ public class MainMenuPhase : BaseStageRenderingPhase
         };
         CarsInRace.Add(_menuCar);
         PlaceMenuCar();
-        _ = PrepareMenuWheelsAsync(_menuCar);
+        _ = PrepareMenuCosmeticsAsync(_menuCar);
     }
 
-    private async Task PrepareMenuWheelsAsync(BackendCar car)
+    private async Task PrepareMenuCosmeticsAsync(BackendCar car)
     {
-        if (car.Cosmetics.WheelAsset is not { } asset || ContentCache.IsPrepared(asset))
+        var wheel = car.Cosmetics.WheelAsset;
+        var wheelPending = wheel is not null && !ContentCache.IsPrepared(wheel);
+        var skin = car.Cosmetics.Skin;
+        var skinPending = skin is not null && CarSkins.IsArchiveSkin(skin) && !ContentCache.IsPrepared(skin);
+
+        if (!wheelPending && !skinPending)
             return;
 
-        await WheelPrefetch.PrepareAsync([car.Cosmetics]);
+        await Task.WhenAll(
+            WheelPrefetch.PrepareAsync([car.Cosmetics]),
+            SkinPrefetch.PrepareAsync([car.Cosmetics])
+        );
         await LoadingWork.NextFrame;
 
-        // An open garage prepares the wheels of the car it shows.
-        if (_menuCar != car || _garage is not null || !ContentCache.IsPrepared(asset))
+        // An open garage prepares the car it shows.
+        if (_menuCar != car || _garage is not null)
             return;
 
-        CarPaint.Apply(car.Rad, car.Rad.FileName);
-        CurrentStage?.GetCarVisual(car).RebuildWheels();
+        if (skinPending && skin is not null && ContentCache.IsPrepared(skin))
+        {
+            SetupMenuCar();
+            if (_menuCar is not null)
+                _cameraDirector.ShowCar(Camera, _menuCar, _menuTime, true);
+
+            return;
+        }
+
+        if (wheelPending && wheel is not null && ContentCache.IsPrepared(wheel))
+        {
+            CarPaint.Apply(car.Rad, car.Rad.FileName);
+            CurrentStage?.GetCarVisual(car).RebuildWheels();
+        }
     }
 
     private void OnInventoryChanged()

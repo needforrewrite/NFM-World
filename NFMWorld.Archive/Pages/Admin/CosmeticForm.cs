@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
 using NFMWorldLibrary.Cosmetics;
+using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorld.Archive.Pages;
@@ -123,9 +124,57 @@ public sealed class CosmeticForm
             case CosmeticKind.Skin:
                 var parts = value.Split('|');
 
-                if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
-                    return "The value must be carId|skinName.";
-                value = CosmeticEntitlements.SkinValue(parts[0], parts[1]);
+                if (parts.Length != 2)
+                    return "The value must be carId|skinName or carId|archive/<hash>.";
+
+                var carId = parts[0].Trim();
+                var skinId = parts[1].Trim();
+
+                if (carId.Length == 0 || skinId.Length == 0)
+                    return "The value must be carId|skinName or carId|archive/<hash>.";
+
+                if (skinId.StartsWith(RadpackReader.ArchivePrefix, StringComparison.Ordinal))
+                {
+                    if (!RadpackReader.IsArchiveId(skinId))
+                        return "The value must be carId|archive/<hash> of a validated skin upload.";
+
+                    skinId = RadpackReader.Identity(skinId);
+                    var skinHash = skinId[RadpackReader.ArchivePrefix.Length..];
+
+                    if (!await db.Assets.AnyAsync(
+                        a => a.ContentHash == skinHash && a.Type == AssetType.Skin && a.IsValidated && !a.IsTakedown,
+                        ct
+                    ))
+                        return "The value must be carId|archive/<hash> of a validated skin upload.";
+
+                    var normalizedCar = carId.ToLowerInvariant();
+                    var carHash = RadpackReader.IsArchiveId(normalizedCar)
+                        ? RadpackReader.Identity(normalizedCar)[RadpackReader.ArchivePrefix.Length..]
+                        : null;
+                    var knownCar = carHash is not null
+                        ? await db.Assets.AnyAsync(
+                            a => a.ContentHash == carHash
+                                 && a.Type == AssetType.Car
+                                 && a.IsValidated
+                                 && !a.IsTakedown
+                                 && (a.ReviewStatus == AssetReviewStatus.Verified
+                                     || a.ReviewStatus == AssetReviewStatus.Legacy),
+                            ct
+                        )
+                        : await db.StockAssets.AnyAsync(
+                            a => a.Type == AssetType.Car
+                                 && a.IsListed
+                                 && a.IsShipped
+                                 && a.IsCurrentVersion
+                                 && a.GameId.ToLower() == normalizedCar,
+                            ct
+                        );
+
+                    if (!knownCar)
+                        return "The car must be a stock car or a validated car upload.";
+                }
+
+                value = CosmeticEntitlements.SkinValue(carId, skinId);
 
                 break;
             default:

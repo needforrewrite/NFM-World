@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Cosmetics;
@@ -232,7 +233,10 @@ public static class CosmeticEntitlements
         return result;
     }
 
-    public static string SkinValue(string carId, string skin) => carId.ToLowerInvariant() + "|" + skin;
+    public static string SkinValue(string carId, string skin)
+        => carId.ToLowerInvariant()
+           + "|"
+           + (RadpackReader.IsArchiveId(skin) ? RadpackReader.Identity(skin) : skin);
 
     /// <summary>A dyeable item wins, then one whose colours already match, then the first of the style.</summary>
     private static CosmeticItem? Find(

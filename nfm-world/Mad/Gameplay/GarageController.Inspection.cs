@@ -69,9 +69,7 @@ internal sealed partial class GarageController
 
         void Add(string id, Rad3d model)
         {
-            if (skin
-                && CarSkins.Names(id).All(name =>
-                    CosmeticEntitlements.SkinValue(RadpackReader.Identity(id), name) != item.Value))
+            if (skin && !SkinFitsCar(item, id))
                 return;
             if (ids.Add(id))
                 _inspectionCars.Add((id, model.Stats.Name, model));
@@ -89,23 +87,39 @@ internal sealed partial class GarageController
         else
             UiState.Garage.InspectionCar.Value = "No compatible garage car available.";
 
-        if (!skin && GameSparker.AccountManager.LoggedIn)
-            _ = AddSavedInspectionCarsAsync(ids, _inspectionSession.Token);
+        // A stock car's bundled skin never fits an archive car; an archive skin can be for one.
+        if ((!skin || SkinTargetsArchiveCar(item)) && GameSparker.AccountManager.LoggedIn)
+            _ = AddSavedInspectionCarsAsync(ids, _inspectionSession.Token, id => !skin || SkinFitsCar(item, id));
     }
 
-    private async Task AddSavedInspectionCarsAsync(HashSet<string> ids, CancellationToken token)
+    private static bool SkinTargetsArchiveCar(CosmeticItem item)
+        => TrySkinValue(item.Value, out var carId, out _) && RadpackReader.IsArchiveId(carId);
+
+    private async Task AddSavedInspectionCarsAsync(
+        HashSet<string> ids,
+        CancellationToken token,
+        Func<string, bool>? include = null
+    )
     {
         try
         {
+            var hadCars = _inspectionCars.Count > 0;
             var saved = await GameSparker.AccountManager.ListSavedAssetsAsync(AssetKind.Car, token);
             await LoadingWork.NextFrame;
 
             if (token.IsCancellationRequested)
                 return;
             foreach (var entry in saved)
-                if (ContentHashes.IsCanonical(entry.Asset.ContentHash) && IsShown(entry.Reference) && ids.Add(entry.Reference))
+                if (ContentHashes.IsCanonical(entry.Asset.ContentHash)
+                    && IsShown(entry.Reference)
+                    && include?.Invoke(entry.Reference)
+                    != false
+                    && ids.Add(entry.Reference))
                     _inspectionCars.Add((entry.Reference, entry.Asset.Name, null));
             UiState.Garage.InspectionCars.Value = _inspectionCars.Select(car => car.Name).ToArray();
+
+            if (!hadCars && _inspectionCars.Count > 0 && _inspectionSession is not null && !token.IsCancellationRequested)
+                ShowInspectionCar(0);
         }
         catch (OperationCanceledException)
         {
@@ -152,8 +166,8 @@ internal sealed partial class GarageController
                 cosmetics.OutlineGradient = worn.OutlineGradient;
             }
 
-            if (item.Kind == CosmeticKind.Skin)
-                cosmetics.Skin = item.Value[(item.Value.IndexOf('|') + 1)..];
+            if (item.Kind == CosmeticKind.Skin && TrySkinValue(item.Value, out _, out var skinName))
+                cosmetics.Skin = skinName;
 
             if (model == null)
             {
@@ -173,6 +187,15 @@ internal sealed partial class GarageController
 
                 if (WheelPrefetch.IsMissing([cosmetics]))
                     throw new IOException("Could not load these wheels.");
+            }
+
+            if (cosmetics.Skin is { } skin && CarSkins.IsArchiveSkin(skin))
+            {
+                await SkinPrefetch.PrepareAsync([cosmetics], token);
+                await LoadingWork.NextFrame;
+
+                if (SkinPrefetch.IsMissing([cosmetics]))
+                    throw new IOException("Could not load that skin.");
             }
 
             token.ThrowIfCancellationRequested();
