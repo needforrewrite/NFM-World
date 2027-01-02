@@ -255,6 +255,30 @@ public sealed partial class NavigationDriver
 
     private NavigationRampStyle _rampStyle;
 
+    /// <summary>Advances the opening route search without acting as if the car has already started driving.</summary>
+    [PluginVisible]
+    public bool PrepareOpeningRoute(IReadOnlyList<ClientSidePlayer> players, NavigationIntent intent)
+    {
+        if (_player.Car is not { } car || _stage.Checkpoints.Count == 0)
+            return true;
+
+        if (!ReferenceEquals(_plannedCar, car))
+        {
+            ChooseGoal(players, intent, car);
+            var y = ApproxPosSpaceY(car);
+
+            if (_goalKind != GoalKind.Gate
+                || fix64.Abs(_goalY - World.Ground) > 1200
+                || !Nav.TryGetSupportNear(car.Position.X, car.Position.Z, y, out var support)
+                || fix64.Abs(support.Y - y) > 600)
+                return true;
+
+            _plannedCar = car;
+        }
+
+        return _hasRoute || TryPlan(car, intent) || _sFinished && _portalWork is null;
+    }
+
     [PluginVisible]
     public NavigationDecision Step(IReadOnlyList<ClientSidePlayer> players, NavigationIntent intent)
     {
@@ -614,7 +638,7 @@ public sealed partial class NavigationDriver
         if (_launchPathActive)
         {
             if (_jumpAirborne)
-                return NavigationDecision.Neutral(NavigationStatus.Driving) with { Up = true };
+                return NavigationDecision.Neutral() with { Up = true };
             if (car.TotalCheckpoint == _joinPlanCkpt && Nav.Revision == _launchRevision)
                 return FollowLaunchPath(car, intent);
 

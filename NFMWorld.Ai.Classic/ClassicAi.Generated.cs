@@ -27,24 +27,25 @@ public sealed partial class ClassicAi
             return true;
         if (Car is not { } car)
             return false;
-        _objective = Objective;
-        _navDriver ??= CreateNavigationDriver();
-        _navDriverStage = CurrentStage;
-        var intent = new NavigationIntent(EffectiveWasting, -1, 0, EffectiveWasting, true, WastingMode);
 
-        for (var i = 0; i < 8; i++)
+        if (_navDriver is null)
         {
-            var decision = _navDriver.Step(Players, intent);
+            _objective = Objective;
 
-            if (decision.Status is NavigationStatus.Driving or NavigationStatus.ApproachingJump)
-            {
-                _warmed = true;
+            if (WastingMode
+                || Settings.Attack && ComputeWastingOptIn(car)
+                || Settings.ReverseStart > 0
+                || Settings.Hunt != Hunt.Off
+                || Settings.Camp.Length > 0)
+                return _warmed = true;
 
-                return true;
-            }
+            _navDriver = CreateNavigationDriver();
+            _navDriverStage = CurrentStage;
         }
 
-        return false;
+        var intent = new NavigationIntent(false, -1, 0, false, car.Stats.Airs >= (fix64)0.5);
+
+        return _warmed = _navDriver.PrepareOpeningRoute(Players, intent);
     }
 
     public override void RunAi()

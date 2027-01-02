@@ -1,23 +1,13 @@
 using NFMWorldLibrary.Navigation;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary;
-using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Backend;
-using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Helpers;
-using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Rad;
-using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Files;
 using NFMWorldLibrary.FixedMath;
-using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Gamemodes;
-using NFMWorldLibrary.Navigation;
 using TightPack;
-using NFMWorldLibrary.Navigation;
 using NFMWorldLibrary.Backend.Gamemodes;
-using NFMWorldLibrary.Navigation;
 using f64Vector3 = FixedMathSharp.Vector3d;
 using fix64 = FixedMathSharp.Fixed64;
 
@@ -25,9 +15,52 @@ namespace NFMWorld.Library.Test;
 
 public partial class AiPluginTests
 {
+    [TestMethod, DoNotParallelize]
+    public void NavigationWarmUp_UnsettledGridCarStartsWithItsOpeningRoute()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var carName = $"sandbox-test/opening-route-{Guid.NewGuid():N}";
+        var rad = new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName);
+        BackendGameSparker.dynamic_models.Add(carName, (0, rad));
+        var stage = new EmptyStage();
+        stage.Checkpoints[0] = new LoopStage().Checkpoints[0];
+        var game = new DrivingGamemode(stage, carName, gamemodeId: "nfmm/pvp", config: new() { ["constraint"] = "racing" });
+
+        try
+        {
+            game.Begin();
+            stage.Navigation.WarmUpBlocking();
+            var player = game.Players[1];
+            var bot = (NFMWorldLibrary.Backend.AI.PluginAi)player.Bot!;
+            var car = player.Car!;
+            var physics = car.CarPhysics;
+            physics.Mtouch = physics.Wtouch = physics.Gtouch = physics.OnGroundPlane = false;
+
+            for (var i = 0; i < 2000 && !bot.WarmUp(); i++)
+            {
+            }
+
+            bot.RunAi();
+            var opening = stage.Navigation.Snapshots[1];
+            Assert.IsGreaterThanOrEqualTo(2, opening.Route.Length, "The unsettled car should already have its opening route.");
+            Assert.AreEqual(6000f, opening.Route[^1].Z);
+            var searches = opening.SearchStarts;
+
+            physics.Mtouch = true;
+            bot.RunAi();
+            Assert.IsTrue(car.Control.Up, "The bot should accelerate along the prepared route on contact.");
+            Assert.AreEqual(searches, stage.Navigation.Snapshots[1].SearchStarts, "First contact must not restart the search.");
+        }
+        finally
+        {
+            game.End();
+            BackendGameSparker.dynamic_models.Remove(carName);
+        }
+    }
+
     private sealed class CourseResult
     {
-        public Dictionary<int, int> FirstGateTick = new();
+        public readonly Dictionary<int, int> FirstGateTick = new();
         public int BotTotalCheckpoint;
         public int Falls;
         public int Repairs;
@@ -35,7 +68,7 @@ public partial class AiPluginTests
         public double FinalPower;
         public int FinalDamage;
         public f64Vector3 BotFinalPos;
-        public List<int> LastControls = [];
+        public readonly List<int> LastControls = [];
         public int TicksRun;
         public string FailureHint = "";
     }
@@ -1315,9 +1348,9 @@ public partial class AiPluginTests
         TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
         CarPhysicsRampTests.Init(null!);
         const string id = "nfm2/10_ghosts";
-        StageLoader Load() => StageLoader.FromLines(id, TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Split('\n'));
+        StageLoader Load2() => StageLoader.FromLines(id, TheVFS.VFS.ReadAllText($"data/stages/{id}.txt").Split('\n'));
 
-        var bytes = NFMWorldLibrary.Content.StockCatalog.PackageStage(id, Load(), includeNavigationCache: true);
+        var bytes = NFMWorldLibrary.Content.StockCatalog.PackageStage(id, Load2(), includeNavigationCache: true);
         var loaded = ((NFMWorldLibrary.Radpack.RadpackStage)NFMWorldLibrary.Radpack.RadpackSerializer.Deserialize(
             bytes,
             int.MaxValue,
@@ -1328,7 +1361,7 @@ public partial class AiPluginTests
         Assert.AreEqual(4, cache.GateRoutes.Count, "every gate's route is packaged");
 
         // Another path, so the shipped cache of this stage is not picked up.
-        var fresh = new BackendStage("uncached", Load()).Navigation;
+        var fresh = new BackendStage("uncached", Load2()).Navigation;
         fresh.WarmUpBlocking();
         Assert.IsTrue(fresh.CellsBuilt > 0);
         var imported = new BackendStage("uncached", loaded).Navigation;
@@ -1336,13 +1369,13 @@ public partial class AiPluginTests
         for (var g = 0; g < 4; g++)
             CollectionAssert.AreEqual(fresh.GateRoutes![g], imported.GateRoutes[g], $"gate {g} route differs from a fresh build");
 
-        var moved = Load();
+        var moved = Load2();
         moved.NavigationCache = cache;
         var stage = new BackendStage("uncached", moved);
         var node = stage.Nodes[5];
         node.Position = node.Position with { X = node.Position.X + 400 };
         Assert.IsNull(
-            new NFMWorldLibrary.Navigation.StageNavigation(stage).GateRoutes,
+            new StageNavigation(stage).GateRoutes,
             "a moved node must not import stale routes"
         );
     }
@@ -1375,7 +1408,7 @@ public partial class AiPluginTests
                     new NavCacheData
                     {
                         Key = data.Key, GateRoutes = data.GateRoutes, Launches = data.Launches,
-                        Cells = data.Cells.OrderBy(c => c.Cz).ThenBy(c => c.Cx).ToList()
+                        Cells = [.. data.Cells.OrderBy(c => c.Cz).ThenBy(c => c.Cx)]
                     }
                 )
             );
@@ -1427,7 +1460,7 @@ public partial class AiPluginTests
         Assert.IsNotNull(baked, "line endings must not invalidate a cache");
         Assert.AreEqual(expected.Key, baked.Key);
         static string[] Cells(NavCacheData data)
-            => data.Cells.OrderBy(c => c.Cz).ThenBy(c => c.Cx).Select(c => Convert.ToBase64String(TightPackSerializer.Serialize(c))).ToArray();
+            => [.. data.Cells.OrderBy(c => c.Cz).ThenBy(c => c.Cx).Select(c => Convert.ToBase64String(TightPackSerializer.Serialize(c)))];
 
         CollectionAssert.AreEqual(Cells(expected), Cells(baked));
         static byte[] Routes(NavCacheData data)
@@ -1731,7 +1764,7 @@ public partial class AiPluginTests
             {
                 if (gm.Players[1].Car is { } c2 && tick % 100 == 0)
                 {
-                    stageRef!.Navigation.Snapshots.TryGetValue(1, out var sn8c);
+                    stageRef!.Navigation.Snapshots.TryGetValue(1, out var sn8C);
                     var nearRamp = (double)c2.Position.X >= -26000
                                    && -14000 >= (double)c2.Position.X
                                    && (double)c2.Position.Z
@@ -1740,7 +1773,7 @@ public partial class AiPluginTests
                     if (tick % 1000 == 0 || nearRamp)
                         traj
                 .Add(
-                    $"{tick}:{(double)c2.Position.X:0},{(double)c2.Position.Y:0},{(double)c2.Position.Z:0}@{c2.TotalCheckpoint} sp={(double)c2.CarPhysics.Speed:0} st={sn8c?.Status} tg={sn8c?.Target} lip={sn8c?.JumpLip} rs={sn8c?.RejectionReason}"
+                    $"{tick}:{(double)c2.Position.X:0},{(double)c2.Position.Y:0},{(double)c2.Position.Z:0}@{c2.TotalCheckpoint} sp={(double)c2.CarPhysics.Speed:0} st={sn8C?.Status} tg={sn8C?.Target} lip={sn8C?.JumpLip} rs={sn8C?.RejectionReason}"
                 );
                 }
 
