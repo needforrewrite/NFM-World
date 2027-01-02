@@ -74,13 +74,10 @@ internal sealed class WreckExplosion(CarVisual visual, IGraphicsDevice device) :
                 var normal = Vector3.TransformNormal(edge.Normal, world);
                 var center = Vector3.Transform(edge.Centroid, world);
                 world.Translation = Vector3.Zero;
-                var shade0 = Vector4.Transform(edge.ShadeEdge0, world);
-                var shade1 = Vector4.Transform(edge.ShadeEdge1, world);
                 for (var j = i; j < i + LineMeshHelpers.VerticesPerLine; j++)
                     Transformed[j] = Source[j] with
                     {
-                        PositionA = a, PositionB = b, Normal = normal, Centroid = center,
-                        ShadeEdge0 = shade0, ShadeEdge1 = shade1
+                        PositionA = a, PositionB = b, Normal = normal, Centroid = center
                     };
             }
 

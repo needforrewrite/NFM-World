@@ -18,6 +18,8 @@ public readonly partial record struct Rad3dPoly
     /// </summary>
     public const int CurrentTriangulationVersion = 3;
 
+    private readonly int _hashCode;
+
     [JsonPropertyName("c"), TightPackOrder(0), PluginVisible]
     public Color3 Color { get; init; }
 
@@ -67,19 +69,9 @@ public readonly partial record struct Rad3dPoly
     public PolygonTriangulator.TriangulationAlgorithm TriangulationAlgorithm { get; init; } =
         PolygonTriangulator.TriangulationAlgorithm.Libtess;
 
-    /// <summary>Set by the parser; not serialized, since packages are addressed by their hash.</summary>
-    [JsonIgnore, TightPackIgnore]
-    public PolyShade Shade { get; init; }
-
-    /// <summary>A <c>detail()</c> polygon, which a stage can hide per piece. Not serialized, like <see cref="Shade"/>.</summary>
+    /// <summary>A <c>detail()</c> polygon, which a stage can hide per piece. Not serialized.</summary>
     [JsonIgnore, TightPackIgnore]
     public bool Detail { get; init; }
-
-    /// <summary>The uncut polygon's <see cref="PolyShading.Edges"/>, for one that was cut into pieces.</summary>
-    [JsonIgnore, TightPackIgnore]
-    public (Vector3 First, Vector3 Second)? ShadeEdges { get; init; }
-
-    private readonly int _hashCode;
 
     [TightPackConstructor]
     public Rad3dPoly() : this(default, null, default, null, 0, [])
@@ -247,8 +239,7 @@ public readonly partial record struct Rad3dPoly
             Points = verts,
             Triangles = tris ?? Triangulate(verts),
             Centroid = PolygonTriangulator.ComputeCentroid(verts),
-            Normal = GetNormal(verts, PolygonTriangulator.ComputeCentroid(verts)),
-            ShadeEdges = null
+            Normal = GetNormal(verts, PolygonTriangulator.ComputeCentroid(verts))
         };
     }
 

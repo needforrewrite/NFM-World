@@ -32,6 +32,22 @@ public sealed partial class Rad3d(
     private Rad3dPoly[]? _maxRadiusPolys;
     private int _maxRadius;
 
+    private readonly int _hashCode = CalculateHashCode(
+        colors,
+        stats,
+        wheels,
+        rims,
+        boxes,
+        polys,
+        castsShadow,
+        atp,
+        collisionMesh,
+        collisionHull,
+        atLines
+    );
+
+    private readonly int _visualHashCode = CalculateVisualHashCode(colors, wheels, rims, polys, castsShadow);
+
     /// <summary>Set on a skinned car so its polygons do not change the size the physics sees.</summary>
     [TightPackIgnore]
     internal int? CollisionRadius { get; set; }
@@ -102,22 +118,6 @@ public sealed partial class Rad3d(
 
     [JsonPropertyName("atLines"), TightPackOrder(11), PluginVisible, NoGameplayEffect]
     public IReadOnlyList<Rad3dAttachmentLine>? AtLines { get; set; } = atLines;
-
-    private readonly int _hashCode = CalculateHashCode(
-        colors,
-        stats,
-        wheels,
-        rims,
-        boxes,
-        polys,
-        castsShadow,
-        atp,
-        collisionMesh,
-        collisionHull,
-        atLines
-    );
-
-    private readonly int _visualHashCode = CalculateVisualHashCode(colors, wheels, rims, polys, castsShadow);
 
     internal static int CalculateMaxRadius(Rad3dPoly[] polys)
     {
@@ -335,11 +335,6 @@ public sealed partial class Rad3d(
                 return false;
             if (!x.Polys.SequenceEqual(y.Polys))
                 return false;
-
-            for (var i = 0; i < x.Polys.Length; i++)
-                if (x.Polys[i].Shade != y.Polys[i].Shade)
-                    return false;
-
             if (x.CastsShadow != y.CastsShadow)
                 return false;
 
