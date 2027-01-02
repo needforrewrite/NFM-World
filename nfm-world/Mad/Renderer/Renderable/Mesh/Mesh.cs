@@ -46,7 +46,7 @@ public class Mesh : IDisposable
     public bool Expand;
     public float Darken = 1.0f;
 
-    public byte PolyFixState = 0;
+    public byte PolyFixState;
     internal bool IsStagePiece;
 
     /// <summary>Paint finishes and outline style.</summary>
@@ -73,7 +73,7 @@ public class Mesh : IDisposable
     {
         // make a copy of points for damageable meshes
         OriginalPolys = rad.Polys;
-        Polys = rad.Polys.Select(static poly => poly.SafeClone()).ToArray();
+        Polys = [.. rad.Polys.Select(static poly => poly.SafeClone())];
         GroundAt = rad.Wheels.FirstOrDefault().Ground;
 
         ComputeBounds();
@@ -206,6 +206,23 @@ public class Mesh : IDisposable
         }
 
         var outlined = Array.Exists(polygons, static p => p.LineType == LineType.Flat);
+        HashSet<(Vector3 point0, Vector3 point1)>? blinkEdges = null;
+
+        foreach (var original in polygons)
+        {
+            if (!original.Blink)
+                continue;
+
+            blinkEdges ??= new(LineEqualityComparer.Instance);
+            var poly = original with { Shade = PolyShading.Resolve(original, outlined) };
+
+            for (var j = 0; j < poly.Points.Length; j++)
+            {
+                var edge = (poly.Points[j], poly.Points[(j + 1) % poly.Points.Length]);
+                if (blinkEdges.Add(edge))
+                    lines[(int)(poly.LineType ?? LineType.Flat)].Add(edge, (poly, poly.Centroid, poly.Normal));
+            }
+        }
 
         for (var i = 0; i < polygons.Length; i++)
         {
@@ -247,13 +264,14 @@ public class Mesh : IDisposable
                 indices.AddRange(i0 + baseIndex, i1 + baseIndex, i2 + baseIndex);
             }
 
-            if (poly.LineType != null)
+            if (!poly.Blink && poly.LineType != null)
             {
                 for (var j = 0; j < poly.Points.Length; j++)
                 {
                     var p0 = poly.Points[j];
                     var p1 = poly.Points[(j + 1) % poly.Points.Length];
-                    lines[(int)poly.LineType].TryAdd((p0, p1), (poly, poly.Centroid, poly.Normal));
+                    if (blinkEdges?.Contains((p0, p1)) != true)
+                        lines[(int)poly.LineType].TryAdd((p0, p1), (poly, poly.Centroid, poly.Normal));
                 }
             }
         }
@@ -468,7 +486,7 @@ public class Mesh : IDisposable
         }
     }
 
-    private void ReleaseUnmanagedResources()
+    private static void ReleaseUnmanagedResources()
     {
     }
 

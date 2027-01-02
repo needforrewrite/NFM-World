@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NFMWorld.Graphics;
 using NFMWorld.Shaders;
@@ -9,13 +10,14 @@ namespace NFMWorld;
 
 public class LineMesh : IInstancedRenderElement, IDisposable
 {
+    private static readonly long BlinkEpoch = Stopwatch.GetTimestamp();
+
     private readonly Mesh _supermesh;
-    private readonly IGraphicsDevice _graphicsDevice;
     private readonly IBuffer _lineVertexBuffer;
     private readonly IBuffer _lineIndexBuffer;
     private readonly int _lineTriangleCount;
     private readonly LineType _lineType;
-    private readonly int _lineVertexCount;
+    private readonly bool _hasBlink;
 
     public LineMesh(
         Mesh supermesh,
@@ -27,7 +29,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
     {
     }
 
-    internal sealed record Prepared(List<LineMeshVertexAttribute> Vertices, List<int> Indices);
+    internal sealed record Prepared(List<LineMeshVertexAttribute> Vertices, List<int> Indices, bool HasBlink);
 
     internal static Prepared Prepare(
         IReadOnlyCollection<KeyValuePair<(Vector3 Point0, Vector3 Point1), (Rad3dPoly Poly, Vector3 Centroid,
@@ -36,6 +38,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
     {
         var data = new List<LineMeshVertexAttribute>(LineMeshHelpers.VerticesPerLine * lines.Count);
         var indices = new List<int>(LineMeshHelpers.IndicesPerLine * lines.Count);
+        var hasBlink = false;
 
         Span<LineMeshVertexAttribute> verts = stackalloc LineMeshVertexAttribute[LineMeshHelpers.VerticesPerLine];
         Span<int> inds = stackalloc int[LineMeshHelpers.IndicesPerLine];
@@ -48,33 +51,35 @@ public class LineMesh : IInstancedRenderElement, IDisposable
             var poly = line.Value.Poly;
             var centroid = line.Value.Centroid;
             var normal = line.Value.Normal;
-            Color color = poly.LineType switch
-            {
-                LineType.Colored or LineType.Charged or LineType.BrightColored => poly.Color,
-                _ => Color.Black
-            };
-
-            if (poly.LineType == LineType.Colored)
-            {
-                // Clipped edges may have only their endpoints left.
-                color.A = poly.PolyType switch
+            hasBlink |= poly.Blink;
+            var coloredAlpha = !poly.Blink && poly.LineType == LineType.Colored
+                ? poly.PolyType switch
                 {
-                    PolyType.PaintedFlat => 128,
+                    // Clipped edges may have only their endpoints left.
+                    PolyType.PaintedFlat => (byte)128,
                     PolyType.Flat when poly.Points.Length < 3 => (byte)(MathF.Abs(normal.Y) > 0.999f ? 255 : 0),
                     PolyType.Flat => Mesh.SpeedFaceFlag(poly.Points),
-                    _ => 64
-                };
-            }
-
+                    _ => (byte)64
+                }
+                : (byte)0;
+            var color = BlinkOutline.ResolveColor(poly, coloredAlpha);
+            var blink = BlinkOutline.Pack(poly);
+            var blinkSecondOff = BlinkOutline.PackSecondOff(poly);
             LineMeshHelpers.CreateLineMesh(p0, p1, data.Count, normal, centroid, color, 0.0f, in verts, in inds);
             var (shadeEdge0, shadeEdge1) = PolyShading.Encode(poly);
             foreach (ref var vert in verts)
-                vert = vert with { ShadeEdge0 = shadeEdge0, ShadeEdge1 = shadeEdge1 };
+                vert = vert with
+                {
+                    ShadeEdge0 = shadeEdge0,
+                    ShadeEdge1 = shadeEdge1,
+                    Blink = blink,
+                    Blink2 = blinkSecondOff
+                };
             indices.AddRange(inds);
             data.AddRange(verts);
         }
 
-        return new(data, indices);
+        return new(data, indices, hasBlink);
     }
 
     internal LineMesh(Mesh supermesh, IGraphicsDevice graphicsDevice, Prepared prepared, LineType lineType)
@@ -99,11 +104,10 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         var lineTriangleCount = indices.Count / 3;
 
         _supermesh = supermesh;
-        _graphicsDevice = graphicsDevice;
         _lineVertexBuffer = lineVertexBuffer;
         _lineIndexBuffer = lineIndexBuffer;
         _lineTriangleCount = lineTriangleCount;
-        _lineVertexCount = lineVertexCount;
+        _hasBlink = prepared.HasBlink;
     }
 
     ~LineMesh()
@@ -140,6 +144,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         p.UseBaseColor.SetValue(cb, false);
         p.BaseColor.SetValue(cb, new Vector3(0, 0, 0));
         p.ChargedBlinkAmount.SetValue(cb, _lineType is LineType.Charged && World.ChargedPolyBlink ? World.ChargeAmount : 0.0f);
+        p.BlinkTime.SetValue(cb, _hasBlink ? (float)Stopwatch.GetElapsedTime(BlinkEpoch).TotalSeconds : 0f);
         p.HalfThickness.SetValue(cb, World.OutlineThickness);
         p.PixelOutlineMask.SetValue(cb, World.PixelOutlines ? 1f : 0f);
         p.PixelOriginBottomLeft.SetValue(cb, GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin ? 1f : 0f);
@@ -289,16 +294,18 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         Color Color,
         float DecalOffset,
         Vector4 ShadeEdge0 = default,
-        Vector4 ShadeEdge1 = default
+        Vector4 ShadeEdge1 = default,
+        Vector4 Blink = default,
+        float Blink2 = default
     )
     {
-        public const int Stride = 92;
+        public const int Stride = 112;
 
         /// <summary>
-        /// Same field layout as this struct's own memory layout (<see cref="Stride"/> = 92 bytes:
+        /// Same field layout as this struct's own memory layout (<see cref="Stride"/> = 112 bytes:
         /// PositionA/B float3 pairs, Side float1, Normal float3, Centroid float3, Color as a packed
-        /// normalized byte4 (A stores road shading), DecalOffset float1, then the
-        /// <see cref="PolyShading.Encode"/> float4s), expressed against
+        /// normalized byte4 (A stores road shading), DecalOffset float1, the
+        /// <see cref="PolyShading.Encode"/> float4s and the blink payload), expressed against
         /// the new graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// Written in Line.fx's <em>declaration</em> order rather than this struct's memory order,
@@ -321,6 +328,8 @@ public class LineMesh : IInstancedRenderElement, IDisposable
                 new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1),
                 new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4),
                 new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4),
+                new VertexAttributeDesc("TEXCOORD", 2, 92, VertexAttributeFormat.Float4),
+                new VertexAttributeDesc("TEXCOORD", 11, 108, VertexAttributeFormat.Float1),
             ],
             StrideInBytes: Stride
         );

@@ -71,7 +71,12 @@ internal static class StageSurfaceOverlaps
                         poly.Normal,
                         Shiny: poly.Shiny,
                         ShinyStrength: poly.ShinyStrength,
-                        ShinyBrightness: poly.ShinyBrightness
+                        ShinyBrightness: poly.ShinyBrightness,
+                        BlinkOn: poly.BlinkOn,
+                        BlinkOff: poly.BlinkOff,
+                        BlinkPhase: poly.BlinkPhase,
+                        BlinkOn2: poly.BlinkOn2,
+                        BlinkOff2: poly.BlinkOff2
                     ) { Shade = PolyShading.Resolve(poly, outlined), ShadeEdges = shadeEdges }
                 );
             }
@@ -96,7 +101,12 @@ internal static class StageSurfaceOverlaps
                         poly.Normal,
                         Shiny: poly.Shiny,
                         ShinyStrength: poly.ShinyStrength,
-                        ShinyBrightness: poly.ShinyBrightness
+                        ShinyBrightness: poly.ShinyBrightness,
+                        BlinkOn: poly.BlinkOn,
+                        BlinkOff: poly.BlinkOff,
+                        BlinkPhase: poly.BlinkPhase,
+                        BlinkOn2: poly.BlinkOn2,
+                        BlinkOff2: poly.BlinkOff2
                     ) { Shade = PolyShading.Resolve(poly, outlined), ShadeEdges = shadeEdges }
                 );
             }

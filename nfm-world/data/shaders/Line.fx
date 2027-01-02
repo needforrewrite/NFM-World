@@ -34,6 +34,8 @@ float Darken; // set below 1.0f to adjust brightness
 
 // Charged line blink
 float ChargedBlinkAmount;
+// Monotonic seconds clock for model-defined blinkenlights.
+float BlinkTime;
 
 // Cosmetic outline colour. a: active. The rest is only set when it is.
 float4 OutlineBase;
@@ -74,6 +76,8 @@ struct VertexShaderInput
 	float DecalOffset : TEXCOORD1;
 	float4 ShadeEdge0 : TEXCOORD9;  // see PolygonShade
 	float4 ShadeEdge1 : TEXCOORD10;
+	float4 Blink : TEXCOORD2;       // x: on, y: off, z: phase, w: second on; x <= 0 = off
+	float Blink2 : TEXCOORD11;      // second off
 };
 
 struct VertexShaderOutput
@@ -91,6 +95,7 @@ struct VertexShaderOutput
     float Diffuse : TEXCOORD7;        // pre-computed in VS, consumed in PS
     float GroundDistance : TEXCOORD8;
     float3 Local : TEXCOORD9;         // model position from the bounds centre
+    nointerpolation float BlinkActive : TEXCOORD10; // 1 = model-defined blink owns this line's colour
 };
 
 void CalculateDistantOutline(
@@ -150,7 +155,24 @@ VertexShaderOutput MainVS(
     float renderedHalfThickness;
     float hideLine;
     CalculateDistantOutline(viewDepth, renderedHalfThickness, hideLine);
-    bool speedRoad = RoadMode > 1.5 && abs(input.Color.a - 0.25) > 0.01;
+
+    bool blinking = input.Blink.x > 0.0;
+    bool blinkLit = false;
+    if (blinking)
+    {
+        float on = input.Blink.x;
+        float off = input.Blink.y;
+        float phase = input.Blink.z;
+        float on2 = input.Blink.w;
+        float off2 = input.Blink2;
+        bool secondPulse = on2 > 0.0;
+        float period = max(on + off + (secondPulse ? on2 + off2 : 0.0), 0.0001);
+        float local = fmod(BlinkTime + phase, period);
+        local = local < 0.0 ? local + period : local;
+        blinkLit = local < on || (secondPulse && local >= on + off && local < on + off + on2);
+    }
+
+    bool speedRoad = !blinking && RoadMode > 1.5 && abs(input.Color.a - 0.25) > 0.01;
     if (speedRoad && (FogDistance <= 4000.0 || distance(worldCentroid, CameraPosition) > 3000.0))
         hideLine = 1.0;
 
@@ -226,11 +248,11 @@ VertexShaderOutput MainVS(
     output.PixelWidth = pixelWidth;
 
     float3 color = input.Color.rgb;
-    if (RoadMode > 0.5 && !speedRoad)
+    if (RoadMode > 0.5 && !speedRoad && !blinking)
         color = max(color - 10.0 / 255.0, 0.0);
 
     // Apply base color
-    color = lerp(color, BaseColor, UseBaseColor ? 1.0 : 0.0);
+    color = lerp(color, BaseColor, UseBaseColor && !blinking ? 1.0 : 0.0);
 
     output.Position = clipPos + float4(offset * clipPos.w, 0, 0);
 
@@ -287,6 +309,7 @@ VertexShaderOutput MainVS(
 
     // Ship the UNLIT color; diffuse application + snap + fog happen in PS.
     output.Color = float4(color, min(alphaOverride, Alpha));
+    output.BlinkActive = blinking ? (blinkLit ? 2.0 : 1.0) : 0.0;
 
 	return output;
 }
@@ -329,7 +352,7 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
     float3 color = input.Color.rgb;
     float  alpha = input.Color.a;
 
-    if (OutlineBase.a > 0.5)
+    if (input.BlinkActive < 0.5 && OutlineBase.a > 0.5)
     {
         color = CosmeticGradient(OutlineBase.rgb, OutlineMiddle, OutlineEnd, input.Local / OutlineHalfSize);
         color *= min(1.0, Darken / max(max(color.r, color.g), max(color.b, 0.0001)));
@@ -348,8 +371,11 @@ float4 MainPS(VertexShaderOutput input) : SV_TARGET
         ApplyDiffuseFactor(color, diff, EnvironmentLight);
     }
 
-    // Charged line blink overrides the color (matches original ordering).
-    if (ChargedBlinkAmount > 0.0f)
+    if (input.BlinkActive > 0.5)
+        color = input.BlinkActive > 1.5 ? input.Color.rgb : float3(0.0, 0.0, 0.0);
+
+    // Charged line blink overrides the color (matches original ordering), unless a model-defined blink owns the line.
+    if (input.BlinkActive < 0.5 && ChargedBlinkAmount > 0.0f)
     {
         color.r = (25.5 * ChargedBlinkAmount) / 255.0;
         color.g = (128.0 + 12.8 * ChargedBlinkAmount) / 255.0;

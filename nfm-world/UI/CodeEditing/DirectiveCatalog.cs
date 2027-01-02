@@ -145,10 +145,6 @@ public sealed class DirectiveCatalog
 
     public IReadOnlyList<Directive> Directives { get; }
 
-    public static DirectiveCatalog Stage { get; } = new(DirectiveScope.Stage, BuildStage());
-
-    public static DirectiveCatalog Rad { get; } = new(DirectiveScope.Rad, BuildRad());
-
     public static DirectiveCatalog ForScope(DirectiveScope scope) => scope == DirectiveScope.Stage ? Stage : Rad;
 
     public bool TryGet(string name, [NotNullWhen(true)] out Directive? directive) =>
@@ -222,6 +218,9 @@ public sealed class DirectiveCatalog
         float.TryParse(args[index], NumberStyles.Float, CultureInfo.InvariantCulture, out _)
             ? null
             : $"argument {index + 1} ({name}) must be a number, got '{args[index].Trim()}'";
+
+    private static bool TryFloat(string text, out float value) =>
+        float.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
     private static string? CheckInts(IReadOnlyList<string> args, int start, int count, string[] names)
     {
@@ -413,6 +412,40 @@ public sealed class DirectiveCatalog
         return args.Count == 11 ? CheckFloats(args, 5, 6, TriggerNames) : null;
     };
 
+    private static readonly DirectiveValidator BlinkValidator = args =>
+    {
+        if (args.Count < 2)
+            return TooFew(2, args.Count);
+        if (args.Count > 5)
+            return "expected at most 5 arguments";
+
+        if (!TryFloat(args[0], out var on) || !float.IsFinite(on) || on <= 0f)
+            return $"argument 1 (on) must be a positive number, got '{args[0].Trim()}'";
+        if (!TryFloat(args[1], out var off) || !float.IsFinite(off) || off <= 0f)
+            return $"argument 2 (off) must be a positive number, got '{args[1].Trim()}'";
+
+        if (args.Count == 3)
+            return TryFloat(args[2], out var phase) && float.IsFinite(phase) && phase >= 0f
+                ? null
+                : $"argument 3 (phase) must be a non-negative number, got '{args[2].Trim()}'";
+
+        if (args.Count >= 4)
+        {
+            if (!TryFloat(args[2], out var on2) || !float.IsFinite(on2) || on2 < 0f)
+                return $"argument 3 (on2) must be a non-negative number, got '{args[2].Trim()}'";
+            if (!TryFloat(args[3], out var off2) || !float.IsFinite(off2) || off2 < 0f)
+                return $"argument 4 (off2) must be a non-negative number, got '{args[3].Trim()}'";
+            if ((on2 > 0f) != (off2 > 0f))
+                return "the second pulse needs both on2 and off2, or neither";
+
+            if (args.Count == 5
+                && (!TryFloat(args[4], out var phase2) || !float.IsFinite(phase2) || phase2 < 0f))
+                return $"argument 5 (phase) must be a non-negative number, got '{args[4].Trim()}'";
+        }
+
+        return null;
+    };
+
     private static readonly DirectiveValidator ColorOrGreenValidator = args =>
     {
         if (args.Count == 1 && args[0].Trim().Equals("g", StringComparison.Ordinal))
@@ -422,6 +455,11 @@ public sealed class DirectiveCatalog
 
         return CheckInt(args, 0, "red") ?? CheckInt(args, 1, "green") ?? CheckInt(args, 2, "blue");
     };
+
+    // After the validators so BuildStage/BuildRad see them initialised.
+    public static DirectiveCatalog Stage { get; } = new(DirectiveScope.Stage, BuildStage());
+
+    public static DirectiveCatalog Rad { get; } = new(DirectiveScope.Rad, BuildRad());
 
     private static List<Directive> BuildStage()
     {
@@ -867,6 +905,24 @@ public sealed class DirectiveCatalog
             D("atp", "Adds an attachment point.", r, F("x"), F("z")),
             D("atline", "Adds an attachment line on the x or z axis.", r, T("axis"), F("offset")),
             D("decal", "Sets the current polygon's decal offset.", r, Opt(F("offset"))),
+            D(
+                "blink",
+                "Makes the current polygon's outline blink its own colour on and off for the given seconds.",
+                r,
+                F("on"),
+                F("off"),
+                Opt(F("phase"))
+            ) with
+            {
+                Validator = BlinkValidator,
+                Alternatives =
+                [
+                    new DirectiveForm(
+                        [F("on"), F("off"), F("on2"), F("off2"), Opt(F("phase"))],
+                        4
+                    ) { Validator = BlinkValidator, Summary = "Adds a second lit pulse for a double-flash rhythm." },
+                ],
+            },
             D(
                 "shiny",
                 "Makes the current polygon shiny with optional strength and brightness.",

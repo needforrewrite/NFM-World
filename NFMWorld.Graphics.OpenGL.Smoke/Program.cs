@@ -284,13 +284,13 @@ internal static class Program
         var pattern = BitConverter.Int32BitsToSingle(unchecked((int)0xAAAAAAAA));
         Report(
             "BUFFER",
-            $"a whole write then a 4-byte sub-range write read back as "
+            "a whole write then a 4-byte sub-range write read back as "
             + $"{floats[0]}f, {floats[1]}f, {floats[2]}f, {floats[3]}f, "
             + $"expected 5f, {pattern}f, 7f, 8f",
             floats.Length == 4
             && floats[0] == 5f
             && floats[1] == pattern
-            && float.IsNaN(floats[1]) == false
+            && !float.IsNaN(floats[1])
             && floats[2] == 7f
             && floats[3] == 8f
         );
@@ -307,7 +307,7 @@ internal static class Program
         var afterBind = MemoryMarshal.Cast<byte, float>((ReadOnlySpan<byte>)ReadBufferBytes(device, dynamic));
         Report(
             "BUFFER",
-            $"sub-range writes before and after the bind both land "
+            "sub-range writes before and after the bind both land "
             + $"(read back {afterBind[0]}f, {afterBind[3]}f, expected 9f, 1f)",
             afterBind[0] == 9f && afterBind[3] == 1f
         );
@@ -326,7 +326,7 @@ internal static class Program
         var undrawnFloats = MemoryMarshal.Cast<byte, float>((ReadOnlySpan<byte>)ReadBufferBytes(device, undrawn));
         Report(
             "BUFFER",
-            $"a write to a buffer the frame never draws is still uploaded " + $"(read back {undrawnFloats[0]}f, expected 2f)",
+            "a write to a buffer the frame never draws is still uploaded " + $"(read back {undrawnFloats[0]}f, expected 2f)",
             undrawnFloats[0] == 2f && undrawnFloats[3] == 5f
         );
         DrainGlErrors("undrawn buffer readback");
@@ -1350,7 +1350,7 @@ internal static class Program
         // because a stroke was real geometry, one quad per flattened segment. An outline that is
         // arithmetic on a distance cannot be more than a few percent over the fill it rings.
         Console.WriteLine(
-            $"COST: (the reverted stroke measured outline/fill x37; a stroke that needs real geometry again would show up as this ratio climbing)"
+            "COST: (the reverted stroke measured outline/fill x37; a stroke that needs real geometry again would show up as this ratio climbing)"
         );
 
         DrainGlErrors("text stroke cost");
@@ -1899,20 +1899,20 @@ internal static class Program
         // texels. The snap is a translation in view space of under one texel, so it cannot move the
         // cell off the region asserted below.
         const float orthoExtent = 3000f;
-        var lightProjection = System.Numerics.Matrix4x4.CreateOrthographic(orthoExtent, orthoExtent, 50f, 1_000_000f);
+        var lightProjection = Matrix4x4.CreateOrthographic(orthoExtent, orthoExtent, 50f, 1_000_000f);
 
         // Position, LookAt and Up are the app's: BaseStageRenderingPhase puts the light at the player
         // minus 5000 in Y, looking at the player + (1,0,0), and Camera's default Up is -UnitY.
         // Taking the player as the origin gives the two points below. The resulting basis is
         // right = -Z, up = +X, forward = -Y.
-        var lightView = System.Numerics.Matrix4x4.CreateLookAt(
-            new System.Numerics.Vector3(0f, -5000f, 0f),
-            new System.Numerics.Vector3(1f, 0f, 0f),
-            new System.Numerics.Vector3(0f, -1f, 0f)
+        var lightView = Matrix4x4.CreateLookAt(
+            new Vector3(0f, -5000f, 0f),
+            new Vector3(1f, 0f, 0f),
+            new Vector3(0f, -1f, 0f)
         );
         var texelSize = orthoExtent / resolution;
-        var originInView = System.Numerics.Vector3.Transform(System.Numerics.Vector3.Zero, lightView);
-        lightView *= System.Numerics.Matrix4x4.CreateTranslation(
+        var originInView = Vector3.Transform(Vector3.Zero, lightView);
+        lightView *= Matrix4x4.CreateTranslation(
             MathF.Floor(originInView.X / texelSize) * texelSize - originInView.X,
             MathF.Floor(originInView.Y / texelSize) * texelSize - originInView.Y,
             0f
@@ -1921,8 +1921,8 @@ internal static class Program
         // The view matrix's rows, in the orientation that matters here. They are what the assertions
         // below map a world point through, so the derivation is checked against them rather than
         // trusted - a transposed row would otherwise turn into an assertion about a texel nobody wrote.
-        var upAxis = new System.Numerics.Vector3(lightView.M21, lightView.M22, lightView.M23);
-        var rightAxis = new System.Numerics.Vector3(lightView.M11, lightView.M12, lightView.M13);
+        var upAxis = new Vector3(lightView.M21, lightView.M22, lightView.M23);
+        var rightAxis = new Vector3(lightView.M11, lightView.M12, lightView.M13);
 
         // An asymmetric patch: it reaches further along +X than -X, and further along +Z than -Z. The
         // asymmetry is the point - see the sampling check at the end, which is the one that can tell a
@@ -1980,7 +1980,7 @@ internal static class Program
         // The whole bug, in one number: geometry was drawn into this pass, so a texel the patch covers
         // must hold the depth the shadow-map program wrote (~0.005), not the 1.0 clear. A 1.0 here is
         // the white shadow map - the pass rasterized nothing.
-        var centre = ShadowLookup(System.Numerics.Vector3.Zero, lightView * lightProjection, resolution);
+        var centre = ShadowLookup(Vector3.Zero, lightView * lightProjection, resolution);
         var centreDepth = depths[centre.Y * resolution + centre.X];
 
         Report(
@@ -2000,7 +2000,7 @@ internal static class Program
         // shader's own lookup is replayed against a probe whose mirror image is *not* also geometry, so
         // a lookup reading the wrong row shows up as the clear rather than as a different depth. The
         // patch is deliberately lopsided for exactly this - +X reaches 600 against -X's -200.
-        var probe = new System.Numerics.Vector3(extentX - 100f, 0f, 0f);
+        var probe = new Vector3(extentX - 100f, 0f, 0f);
         var (shaderX, shaderY) = ShadowLookup(probe, lightView * lightProjection, resolution);
         var shaderDepth = depths[shaderY * resolution + shaderX];
 
@@ -2048,15 +2048,15 @@ internal static class Program
     /// only direct evidence of which one the data supports.
     /// </summary>
     private static (int X, int Y) ShadowLookup(
-        System.Numerics.Vector3 world,
-        System.Numerics.Matrix4x4 lightViewProj,
+        Vector3 world,
+        Matrix4x4 lightViewProj,
         int resolution,
         bool flipY = true
     )
     {
-        var clip = System.Numerics.Vector4.Transform(new System.Numerics.Vector4(world, 1f), lightViewProj);
-        var ndc = new System.Numerics.Vector2(clip.X / clip.W, clip.Y / clip.W);
-        var uv = new System.Numerics.Vector2(0.5f * ndc.X + 0.5f, 0.5f * ndc.Y + 0.5f);
+        var clip = Vector4.Transform(new Vector4(world, 1f), lightViewProj);
+        var ndc = new Vector2(clip.X / clip.W, clip.Y / clip.W);
+        var uv = new Vector2(0.5f * ndc.X + 0.5f, 0.5f * ndc.Y + 0.5f);
         if (flipY)
             uv.Y = 1f - uv.Y;
 
@@ -2149,7 +2149,7 @@ internal static class Program
         // Translate +0.5 in X and leave a clearly non-identity scale on the diagonal, so every
         // element that could be mistaken for another differs. Row 4 is the translation row, which is
         // where a row-vector convention keeps it.
-        var translate = System.Numerics.Matrix4x4.Identity;
+        var translate = Matrix4x4.Identity;
         translate.M41 = 0.5f;
         translate.M11 = 1f;
 
@@ -2236,7 +2236,7 @@ internal static class Program
         // tolerance comes from rather than from the geometry alone.
         Report(
             "DRAW",
-            $"a translated matrix shifts the quad to mid-screen (rightmost drawn column "
+            "a translated matrix shifts the quad to mid-screen (rightmost drawn column "
             + $"{lastDrawn}, expected about {3 * size / 4})",
             lastDrawn >= 3 * size / 4 - 3 && lastDrawn <= 3 * size / 4 + 2
         );
@@ -2497,7 +2497,7 @@ internal static class Program
         return bytes;
     }
 
-    /// <summary>Three vertices in the app's real <c>LineMeshVertexAttribute</c> shape (stride 60).</summary>
+    /// <summary>Three vertices in the app's real <c>LineMeshVertexAttribute</c> shape (stride 112).</summary>
     private static byte[] LineVertices()
     {
         const int stride = LineGeometryStride;
@@ -2746,7 +2746,7 @@ internal static class Program
     /// not the GLSL's location order, so this is the interesting case: the layout is written in
     /// location order, and the semantic indices only label the registers the HLSL used.
     /// </summary>
-    private const int LineGeometryStride = 92;
+    private const int LineGeometryStride = 112;
 
     private static VertexLayoutDesc LineGeometryLayout => new(
         Attributes:
@@ -2760,6 +2760,8 @@ internal static class Program
             new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1), // location 6
             new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4), // location 7
             new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4), // location 8
+            new VertexAttributeDesc("TEXCOORD", 2, 92, VertexAttributeFormat.Float4), // location 9
+            new VertexAttributeDesc("TEXCOORD", 11, 108, VertexAttributeFormat.Float1), // location 10
         ],
         StrideInBytes: LineGeometryStride
     );

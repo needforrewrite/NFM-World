@@ -164,6 +164,21 @@ public class DirectiveDiagnosticsTests
         Assert.AreEqual(0, Rad("decal(8.2)").Count);
         Assert.AreEqual(0, Rad("shiny").Count);
         Assert.AreEqual(0, Rad("shiny(2,1)").Count);
+        Assert.AreEqual(0, Rad("blink(0.25,0.25)").Count);
+        Assert.AreEqual(0, Rad("blink(0.25,0.25,0.5)").Count);
+        Assert.AreEqual(0, Rad("blink(0.08,0.08,0.08,0.4)").Count);
+        Assert.AreEqual(0, Rad("blink(0.08,0.08,0.08,0.4,0.2)").Count);
+        Assert.AreEqual(0, Rad("blink").Count);
+        Assert.AreEqual(1, Rad("blink()").Count);
+        Assert.AreEqual(1, Rad("blink(0.25)").Count);
+        Assert.AreEqual(1, Rad("blink(0,0.25)").Count);
+        Assert.AreEqual(1, Rad("blink(0.25,0)").Count);
+        Assert.AreEqual(1, Rad("blink(0.25,0.25,-1)").Count);
+        Assert.AreEqual(1, Rad("blink(0.25,0.25,0,1)").Count);
+        Assert.AreEqual(1, Rad("blink(0.25,0.25,0.1,0)").Count);
+        Assert.AreEqual(1, Rad("blink(0.25,0.25,0.1,0.1,-1)").Count);
+        Assert.AreEqual(1, Rad("blink(0.25,0.25,0.1,0.1,0.1,0.1)").Count);
+        Assert.AreEqual(1, Rad("blink(0.25,nope)").Count);
         Assert.AreEqual(0, Rad("wheel(2)").Count);
         Assert.AreEqual(0, Rad("w(-50,0,80,0,10,17)").Count);
         Assert.AreEqual(1, Rad("w(-50,0,80,0,10)").Count);
@@ -184,11 +199,11 @@ public class DirectiveDiagnosticsTests
     }
 
     private static (int Start, string Type)[] Tokens(Language language, string line) =>
-        language.Tokenizer!.TryTokenize(line, language.Tokenizer.InitialState, true)
-            .Tokens.Select(token => (token.Start, token.Type)).ToArray();
+        [.. language.Tokenizer!.TryTokenize(line, language.Tokenizer.InitialState)
+            .Tokens.Select(token => (token.Start, token.Type))];
 
     private static (int Start, string Type)[] TypedTokens(Language language, string line) =>
-        Tokens(language, line).Where(token => token.Type.Length > 0).ToArray();
+        [.. Tokens(language, line).Where(token => token.Type.Length > 0)];
 
     private static void AssertTypedTokens(Language language, string line, params (int Start, string Type)[] expected)
     {

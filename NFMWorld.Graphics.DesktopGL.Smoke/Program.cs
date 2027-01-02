@@ -272,7 +272,7 @@ internal static class Program
         var pattern = BitConverter.Int32BitsToSingle(unchecked((int)0xAAAAAAAA));
         Report(
             "BUFFER",
-            $"a whole write then a 4-byte sub-range write read back as "
+            "a whole write then a 4-byte sub-range write read back as "
             + $"{floats[0]}f, {floats[1]}f, {floats[2]}f, {floats[3]}f, "
             + $"expected 5f, {pattern}f, 7f, 8f",
             floats.Length == 4
@@ -292,7 +292,7 @@ internal static class Program
         var afterBind = MemoryMarshal.Cast<byte, float>((ReadOnlySpan<byte>)ReadBufferBytes(device, dynamic));
         Report(
             "BUFFER",
-            $"sub-range writes before and after the bind both land "
+            "sub-range writes before and after the bind both land "
             + $"(read back {afterBind[0]}f, {afterBind[3]}f, expected 9f, 1f)",
             afterBind[0] == 9f && afterBind[3] == 1f
         );
@@ -310,7 +310,7 @@ internal static class Program
         var undrawnFloats = MemoryMarshal.Cast<byte, float>((ReadOnlySpan<byte>)ReadBufferBytes(device, undrawn));
         Report(
             "BUFFER",
-            $"a write to a buffer the frame never draws is still uploaded " + $"(read back {undrawnFloats[0]}f, expected 2f)",
+            "a write to a buffer the frame never draws is still uploaded " + $"(read back {undrawnFloats[0]}f, expected 2f)",
             undrawnFloats[0] == 2f && undrawnFloats[3] == 5f
         );
         DrainGlErrors("buffer readback");
@@ -1330,7 +1330,7 @@ internal static class Program
         // tolerance comes from rather than from the geometry alone.
         Report(
             "DRAW",
-            $"a translated matrix shifts the quad to mid-screen (rightmost drawn column "
+            "a translated matrix shifts the quad to mid-screen (rightmost drawn column "
             + $"{lastDrawn}, expected about {3 * size / 4})",
             lastDrawn >= 3 * size / 4 - 3 && lastDrawn <= 3 * size / 4 + 2
         );
@@ -1789,7 +1789,7 @@ internal static class Program
         return bytes;
     }
 
-    /// <summary>Three vertices in the app's real <c>LineMeshVertexAttribute</c> shape (stride 60).</summary>
+    /// <summary>Three vertices in the app's real <c>LineMeshVertexAttribute</c> shape (stride 112).</summary>
     private static byte[] LineVertices()
     {
         const int stride = LineGeometryStride;
@@ -2038,7 +2038,7 @@ internal static class Program
     /// not the GLSL's location order, so this is the interesting case: the layout is written in
     /// location order, and the semantic indices only label the registers the HLSL used.
     /// </summary>
-    private const int LineGeometryStride = 92;
+    private const int LineGeometryStride = 112;
 
     private static VertexLayoutDesc LineGeometryLayout => new(
         Attributes:
@@ -2052,6 +2052,8 @@ internal static class Program
             new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1), // location 6
             new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4), // location 7
             new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4), // location 8
+            new VertexAttributeDesc("TEXCOORD", 2, 92, VertexAttributeFormat.Float4), // location 9
+            new VertexAttributeDesc("TEXCOORD", 11, 108, VertexAttributeFormat.Float1), // location 10
         ],
         StrideInBytes: LineGeometryStride
     );

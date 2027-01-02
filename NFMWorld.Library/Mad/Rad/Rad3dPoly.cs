@@ -8,7 +8,6 @@ using NFMWorld.Sentry;
 
 namespace NFMWorldLibrary.Rad;
 
-[TightPackable(GenerateType.CircularReference)]
 [PluginVisible]
 public readonly partial record struct Rad3dPoly
 {
@@ -47,6 +46,28 @@ public readonly partial record struct Rad3dPoly
     /// <summary>Multiplier on the poly's shaded colour before the chrome is blended in; 1 is unchanged.</summary>
     [JsonPropertyName("shinyBrightness"), TightPackOrder(13), PluginVisible, NoGameplayEffect]
     public float ShinyBrightness { get; init; } = 1f;
+
+    /// <summary>Seconds the blink outline is lit; zero disables blinking.</summary>
+    [JsonPropertyName("blinkOn"), TightPackOrder(14), PluginVisible, NoGameplayEffect]
+    public float BlinkOn { get; init; }
+
+    /// <summary>Seconds the blink outline is dark.</summary>
+    [JsonPropertyName("blinkOff"), TightPackOrder(15), PluginVisible, NoGameplayEffect]
+    public float BlinkOff { get; init; }
+
+    /// <summary>Offset into the blink cycle, in seconds.</summary>
+    [JsonPropertyName("blinkPhase"), TightPackOrder(16), PluginVisible, NoGameplayEffect]
+    public float BlinkPhase { get; init; }
+
+    /// <summary>Seconds a second lit pulse lasts, after <see cref="BlinkOn"/> and <see cref="BlinkOff"/>; zero is off.</summary>
+    [JsonPropertyName("blinkOn2"), TightPackOrder(17), PluginVisible, NoGameplayEffect]
+    public float BlinkOn2 { get; init; }
+
+    /// <summary>Seconds of darkness after the second lit pulse.</summary>
+    [JsonPropertyName("blinkOff2"), TightPackOrder(18), PluginVisible, NoGameplayEffect]
+    public float BlinkOff2 { get; init; }
+
+    [JsonIgnore, TightPackIgnore] public bool Blink => BlinkOn > 0f;
 
     [JsonPropertyName("p"), TightPackOrder(5)]
     public Vector3[] Points { get; init; }
@@ -99,7 +120,12 @@ public readonly partial record struct Rad3dPoly
         PolygonTriangulator.TriangulationAlgorithm TriangulationAlgorithm = PolygonTriangulator.TriangulationAlgorithm.Libtess,
         bool Shiny = false,
         float ShinyStrength = 1f,
-        float ShinyBrightness = 1f
+        float ShinyBrightness = 1f,
+        float BlinkOn = 0f,
+        float BlinkOff = 0f,
+        float BlinkPhase = 0f,
+        float BlinkOn2 = 0f,
+        float BlinkOff2 = 0f
     )
     {
         this.Color = Color;
@@ -110,6 +136,11 @@ public readonly partial record struct Rad3dPoly
         this.Shiny = Shiny;
         this.ShinyStrength = ShinyStrength;
         this.ShinyBrightness = ShinyBrightness;
+        this.BlinkOn = BlinkOn;
+        this.BlinkOff = BlinkOff;
+        this.BlinkPhase = BlinkPhase;
+        this.BlinkOn2 = BlinkOn2;
+        this.BlinkOff2 = BlinkOff2;
         this.Points = Points;
         this.Triangles = Triangles ?? Triangulate(Points);
         this.Centroid = Centroid ?? PolygonTriangulator.ComputeCentroid(Points);
@@ -125,6 +156,11 @@ public readonly partial record struct Rad3dPoly
             Shiny,
             ShinyStrength,
             ShinyBrightness,
+            BlinkOn,
+            BlinkOff,
+            BlinkPhase,
+            BlinkOn2,
+            BlinkOff2,
             Points,
             this.Triangles.AsSpan()
         );
@@ -192,6 +228,16 @@ public readonly partial record struct Rad3dPoly
             return false;
         if (!ShinyBrightness.Equals(other.ShinyBrightness))
             return false;
+        if (!BlinkOn.Equals(other.BlinkOn))
+            return false;
+        if (!BlinkOff.Equals(other.BlinkOff))
+            return false;
+        if (!BlinkPhase.Equals(other.BlinkPhase))
+            return false;
+        if (!BlinkOn2.Equals(other.BlinkOn2))
+            return false;
+        if (!BlinkOff2.Equals(other.BlinkOff2))
+            return false;
 
         return Points.SequenceEqual(other.Points);
     }
@@ -205,6 +251,11 @@ public readonly partial record struct Rad3dPoly
         bool shiny,
         float shinyStrength,
         float shinyBrightness,
+        float blinkOn,
+        float blinkOff,
+        float blinkPhase,
+        float blinkOn2,
+        float blinkOff2,
         ReadOnlySpan<Vector3> points,
         ReadOnlySpan<uint> triangles
     )
@@ -218,6 +269,11 @@ public readonly partial record struct Rad3dPoly
         hashCode.Add(shiny);
         hashCode.Add(shinyStrength);
         hashCode.Add(shinyBrightness);
+        hashCode.Add(blinkOn);
+        hashCode.Add(blinkOff);
+        hashCode.Add(blinkPhase);
+        hashCode.Add(blinkOn2);
+        hashCode.Add(blinkOff2);
         hashCode.Add(points.Length);
 
         foreach (var point in points)

@@ -141,6 +141,26 @@ public static class RadModelSource
             };
             if (outline is not null)
                 text.AppendLine(outline);
+
+            if (polygon.Blink)
+            {
+                if (polygon.BlinkOn2 > 0f)
+                {
+                    if (polygon.BlinkPhase != 0f)
+                        Add(
+                            $"blink({(double)polygon.BlinkOn:R},{(double)polygon.BlinkOff:R},{(double)polygon.BlinkOn2:R},{(double)polygon.BlinkOff2:R},{(double)polygon.BlinkPhase:R})"
+                        );
+                    else
+                        Add(
+                            $"blink({(double)polygon.BlinkOn:R},{(double)polygon.BlinkOff:R},{(double)polygon.BlinkOn2:R},{(double)polygon.BlinkOff2:R})"
+                        );
+                }
+                else if (polygon.BlinkPhase != 0f)
+                    Add($"blink({(double)polygon.BlinkOn:R},{(double)polygon.BlinkOff:R},{(double)polygon.BlinkPhase:R})");
+                else
+                    Add($"blink({(double)polygon.BlinkOn:R},{(double)polygon.BlinkOff:R})");
+            }
+
             if (!stone && (stonecold || polygon.LineType is null))
                 text.AppendLine("noOutline");
             var shade = polygon.Shade switch

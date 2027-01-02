@@ -85,7 +85,12 @@ public sealed partial class Rad3d
                 p.TriangulationAlgorithm,
                 p.Shiny,
                 p.ShinyStrength,
-                p.ShinyBrightness
+                p.ShinyBrightness,
+                p.BlinkOn,
+                p.BlinkOff,
+                p.BlinkPhase,
+                p.BlinkOn2,
+                p.BlinkOff2
             ) { TriangulationVersion = p.TriangulationVersion, Shade = p.Shade, Detail = p.Detail }
             : p).ToArray();
         var boxes = source.Boxes.Select(b => b with { Color = colors.GetValueOrDefault(b.Color, b.Color) }).ToArray();

@@ -118,7 +118,12 @@ internal sealed class GlassDamage
             points,
             window.Source.Triangles,
             centroid,
-            window.Source.Normal
+            window.Source.Normal,
+            BlinkOn: window.Source.BlinkOn,
+            BlinkOff: window.Source.BlinkOff,
+            BlinkPhase: window.Source.BlinkPhase,
+            BlinkOn2: window.Source.BlinkOn2,
+            BlinkOff2: window.Source.BlinkOff2
         ) { Shade = window.Source.Shade };
     }
 
@@ -170,8 +175,8 @@ internal sealed class GlassDamage
         }
 
         window.PointsInMesh = Array.ConvertAll(replacement, static poly => poly.Points);
-        _visual.Mesh.Polys = newPolys.ToArray();
-        _visual.Bfase = newBfase.ToArray();
+        _visual.Mesh.Polys = [.. newPolys];
+        _visual.Bfase = [.. newBfase];
     }
 
     private static bool Contains(Vector3[][] points, Vector3[] candidate)
