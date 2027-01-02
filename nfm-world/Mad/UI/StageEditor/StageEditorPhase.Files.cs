@@ -941,13 +941,14 @@ public partial class StageEditorPhase
         Func<bool>? importIsCurrent = null,
         StageSourceEdit? sourceEdit = null,
         StageTabReplacement? replacement = null,
-        string? importedSource = null
+        string? importedSource = null,
+        bool unsavedDraft = false
     )
     {
         var path = $"data/stages/user/{stageFileName}.txt";
-        var isImport = importedStage is not null || importedSource is not null;
+        var opensCopy = importedStage is not null || importedSource is not null;
 
-        if (isImport
+        if (opensCopy
             && (VFS.FileExists(path)
                 || _openingStages.Contains(stageFileName)
                 || _tabs.Any(
@@ -958,7 +959,8 @@ public partial class StageEditorPhase
                     )
                 )))
             throw new IOException(
-                $"A local stage named '{stageFileName}' already exists. Enter another stage name to import a copy."
+                $"A local stage named '{stageFileName}' already exists."
+                + (unsavedDraft ? "" : " Enter another stage name to import a copy.")
             );
 
         var existingIndex = FindOpenStageTab(stageFileName);
@@ -1004,7 +1006,7 @@ public partial class StageEditorPhase
                     LoadPreservedDirectives(tab, lines);
                     var archiveParts = StageLoader.ReferencedArchiveModels(lines)
                         .Union(tab.Prefabs.Values.Select(p => p.Model).Where(model => RadpackReader.IsArchiveId(model)));
-                    await PrepareStageArchivePartsAsync(archiveParts, token, strict: isImport || sourceEdit is not null);
+                    await PrepareStageArchivePartsAsync(archiveParts, token, strict: opensCopy || sourceEdit is not null);
                 }
             }
             else
@@ -1277,7 +1279,9 @@ public partial class StageEditorPhase
                     tab.SourceBaseline = importedStage is not null ? source : BuildStageText();
                 }
 
-                if (isImport)
+                if (unsavedDraft)
+                    tab.HasUnsavedChanges = true;
+                else if (opensCopy)
                     VFS.WriteAllBytesAtomic(path, Encoding.UTF8.GetBytes(source!), overwrite: false);
 
                 if (sourceEdit is not null)
@@ -1320,7 +1324,7 @@ public partial class StageEditorPhase
             if (previousEnvironment is not null && ReferenceEquals(ActiveTab, previousEnvironment))
                 ApplyTabWorldValuesToWorld();
 
-            if (isImport || sourceEdit is not null)
+            if (opensCopy || sourceEdit is not null)
                 throw;
 
             if (_editorDisposed || ex is OperationCanceledException)
