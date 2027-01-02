@@ -175,19 +175,19 @@ float PolygonShade(
     in float4x4 world,
     in float3 centroidWorld,
     in float3 normalWorld,
-    in float3 lightDirection,
     in float3 cameraPosition,
     in float2 environmentLight,
     out float shadowable
 )
 {
     float mode = edge0.w; // 0 plain, 1 stonecold, 2 stonecold and the same from below, 3 unshadowed
-    float3 light = normalize(lightDirection);
+    // The light and the shadow cascades point straight down, so the projection Plane uses is the ground plane.
+    float3 light = float3(0.0, 1.0, 0.0);
     float facing = dot(normalWorld, light);
     bool below = abs(facing) > 0.01
         && sign(facing) != sign(dot(normalWorld, centroidWorld - cameraPosition));
-    // The unlit side always lies in its own shadow, and edge-on faces flicker.
-    shadowable = !below && abs(facing) >= 0.05 && mode < 2.5 ? 1.0 : 0.0;
+    // Edge-on faces flicker. Faces seen from below still receive shadows: the deck shadows a halfpipe's lip.
+    shadowable = abs(facing) >= 0.05 && mode < 2.5 ? 1.0 : 0.0;
 
     float3 a = mul(float4(edge0.xyz, 0), world).xyz;
     float3 b = mul(float4(edge1.xyz, 0), world).xyz;
@@ -235,7 +235,9 @@ void VS_ApplyFog(
 	color = color * float3(f, f, f) + FogColor * float3(1.0 - f, 1.0 - f, 1.0 - f);
 }
 
+#ifndef MESH_PASS_UNIFORMS
 float4x4 LightViewProj0;
+#endif
 #if SM6
 Texture2D ShadowMap0 : register(t0);
 SamplerState ShadowMapSampler0 : register(s0);
@@ -251,7 +253,9 @@ sampler ShadowMapSampler0 = sampler_state
     AddressV = Clamp;
 };
 #endif
+#ifndef MESH_PASS_UNIFORMS
 float4x4 LightViewProj1;
+#endif
 #if SM6
 Texture2D ShadowMap1 : register(t1);
 SamplerState ShadowMapSampler1 : register(s1);
@@ -267,7 +271,9 @@ sampler ShadowMapSampler1 = sampler_state
     AddressV = Clamp;
 };
 #endif
+#ifndef MESH_PASS_UNIFORMS
 float4x4 LightViewProj2;
+#endif
 #if SM6
 Texture2D ShadowMap2 : register(t2);
 SamplerState ShadowMapSampler2 : register(s2);
@@ -291,9 +297,11 @@ sampler ShadowMapSampler2 = sampler_state
 // acne disappears, no further.
 // NOTE: if DepthBias is also set from host/C# code, that value overrides this
 // default — lower it there too.
+#ifndef MESH_PASS_UNIFORMS
 float DepthBias = 0.0005f;
 float NumCascades = 3;
 float3 LightDirection;
+#endif
 
 float CascadeShadow(
     float4 worldPos,
@@ -327,7 +335,7 @@ float CascadeShadow(
 
 float PS_ShadowAmount(float4 worldPos, float3 faceNormal)
 {
-    if (NumCascades < 1 || abs(dot(faceNormal, LightDirection)) < 0.05)
+    if (NumCascades < 1 || abs(dot(faceNormal, float3(0.0, 1.0, 0.0))) < 0.05)
         return 0.0;
 
     // All cascades share the depth axis. Take derivatives before splitting at their edges.

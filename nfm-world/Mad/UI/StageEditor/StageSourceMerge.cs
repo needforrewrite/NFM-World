@@ -170,7 +170,7 @@ internal static class StageSourceMerge
         {
             "set" or "fset" or "chk" or "fchk" or "fix" or "pile" or "model" or "modeloffset" or "swapRotY"
                 or "reverseChkY" or "#editor_group" or "#editor_ungrouped" => Layout,
-            "maxr" or "maxl" or "maxt" or "maxb" => "walls",
+            "wallmodel" or "maxr" or "maxl" or "maxt" or "maxb" => "walls",
             "xstart" or "ystart" or "zstart" or "xzstart" or "xystart" or "zystart" or "angle" or "startheight" => "starts",
             "distfog" => "fadefrom",
             "disableArrow" => "noarrow",

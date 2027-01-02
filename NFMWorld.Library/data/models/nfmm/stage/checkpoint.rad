@@ -14,41 +14,41 @@ atp(0,0)
 <track>
 zy(90)
 radx(120)
-radz(200)
+radz(100)
 rady(400)
 tx(-820)
 ty(-350)
-tz(0)
+tz(-100)
 </track>
 
 <track>
 zy(-90)
 radx(120)
-radz(200)
+radz(100)
 rady(400)
 tx(-820)
 ty(-350)
-tz(0)
+tz(100)
 </track>
 
 <track>
 zy(90)
 radx(120)
-radz(200)
+radz(97)
 rady(400)
 tx(820)
 ty(-350)
-tz(0)
+tz(-100)
 </track>
 
 <track>
 zy(-90)
 radx(120)
-radz(200)
+radz(103)
 rady(400)
 tx(820)
 ty(-350)
-tz(0)
+tz(100)
 </track>
 
 // new, tops
@@ -56,20 +56,20 @@ tz(0)
 <track>
 zy(-90)
 radx(570)
-radz(200)
+radz(100)
 rady(70)
 tx(0)
-tz(0)
+tz(100)
 ty(-910)
 </track>
 
 <track>
 zy(90)
 radx(570)
-radz(200)
+radz(100)
 rady(70)
 tx(0)
-tz(0)
+tz(-100)
 ty(-910)
 </track>
 
@@ -98,7 +98,8 @@ p(-600,-800,-67)
 
 <p>
 c(37,37,218)
-decal(-1)
+
+decal(-1)
 p(940,0,0)
 p(740,0,-67)
 p(600,-800,-67)

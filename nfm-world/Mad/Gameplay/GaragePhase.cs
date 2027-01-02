@@ -94,7 +94,7 @@ public class GaragePhase : BaseStageRenderingPhase
         _garage.Enter();
         PositionPreviewCar();
 
-        if (_garage.CurrentCar is { } car && !_cameraInitialized)
+        if (_garage.PreviewCar is { } car && !_cameraInitialized)
         {
             _cameraDirector.ShowCar(
                 Camera,
@@ -103,7 +103,8 @@ public class GaragePhase : BaseStageRenderingPhase
                 true,
                 1,
                 garageFraming: PreviewFraming,
-                garageVerticalFraming: PreviewVerticalFraming
+                garageVerticalFraming: PreviewVerticalFraming,
+                fitBesidePanels: UiState.Garage.Page.Value == GaragePage.Colors
             );
             _cameraInitialized = true;
         }
@@ -113,9 +114,10 @@ public class GaragePhase : BaseStageRenderingPhase
 
     public override void GameTick()
     {
+        _garage.TickInspection();
         _garageCamera.Tick(1f / Physics.TargetTps);
         PositionPreviewCar();
-        if (_garage.CurrentCar is { } car)
+        if (_garage.PreviewCar is { } car)
             _cameraDirector.ShowCar(
                 Camera,
                 car,
@@ -124,7 +126,9 @@ public class GaragePhase : BaseStageRenderingPhase
                 garageAngle: _garageCamera.Angle,
                 garageHeight: _garageCamera.Height,
                 garageFraming: PreviewFraming,
-                garageVerticalFraming: PreviewVerticalFraming
+                garageVerticalFraming: PreviewVerticalFraming,
+                zoom: UiState.Garage.InspectionZoom.Value,
+                fitBesidePanels: UiState.Garage.Page.Value == GaragePage.Colors
             );
         base.GameTick();
     }
@@ -135,7 +139,7 @@ public class GaragePhase : BaseStageRenderingPhase
 
     private void PositionPreviewCar()
     {
-        if (!_quickSelect || _garage.CurrentCar is not { } car || CurrentStage is null)
+        if (!_quickSelect || _garage.PreviewCar is not { } car || CurrentStage is null)
             return;
         car.KeepAt(CurrentStage.Backend.GetStartTransform(0, 1));
     }
@@ -191,7 +195,8 @@ public class GaragePhase : BaseStageRenderingPhase
 
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
-        base.Render(cb, alpha);
+        if (!_garage.InventoryCoversScene)
+            base.Render(cb, alpha);
 
         // One card image per frame, into an offscreen target; the backbuffer is restored.
         _garage.RenderThumbnails(cb);

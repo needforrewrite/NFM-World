@@ -242,7 +242,8 @@ public static class MainMenuView
         },
         (item.Enabled ? "Main menu item " : "Main menu unavailable ") + item.Label,
         !item.Enabled,
-        item.Enabled ? null : Sx.Text(style: () => Signs.Label(17, Theme.Warning, 1.5f), text: () => "SOON")
+        !item.Enabled ? Sx.Text(style: () => Signs.Label(17, Theme.Warning, 1.5f), text: () => "SOON")
+            : item.Label == "GARAGE" ? GarageView.NewItemBadge() : null
     );
 
     private static MenuPage BuildPlayMenu(Actions actions) => new(

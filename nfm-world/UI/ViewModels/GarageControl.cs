@@ -67,6 +67,7 @@ public sealed class GarageControl
 
     /// <summary>Progress towards an achievement, 0 to 1.</summary>
     public float Progress { get; init; } = 1;
+    public DateTimeOffset? UnlockedAt { get; init; }
 
     /// <summary>Left (-1) / right (+1).</summary>
     public Action<int>? Adjust { get; init; }

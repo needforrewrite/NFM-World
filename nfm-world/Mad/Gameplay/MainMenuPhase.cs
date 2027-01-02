@@ -258,23 +258,43 @@ public class MainMenuPhase : BaseStageRenderingPhase
         };
         CarsInRace.Add(_menuCar);
         PlaceMenuCar();
-        _ = PrepareMenuWheelsAsync(_menuCar);
+        _ = PrepareMenuCosmeticsAsync(_menuCar);
     }
 
-    private async Task PrepareMenuWheelsAsync(BackendCar car)
+    private async Task PrepareMenuCosmeticsAsync(BackendCar car)
     {
-        if (car.Cosmetics.WheelAsset is not { } asset || ContentCache.IsPrepared(asset))
+        var wheel = car.Cosmetics.WheelAsset;
+        var wheelPending = wheel is not null && !ContentCache.IsPrepared(wheel);
+        var skin = car.Cosmetics.Skin;
+        var skinPending = skin is not null && CarSkins.IsArchiveSkin(skin) && !ContentCache.IsPrepared(skin);
+
+        if (!wheelPending && !skinPending)
             return;
 
-        await WheelPrefetch.PrepareAsync([car.Cosmetics]);
+        await Task.WhenAll(
+            WheelPrefetch.PrepareAsync([car.Cosmetics]),
+            SkinPrefetch.PrepareAsync([car.Cosmetics])
+        );
         await LoadingWork.NextFrame;
 
-        // An open garage prepares the wheels of the car it shows.
-        if (_menuCar != car || _garage is not null || !ContentCache.IsPrepared(asset))
+        // An open garage prepares the car it shows.
+        if (_menuCar != car || _garage is not null)
             return;
 
-        CarPaint.Apply(car.Rad, car.Rad.FileName);
-        CurrentStage?.GetCarVisual(car).RebuildWheels();
+        if (skinPending && skin is not null && ContentCache.IsPrepared(skin))
+        {
+            SetupMenuCar();
+            if (_menuCar is not null)
+                _cameraDirector.ShowCar(Camera, _menuCar, _menuTime, true);
+
+            return;
+        }
+
+        if (wheelPending && wheel is not null && ContentCache.IsPrepared(wheel))
+        {
+            CarPaint.Apply(car.Rad, car.Rad.FileName);
+            CurrentStage?.GetCarVisual(car).RebuildWheels();
+        }
     }
 
     private void OnInventoryChanged()
@@ -364,7 +384,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         base.Dispose(disposing);
     }
 
-    private void OnActiveAccountChanged(Account? account)
+    private static void OnActiveAccountChanged(Account? account)
     {
         UiState.MainMenu.Set(account?.Username, account != null);
     }
@@ -405,7 +425,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         );
     }
 
-    private void OnMultiplayerClicked()
+    private static void OnMultiplayerClicked()
     {
         if (!LobbyConnection.TryOpen(out var error))
         {
@@ -413,7 +433,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         }
     }
 
-    private void OnFreePlayClicked()
+    private static void OnFreePlayClicked()
     {
         StageSelectPhase ssp;
 
@@ -538,7 +558,7 @@ public class MainMenuPhase : BaseStageRenderingPhase
         }
     }
 
-    private void OnTTClicked()
+    private static void OnTTClicked()
     {
         try
         {
@@ -661,7 +681,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
             if (_garage != null)
                 _garageCamera.Tick(seconds);
             _garageBlend = Math.Clamp(_garageBlend + (_garage != null ? seconds : -seconds) / 1.1f, 0, 1);
-            _menuCar = _garage?.CurrentCar ?? _menuCar;
+            _garage?.TickInspection();
+            _menuCar = _garage?.PreviewCar ?? _menuCar;
             PlaceMenuCar();
 
             if (_menuCar != null)
@@ -673,11 +694,13 @@ public class MainMenuPhase : BaseStageRenderingPhase
                     garageBlend: Smooth(_garageBlend),
                     garageAngle: _garageCamera.Angle,
                     garageHeight: _garageCamera.Height,
-                    garageFraming: MenuCameraDirector.GarageFraming + _garageCamera.PanelShift
+                    garageFraming: MenuCameraDirector.GarageFraming + _garageCamera.PanelShift,
+                    zoom: _garage != null ? UiState.Garage.InspectionZoom.Value : 1f,
+                    fitBesidePanels: _garage != null && UiState.Garage.Page.Value == GaragePage.Colors
                 );
-                _settingsCamera.Update(Camera, _menuCar, NFMWorld.UI.Components.SettingsView.CameraPreviewActive);
+                _settingsCamera.Update(Camera, _menuCar, SettingsView.CameraPreviewActive);
 
-                if (NFMWorld.UI.Components.SettingsView.MenuHudPreviewData is { } preview)
+                if (SettingsView.MenuHudPreviewData is { } preview)
                 {
                     preview.Power.Value = (float)_menuCar.CarPhysics.Power / 100f;
                     preview.Damage.Value = _menuCar.Stats.Maxmag > 0
@@ -833,7 +856,8 @@ public class MainMenuPhase : BaseStageRenderingPhase
 
     public override void Render(NFMWorld.Graphics.ICommandBuffer cb, float alpha)
     {
-        base.Render(cb, alpha);
+        if (_garage?.InventoryCoversScene != true)
+            base.Render(cb, alpha);
 
         // The garage is inline here, so its card images are baked from the menu's frame.
         if (_garage != null)

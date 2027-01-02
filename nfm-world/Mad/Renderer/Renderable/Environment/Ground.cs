@@ -47,6 +47,13 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     internal float WaterDepthBase { get; }
 
     internal bool Sculpted { get; }
+
+    /// <summary>
+    /// Whether this is one endless level plane. The stencil buffer then lets each pixel be shaded once: solid meshes
+    /// are drawn first, then the ground polys, and the plane fills in what they left.
+    /// </summary>
+    internal bool IsFlat => !Sculpted && !OceanOnly && !_waterY.HasValue && Regions == null && LandBounds == default;
+
     private readonly int? _waterY;
     private readonly StageLoader? _stage;
     private readonly StageTerrain? _paint;
@@ -233,7 +240,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
     }
 
     private bool IsVisible(Camera camera) =>
-        _islandSphere.Radius > 0f && camera.Frustum.Intersects(_islandSphere);
+        _islandSphere.Radius > 0f && camera.Frustum.Intersects(in _islandSphere);
 
     internal static Prepared Prepare(
         int groundHeight,
@@ -279,7 +286,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
         if (!child && stage is { IslandCount: > 0 })
         {
-            prepared.Regions = Enumerable.Range(0, stage.IslandCount).Select(stage.IslandAt).ToArray();
+            prepared.Regions = [.. Enumerable.Range(0, stage.IslandCount).Select(stage.IslandAt)];
             bounds = prepared.Regions[0];
             foreach (var region in prepared.Regions)
                 prepared.Additional.Add(
@@ -383,13 +390,13 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
             PositionColorVertex Shore(Vector3 p)
             {
-                byte sand = shore.SandWeight(p);
+                byte sand2 = shore.SandWeight(p);
                 foreach (var other in shores)
-                    sand = Math.Min(sand, other.SandWeight(p));
+                    sand2 = Math.Min(sand2, other.SandWeight(p));
                 if (paint != null)
-                    sand = paint.PaintAlpha(p, sand);
+                    sand2 = paint.PaintAlpha(p, sand2);
 
-                return new(p, color with { A = sand });
+                return new(p, color with { A = sand2 });
             }
 
             foreach (var (a, b, c, d) in shore.Quads(stage, seabedFloor))
@@ -417,11 +424,11 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
                 for (int i = 1; i <= count; i++)
                 {
-                    var b = Vector3.Lerp(start, end, (float)i / count);
-                    b.Y = terrain.SurfaceY(b.X, b.Z);
-                    float floor = seabedFloor ?? Math.Max(sea + 500, Math.Max(a.Y, b.Y));
-                    Quad(a, b, a with { Y = floor }, b with { Y = floor }, new Color(0.76f, 0.53f, 0.28f, 1f));
-                    a = b;
+                    var b2 = Vector3.Lerp(start, end, (float)i / count);
+                    b2.Y = terrain.SurfaceY(b2.X, b2.Z);
+                    float floor = seabedFloor ?? Math.Max(sea + 500, Math.Max(a.Y, b2.Y));
+                    Quad(a, b2, a with { Y = floor }, b2 with { Y = floor }, new Color(0.76f, 0.53f, 0.28f, 1f));
+                    a = b2;
                 }
             }
 
@@ -479,7 +486,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
         prepared.SeabedTriangles = data.Count / 3 - seaEnd;
         prepared.HasLake = hasLake;
-        prepared.Vertices = data.ToArray();
+        prepared.Vertices = [.. data];
 
         return prepared;
     }
@@ -496,7 +503,12 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
 
         if (!Sculpted && !OceanOnly && Regions == null)
             queue.GroundHeight = _groundHeight;
-        queue.AddImmediate(SortKey.Create(RenderBucket.Ground), this);
+        queue.AddImmediate(
+            IsFlat
+                ? SortKey.Create(RenderBucket.GroundPolys, SortKey.GroundPlane)
+                : SortKey.Create(RenderBucket.Ground),
+            this
+        );
         if (_transparentWater)
             queue.AddImmediate(SortKey.Create(RenderBucket.Water), _waterElement);
     }
@@ -515,9 +527,38 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
         return Math.Clamp(1f - transparency, 0.03f, 1f);
     }
 
+    /// <summary>Binds everything a flat ground draw needs except its buffers.</summary>
+    internal static void BindFlat(ICommandBuffer cb, Camera camera, Lighting? lighting, bool orthographic, bool polys)
+    {
+        var p = Effects.GroundFlatParameters;
+        cb.SetPipeline(polys ? Effects.GroundFlatPolyPipeline : Effects.GroundFlatPipeline);
+        p.WorldView.SetValue(cb, camera.ViewMatrix);
+        p.WorldViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
+        p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
+        p.FogDistance.SetValue(cb, World.FadeFrom);
+        p.FogLogDensity.SetValue(cb, World.FogLogDensity);
+        p.Tint.SetValue(cb, World.GroundPulseTint);
+        p.Orthographic.SetValue(cb, orthographic ? 1f : 0f);
+        // See MeshPass.Write.
+        p.DepthBias.SetValue(cb, 0.00005f);
+        lighting?.SetShadowMapParameters(cb, Effects.GroundFlatShadowMapParameters);
+    }
+
     public void Render(ICommandBuffer cb, Camera camera, Lighting? lighting)
     {
         var visible = IsVisible(camera);
+
+        if (IsFlat)
+        {
+            if (!visible || _landTriangles == 0)
+                return;
+
+            BindFlat(cb, camera, lighting, camera is OrthoCamera, polys: false);
+            cb.SetVertexBuffer(0, _vertexBuffer, PositionColorVertex.Stride);
+            cb.Draw(startVertex: 0, primitiveCount: _landTriangles);
+
+            return;
+        }
 
         if (_transparentWater)
         {
@@ -732,7 +773,7 @@ public class Ground : Transform, IRenderable, IImmediateRenderElement, IDisposab
                 island.RenderWater(cb, camera, lighting);
     }
 
-    private void ReleaseUnmanagedResources()
+    private static void ReleaseUnmanagedResources()
     {
     }
 

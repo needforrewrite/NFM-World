@@ -203,6 +203,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             // after the SPIR-V id rather than the resource, so the same names would not be findable
             // by glGetUniformLocation. See the method.
             NameCombinedSamplers(glslEsCompiler, context);
+            DropUnusedVariables(glslEsCompiler, context);
             var glslEs = Compile(glslEsCompiler, context, "GLSL(ES)");
 
             // A fourth GLSL pass, for a core-profile desktop GL context at the lowest version that
@@ -245,12 +246,12 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             Check(_cross.CompilerBuildCombinedImageSamplers(glsl330Compiler), context, "build combined samplers (330)");
             HarmonizeVaryingNames(glsl330Compiler, model);
             NameCombinedSamplers(glsl330Compiler, context);
+            DropUnusedVariables(glsl330Compiler, context);
             var glsl330 = Compile(glsl330Compiler, context, "GLSL(330)");
 
             Resources* resources = null;
-            StageReflection reflection;
             Check(_cross.CompilerCreateShaderResources(glslCompiler, &resources), context, "shader resources");
-            reflection = ReflectStage(glslCompiler, resources, stage, entryPoint);
+            StageReflection reflection = ReflectStage(glslCompiler, resources, stage, entryPoint);
 
             var mslCompiler = MakeCompiler(
                 context,
@@ -406,7 +407,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
 
             if (uncovered.Count > 0)
                 throw new InvalidOperationException(
-                    $"The vertex shader declares semantics at locations "
+                    "The vertex shader declares semantics at locations "
                     + $"[{string.Join(", ", declaredInputs.Select((d, i) => i))}] but the SPIR-V has "
                     + $"inputs at [{string.Join(", ", uncovered.Select(u => u.Location))}] "
                     + $"({string.Join(", ", uncovered.Select(u => u.Name))}) that no declared parameter "
@@ -494,7 +495,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.ResourcesGetResourceListForType(resources, varyings, &list, &count), null, "varyings");
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             var id = list[i].Id;
 
@@ -541,7 +542,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.CompilerGetCombinedImageSamplers(compiler, &samplers, &count), context, "combined samplers");
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             // Each pair knows the image and sampler it was built from. The image carries the
             // binding the reflection reports as the texture's slot, so naming the pair after the
@@ -566,7 +567,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.StageInput, &list, &count), null, "stage inputs");
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             var id = list[i].Id;
             var type = _cross.CompilerGetTypeHandle(compiler, list[i].TypeId);
@@ -601,7 +602,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         UIntPtr count = 0;
         Check(_cross.CompilerGetEntryPoints(compiler, &entries, &count), null, "get entry points");
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             var name = Marshal.PtrToStringUTF8((nint)entries[i].Name);
 
@@ -634,7 +635,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
 
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.StageInput, &list, &count), null, "stage inputs");
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             var id = list[i].Id;
             var name = _cross.CompilerGetNameS(compiler, id) ?? $"input{i}";
@@ -653,7 +654,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         var textures = new List<TextureBinding>();
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.SeparateImage, &list, &count), null, "textures");
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             var id = list[i].Id;
             var name = _cross.CompilerGetNameS(compiler, id) ?? $"tex{i}";
@@ -664,7 +665,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
         var samplers = new List<SamplerBinding>();
         Check(_cross.ResourcesGetResourceListForType(resources, ResourceType.SeparateSamplers, &list, &count), null, "samplers");
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             var id = list[i].Id;
             var name = _cross.CompilerGetNameS(compiler, id) ?? $"smp{i}";
@@ -678,8 +679,9 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             null,
             "uniform buffers"
         );
+        var used = UsedUniformBlocks(compiler);
 
-        for (nuint i = 0; i < (nuint)count; i++)
+        for (nuint i = 0; i < count; i++)
         {
             // For a uniform buffer, BaseTypeId is the block's struct type (the thing with
             // the members) and Id is the variable that carries the Binding decoration.
@@ -688,7 +690,7 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
                        ?? _cross.CompilerGetNameS(compiler, id)
                        ?? $"ub{i}";
             var binding = _cross.CompilerGetDecoration(compiler, id, Decoration.Binding);
-            blocks.Add(ReflectBlock(compiler, id, list[i].BaseTypeId, binding, name));
+            blocks.Add(ReflectBlock(compiler, id, list[i].BaseTypeId, binding, name) with { IsUsed = used.Contains(id) });
         }
 
         return new StageReflection(stage, entryPoint, inputs, blocks)
@@ -696,6 +698,42 @@ public sealed unsafe class SpirvCrossReflector : IDisposable
             Textures = textures,
             Samplers = samplers,
         };
+    }
+
+    /// <summary>
+    /// Leaves out what the entry point never reads, as the other backends do. A std140 block counts as active just by
+    /// being declared, and WebGL2 refuses every draw of a program whose active block has no buffer behind it.
+    /// </summary>
+    private void DropUnusedVariables(Compiler* compiler, Context* context)
+    {
+        Set* active = null;
+        Check(_cross.CompilerGetActiveInterfaceVariables(compiler, &active), context, "active variables");
+        Check(_cross.CompilerSetEnabledInterfaceVariables(compiler, active), context, "enable active variables");
+    }
+
+    private HashSet<uint> UsedUniformBlocks(Compiler* compiler)
+    {
+        Set* active = null;
+        Check(_cross.CompilerGetActiveInterfaceVariables(compiler, &active), null, "active variables");
+        Resources* resources = null;
+        Check(
+            _cross.CompilerCreateShaderResourcesForActiveVariables(compiler, &resources, active),
+            null,
+            "active shader resources"
+        );
+        ReflectedResource* list = null;
+        UIntPtr count = 0;
+        Check(
+            _cross.ResourcesGetResourceListForType(resources, ResourceType.UniformBuffer, &list, &count),
+            null,
+            "active uniform buffers"
+        );
+
+        var used = new HashSet<uint>();
+        for (nuint i = 0; i < count; i++)
+            used.Add(list[i].Id);
+
+        return used;
     }
 
     private UniformBlock ReflectBlock(Compiler* compiler, uint id, uint structTypeId, uint binding, string name)

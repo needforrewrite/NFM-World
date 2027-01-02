@@ -167,7 +167,12 @@ internal sealed unsafe class WebGpuTexture : ITexture
             // for its attachment and resolves it when the pass ends.
             var view = View;
             View = null;
-            _device.DeferDestroy(() => _device.Api.TextureViewRelease(view));
+            _device.DeferDestroy(() =>
+                {
+                    _device.Api.TextureViewRelease(view);
+                    _device.ReleasedResources++;
+                }
+            );
         }
 
         if (Handle is null)
@@ -226,6 +231,7 @@ internal sealed unsafe class WebGpuSampler : ISampler
             return;
 
         _device.Api.SamplerRelease(Handle);
+        _device.ReleasedResources++;
         Handle = null;
     }
 }

@@ -82,11 +82,26 @@ public class Scene : IDisposable
             GameSparker.Game.SetFullScreenScissor(cb);
         }
 
+        // All stencil bits set: nothing covers the ground or sky yet (see Effects.GroundVisible).
         if (clearRenderBuffer)
+        {
+            // The sky draws last and only over uncovered pixels, so the background has to be cleared to its colour
+            // here (it used to clear the target itself, which would wipe the scene once drawn last).
+            var sky = false;
+
+            foreach (var obj in Objects)
+                sky |= obj is ClientStageRenderer { sky: not null };
+
+            var background = sky
+                ? Sky.BackgroundColor
+                : new Vector3(Color.CornflowerBlue.R, Color.CornflowerBlue.G, Color.CornflowerBlue.B) / 255f;
+
             cb.Clear(
-                ClearOptions.Color | ClearOptions.Depth,
-                new ColorRgba(Color.CornflowerBlue.R / 255f, Color.CornflowerBlue.G / 255f, Color.CornflowerBlue.B / 255f)
+                ClearOptions.Color | ClearOptions.Depth | ClearOptions.Stencil,
+                new ColorRgba(background.X, background.Y, background.Z),
+                stencil: 0xFF
             );
+        }
 
         // TODO(Milestone 5 Stage B follow-up): the old code force-set all 16 sampler slots to
         // PointClamp here as a scene-wide default. ICommandBuffer has no equivalent global

@@ -12,16 +12,6 @@ public static class CosmeticInventory
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     public const int SupporterCodeLength = 10;
 
-    public static int DuplicatePoints(ItemRarity rarity) => rarity switch
-    {
-        ItemRarity.Common => 10,
-        ItemRarity.Uncommon => 25,
-        ItemRarity.Rare => 60,
-        _ => 150
-    };
-
-    public static int Price(ItemRarity rarity) => DuplicatePoints(rarity) * 10;
-
     /// <summary>True when the user did not already own the item.</summary>
     public static async Task<bool> GrantAsync(
         ArchiveDbContext db,
@@ -30,15 +20,22 @@ public static class CosmeticInventory
         CosmeticSource source,
         CancellationToken ct,
         bool seen = false
-    ) => await db.Database.ExecuteSqlAsync(
-        $"""
-         INSERT INTO "InventoryItems" ("UserId", "ItemId", "Source", "GrantedAt", "Seen")
-         VALUES ({userId}, {itemId}, {source.ToString()}, {DateTimeOffset.UtcNow}, {seen})
-         ON CONFLICT ("UserId", "ItemId") DO NOTHING
-         """,
-        ct
     )
-         > 0;
+    {
+        var inserted = await db.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO "InventoryItems" ("UserId", "ItemId", "Source", "GrantedAt", "Seen")
+             VALUES ({userId}, {itemId}, {source.ToString()}, {DateTimeOffset.UtcNow}, {seen})
+             ON CONFLICT ("UserId", "ItemId") DO NOTHING
+             """,
+            ct
+        )
+                       > 0;
+        if (inserted && !seen)
+            InventoryChanges.Signal(userId);
+
+        return inserted;
+    }
 
     public static async Task<CosmeticAccount> AccountAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
@@ -61,11 +58,11 @@ public static class CosmeticInventory
     }
 
     /// <summary>Supporters also receive donator items added after their donation.</summary>
-    private static Task SyncSupporterAsync(ArchiveDbContext db, int userId, CancellationToken ct)
+    private static async Task SyncSupporterAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
         var source = nameof(CosmeticSource.Donator);
 
-        return db.Database.ExecuteSqlAsync(
+        var inserted = await db.Database.ExecuteSqlAsync(
             $"""
              INSERT INTO "InventoryItems" ("UserId", "ItemId", "Source", "GrantedAt", "Seen")
              SELECT {userId}, "Id", {source}, {DateTimeOffset.UtcNow}, 0 FROM "CosmeticItems"
@@ -74,6 +71,8 @@ public static class CosmeticInventory
              """,
             ct
         );
+        if (inserted > 0)
+            InventoryChanges.Signal(userId);
     }
 
     public static async Task MakeSupporterAsync(ArchiveDbContext db, int userId, CancellationToken ct)
@@ -85,7 +84,11 @@ public static class CosmeticInventory
     }
 
     public static async Task<CosmeticItem[]> OwnedAsync(ArchiveDbContext db, int userId, CancellationToken ct)
-        => (await EntriesAsync(db, userId, ct)).Select(entry => entry.Item.ToItem()).ToArray();
+    {
+        var tiers = await db.RaritiesAsync(ct);
+
+        return [.. (await EntriesAsync(db, userId, ct)).Select(entry => entry.Item.ToItem(tiers))];
+    }
 
     private static async Task<List<InventoryEntry>> EntriesAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
@@ -128,6 +131,7 @@ public static class CosmeticInventory
 
     public static async Task<AchievementsResponse> AchievementsAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
+        var tiers = await db.RaritiesAsync(ct);
         var rows = await db.CosmeticItems.AsNoTracking()
             .Where(i => i.Enabled && i.Source == CosmeticSource.Achievement)
             .OrderBy(i => i.Id)
@@ -136,7 +140,8 @@ public static class CosmeticInventory
                     Item = i,
                     Progress = db.UserStats.Where(s => s.UserId == userId && s.Key == i.AchievementStat)
                         .Select(s => s.Value).FirstOrDefault(),
-                    Owned = db.InventoryItems.Any(e => e.UserId == userId && e.ItemId == i.Id)
+                    UnlockedAt = db.InventoryItems.Where(e => e.UserId == userId && e.ItemId == i.Id)
+                        .Select(e => (DateTimeOffset?)e.GrantedAt).FirstOrDefault()
                 }
             )
             .ToListAsync(ct);
@@ -144,12 +149,13 @@ public static class CosmeticInventory
         return new AchievementsResponse(
             [
                 .. rows.Select(row => new AchievementEntry(
-                        row.Item.ToItem(),
+                        row.Item.ToItem(tiers),
                         row.Item.AchievementName ?? row.Item.Name,
                         AchievementStats.Goal(row.Item.AchievementStat, row.Item.AchievementThreshold),
                         Math.Min(row.Progress, row.Item.AchievementThreshold),
                         row.Item.AchievementThreshold,
-                        row.Owned
+                        row.UnlockedAt.HasValue,
+                        row.UnlockedAt
                     )
                 )
             ]
@@ -159,6 +165,7 @@ public static class CosmeticInventory
     public static async Task<InventoryResponse> ResponseAsync(ArchiveDbContext db, int userId, CancellationToken ct)
     {
         var account = await AccountAsync(db, userId, ct);
+        var tiers = await db.RaritiesAsync(ct);
         var entries = await EntriesAsync(db, userId, ct);
         var duplicate = await db.DropLog.AsNoTracking()
             .Where(d => d.UserId == userId && d.Duplicate)
@@ -167,12 +174,12 @@ public static class CosmeticInventory
             .FirstOrDefaultAsync(ct);
 
         return new InventoryResponse(
-            [.. entries.Select(entry => entry.Item.ToItem())],
+            [.. entries.Select(entry => entry.Item.ToItem(tiers))],
             account.MadnessPoints,
             account.Supporter,
             account.SupporterCode,
             [.. entries.Select(Owned)],
-            duplicate is null ? null : new DuplicateDrop(duplicate.Item.ToItem(), duplicate.Points)
+            duplicate is null ? null : new DuplicateDrop(duplicate.Item.ToItem(tiers), duplicate.Points)
         );
     }
 }

@@ -7,11 +7,9 @@
   "steps": [
     { "action": "click", "target": "Garage home INVENTORY" },
     { "action": "frames", "value": 50, "capture": "all" },
-    { "action": "assert-size", "target": "Garage menu", "width": 460 },
-    { "action": "assert-vertical-scroll", "target": "Garage inventory list" },
+    { "action": "assert-size", "target": "Garage menu", "width": 1232 },
     { "action": "assert-no-horizontal-scroll", "target": "Garage inventory list" },
     { "action": "hover", "target": "Garage cosmetic Item 7", "capture": "hover" },
-    { "action": "scroll", "target": "Garage inventory list", "delta": -2000, "capture": "all-end" },
     { "action": "click", "target": "Garage inventory tab Paint", "capture": "finish" },
     { "action": "assert-count", "prefix": "Garage cosmetic Paint", "count": 0 },
     { "action": "click", "target": "Garage inventory tab Wheels", "capture": "wheels" },
@@ -24,7 +22,6 @@
     { "action": "click", "target": "Garage home SHOP", "capture": "shop" },
     { "action": "assert-count", "prefix": "Garage inventory tab", "count": 0 },
     { "action": "assert-visible", "target": "Garage shop header" },
-    { "action": "scroll", "target": "Garage inventory list", "delta": -2000 },
     { "action": "hover", "target": "Garage cosmetic Item 13", "capture": "shop-donator" },
     { "action": "click", "target": "Garage back link", "capture": "back-home" },
     { "action": "assert-visible", "target": "Garage home INVENTORY" }

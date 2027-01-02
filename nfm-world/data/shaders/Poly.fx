@@ -7,26 +7,13 @@
 	#define PS_SHADERMODEL ps_3_0
 #endif
 
+#include "./MeshPass.fxh"
 #include "./Mad.fxh"
 
-float4x4 View;
-float4x4 Projection;
-float4x4 ViewProj;
-float3 SnapColor;
 bool IsFullbright;
 bool UseBaseColor;
 bool StageSpeedColors;
 float3 BaseColor;
-// Fake reflection: the sky/ground colours a shiny poly's reflected view ray is tinted by.
-float3 SkyColor;
-float3 GroundColor;
-float3 FogColor;
-float FogDistance;
-// log2 of the normalized fog density (see VS_ApplyFog). The log2 is folded on the CPU so the
-// pixel shader pays one exp2 per pixel instead of a log2 + exp2 pair.
-float FogLogDensity;
-float2 EnvironmentLight;
-float3 CameraPosition;
 float Alpha;
 
 
@@ -164,7 +151,7 @@ VertexShaderOutput MainVS(
     output.Lit = (!StageSpeedColors && !IsFullbright && !isFullbright) ? 1.0f : 0.0f;
     float shadowable;
     output.Diffuse = PolygonShade(input.ShadeEdge0, input.ShadeEdge1, world, centroidWorld, output.NormalWorld,
-        LightDirection, CameraPosition, EnvironmentLight, shadowable);
+        CameraPosition, EnvironmentLight, shadowable);
     output.GetsShadowed *= shadowable;
     output.Shiny = input.Shiny;
 

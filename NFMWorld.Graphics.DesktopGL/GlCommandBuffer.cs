@@ -9,9 +9,7 @@
 // buffer has to keep the block's bytes on the CPU, let SetUniform poke at them, and upload the
 // whole block before a draw. That is the same model sokol's backend uses, and for the same reason.
 
-using System.Numerics;
-using System.Runtime.InteropServices;
-using Maxine.Extensions.Mathematics;
+using NFMWorld.Shaders;
 using Silk.NET.OpenGL;
 
 namespace NFMWorld.Graphics.DesktopGL;
@@ -31,6 +29,11 @@ internal sealed class GlCommandBuffer : ICommandBuffer
 
     /// <summary>The UBO the block is uploaded through, created lazily on the first draw.</summary>
     private uint _uniformBuffer;
+
+    // The pass block keeps its values across pipelines, unlike the draw block.
+    private byte[] _passUniforms = [];
+    private bool _passDirty;
+    private uint _passBuffer;
 
     /// <summary>The width/height of the current target, needed to flip Y for the viewport and scissor.</summary>
     private int _targetHeight;
@@ -103,6 +106,12 @@ internal sealed class GlCommandBuffer : ICommandBuffer
             _delete?.Invoke(GlObjectKind.Buffer, _uniformBuffer);
             _uniformBuffer = 0;
         }
+
+        if (_passBuffer != 0)
+        {
+            _delete?.Invoke(GlObjectKind.Buffer, _passBuffer);
+            _passBuffer = 0;
+        }
     }
 
     /// <summary>
@@ -122,9 +131,17 @@ internal sealed class GlCommandBuffer : ICommandBuffer
         // the early-out below would otherwise open: a caller may write a uniform *after* re-binding
         // the same pipeline, and that write has to land in the size that pipeline's block actually
         // is. The comparison is a length check, so the steady-state cost is that and nothing else.
-        var size = ComputeBlockSize(glPipeline);
+        var size = glPipeline.DrawUniforms.Size;
         if (_uniforms.Length != size)
             _uniforms = new byte[size];
+
+        var passSize = glPipeline.PassUniforms.Size;
+
+        if (passSize != 0 && _passUniforms.Length != passSize)
+        {
+            _passUniforms = new byte[passSize];
+            _passDirty = true;
+        }
 
         // Rebinding the pipeline that is already applied is a no-op - the early-out the two D3D11
         // backends have had all along (FNA3DCommandBuffer and SokolCommandBuffer each open with a
@@ -187,106 +204,26 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     }
 
     /// <summary>
-    /// The uniform block's size: the highest offset+size any reflected uniform reaches, rounded up
-    /// to 16 bytes.
-    ///
-    /// The 16-byte rounding is not cosmetic - it matches the constant-buffer alignment D3D11
-    /// requires and that the generated reflection was laid out against, and a UBO bound with a size
-    /// that is not a multiple of 16 is rejected on some drivers. The driver's own size is checked
-    /// against this in the smoke test; see <see cref="GlShaderProgram.UniformBlock"/>.
-    /// </summary>
-    private static int ComputeBlockSize(GlPipelineState pipeline)
-    {
-        var end = 0;
-        foreach (var uniform in pipeline.Reflection.Uniforms)
-            end = Math.Max(end, uniform.Offset + uniform.SizeInBytes);
-
-        return (end + 15) & ~15;
-    }
-
-    /// <summary>
-    /// Writes a uniform into the block at the caller's byte offset.
-    ///
-    /// The abstraction's slot is the offset the generated bundle carries (D3D packoffset numbering,
-    /// verified to agree with std140 for this shader set), and the upload is the whole block, so a
-    /// partial write here is safe: the untouched bytes keep their previous values and the block is
-    /// only ever uploaded as a unit.
-    ///
-    /// Matrix4x4 values are transposed on the way in, and that is not a detail of this backend - it
-    /// is what the abstraction's contract already required of its command buffers. Callers hold
-    /// System.Numerics/XNA matrices row-major; GL (like HLSL's constant registers, which is what the
-    /// generated reflection's offsets were laid out against) wants them column-major. FNA3D's
-    /// backend did this transpose inside its own SetUniform - the comment there is explicit that
-    /// callers hand it row-major matrices - and this backend was written without it.
-    ///
-    /// The consequence of omitting it is not a subtle skew: a translation lives in M41/M42/M43, which
-    /// under the shaders' row-vector convention (mul(float4(p, 1), M)) has to occupy the GPU's fourth
-    /// *column*. Written unconverted it lands in the fourth *row* instead, where the shader's
-    /// multiply reads it as the w component - so a translation becomes a perspective divide and the
-    /// geometry explodes rather than moving. Identity matrices are symmetric, so every unrotated,
-    /// untranslated object still looked right, which is why this survived until now.
+    /// Writes a uniform into its block's CPU bytes. The offsets are D3D packoffsets, which agree with std140 for
+    /// this shader set (the smoke test checks it against the driver), and a block is only ever uploaded as a unit,
+    /// so a partial write is safe.
     /// </summary>
     public void SetUniform(int slot, ReadOnlySpan<byte> value)
     {
         var pipeline = RequirePipeline();
 
-        if (slot < 0 || slot + value.Length > _uniforms.Length)
+        if (slot < 0)
+            throw new ArgumentOutOfRangeException(nameof(slot), $"{slot} is not a uniform slot.");
+
+        var offset = UniformBlocks.OffsetOf(slot);
+
+        if (UniformBlocks.BlockOf(slot) == UniformBlocks.Pass)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(slot),
-                $"Uniform write of {value.Length} byte(s) at offset {slot} does not fit the "
-                + $"{_uniforms.Length}-byte block '{pipeline.Desc.VertexShader.GetType().Name}' declares."
-            );
+            pipeline.PassUniforms.Write(_passUniforms, offset, value);
+            _passDirty = true;
         }
-
-        // The reflection decides, not the byte count: a 64-byte write is only a matrix because the
-        // bundle says so, and transposing something the shader reads as four vec4s would corrupt it.
-        // The type comes from the reflection at this slot's own offset rather than from the slot
-        // index, because the slot is a byte offset into the block and the uniform list is ordered by
-        // name - the two are not the same numbering.
-
-        if (IsMatrix4x4At(pipeline, slot))
-        {
-            Transpose4x4Into(value, _uniforms.AsSpan(slot));
-
-            return;
-        }
-
-        value.CopyTo(_uniforms.AsSpan(slot));
-    }
-
-    /// <summary>
-    /// Whether the reflected uniform at this byte offset is a <c>float4x4</c>.
-    ///
-    /// Matched on the offset because that is what a caller's slot actually is. Two uniforms cannot
-    /// share an offset in a block this backend sized from the same offsets, so the first match is the
-    /// only match, and the loop is over a list of a few dozen entries on a path that already walks
-    /// one to compute the block size.
-    /// </summary>
-    private static bool IsMatrix4x4At(GlPipelineState pipeline, int offset)
-    {
-        foreach (var uniform in pipeline.Reflection.Uniforms)
-        {
-            if (uniform.Offset == offset)
-                return uniform.Type == Shaders.UniformType.Matrix4x4;
-        }
-
-        return false;
-    }
-
-    /// <summary>
-    /// Writes a row-major 4x4 as the column-major bytes GL and HLSL constant registers expect.
-    ///
-    /// Done as an in-place index permutation rather than through <c>Matrix4x4.Transpose</c> so that
-    /// the value's interpretation never depends on how the caller's <c>Span&lt;byte&gt;</c> happens to
-    /// be aligned. The abstraction's contract is bytes, and reinterpreting them as a struct to
-    /// transpose would make alignment a correctness requirement that nothing states.
-    /// </summary>
-    private static void Transpose4x4Into(ReadOnlySpan<byte> source, Span<byte> destination)
-    {
-        var mat = MemoryMarshal.Read<Matrix4x4>(source);
-        mat.Transpose();
-        MemoryMarshal.Write(destination, in mat);
+        else
+            pipeline.DrawUniforms.Write(_uniforms, offset, value);
     }
 
     public void SetVertexBuffer(int slot, IBuffer buffer, int strideBytes, int offsetBytes = 0)
@@ -536,7 +473,6 @@ internal sealed class GlCommandBuffer : ICommandBuffer
 
         // Grouped by stream so each buffer is bound once for all of its attributes rather than once
         // per attribute - the common single-stream case is then a single glBindBuffer.
-        GlBuffer? boundBuffer = null;
         var boundSlot = -1;
 
         for (var i = 0; i < pipeline.Attributes.Count; i++)
@@ -557,7 +493,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
             if (attribute.VertexSlot != boundSlot)
             {
                 boundSlot = attribute.VertexSlot;
-                boundBuffer = buffer;
+                GlBuffer boundBuffer = buffer;
                 _gl.BindBuffer(BufferTargetARB.ArrayBuffer, boundBuffer.Handle);
             }
 
@@ -586,7 +522,7 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     }
 
     /// <summary>
-    /// Uploads the block as a whole UBO. The buffer is created on first use and resized
+    /// Uploads the draw block as a whole UBO, and the pass block if it changed. The buffer is created on first use and resized
     /// (reallocated) when a pipeline with a different block size binds, which is rare enough that
     /// keeping a pool would be premature.
     ///
@@ -606,24 +542,32 @@ internal sealed class GlCommandBuffer : ICommandBuffer
     /// </summary>
     private void UploadUniforms(GlPipelineState pipeline)
     {
-        var block = pipeline.Program.UniformBlock;
+        if (_passDirty && pipeline.PassUniforms.Size != 0)
+        {
+            Upload(ref _passBuffer, _passUniforms, UniformBlocks.Pass);
+            _passDirty = false;
+        }
 
-        if (block is null || _uniforms.Length == 0)
-            return;
+        if (_uniforms.Length != 0)
+            Upload(ref _uniformBuffer, _uniforms, UniformBlocks.Draw);
 
-        if (_uniformBuffer == 0)
-            _uniformBuffer = _gl.GenBuffer();
+        _gl.UseProgram(pipeline.Program.Handle);
+    }
 
-        _gl.BindBuffer(BufferTargetARB.UniformBuffer, _uniformBuffer);
+    private void Upload(ref uint buffer, byte[] bytes, int block)
+    {
+        if (buffer == 0)
+            buffer = _gl.GenBuffer();
+
+        _gl.BindBuffer(BufferTargetARB.UniformBuffer, buffer);
         _gl.BufferData(
             BufferTargetARB.UniformBuffer,
-            (nuint)_uniforms.Length,
+            (nuint)bytes.Length,
             ReadOnlySpan<byte>.Empty,
             BufferUsageARB.DynamicDraw
         );
-        _gl.BufferSubData(BufferTargetARB.UniformBuffer, 0, _uniforms);
-        _gl.BindBufferBase(BufferTargetARB.UniformBuffer, block.Binding, _uniformBuffer);
-        _gl.UseProgram(pipeline.Program.Handle);
+        _gl.BufferSubData(BufferTargetARB.UniformBuffer, 0, bytes);
+        _gl.BindBufferBase(BufferTargetARB.UniformBuffer, (uint)block, buffer);
     }
 
     /// <summary>

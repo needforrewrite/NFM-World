@@ -73,7 +73,7 @@ public abstract class Transform : ITransform
         {
             var interpolatedPosition = Interpolation.InterpolateCoord((Vector3)Position, (Vector3)PreviousState.Position, alpha);
             var interpolatedRotation = Interpolation.InterpolateEuler((Euler)Rotation, (Euler)PreviousState.Rotation, alpha);
-            _localMatrix = Matrix.CreateFromEuler(interpolatedRotation) * Matrix.CreateTranslation(interpolatedPosition);
+            _localMatrix = CreateRotationMatrix(interpolatedRotation) * Matrix.CreateTranslation(interpolatedPosition);
             _localScale = UniformScale;
             if (_localScale != 1)
                 _localMatrix = Matrix.CreateScale(_localScale) * _localMatrix;
@@ -94,6 +94,8 @@ public abstract class Transform : ITransform
         _parentMatrixVersion = parentVersion;
         _matrixVersion = unchecked(_matrixVersion + 1);
     }
+
+    protected virtual Matrix CreateRotationMatrix(Euler rotation) => Matrix.CreateFromEuler(rotation);
 
     private static bool SameRotation(f64Euler left, f64Euler right)
         => left.Yaw.Degrees == right.Yaw.Degrees

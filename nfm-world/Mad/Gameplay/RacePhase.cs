@@ -287,6 +287,13 @@ public partial class RacePhase : BaseStageRenderingPhase, IGamemodeContext, ICli
             if (_raceDisposed || CurrentStage is null)
                 return;
 
+            // Race cars are built by the gamemode below, so their archive skins must be cached first.
+            await SkinPrefetch.PrepareAsync(Players.Select(player => player.Cosmetics));
+            await LoadingWork.NextFrame;
+
+            if (_raceDisposed || CurrentStage is null)
+                return;
+
             loading.Report("Generating navigation...");
             await LoadingWork.NextFrame;
 

@@ -8,6 +8,8 @@ namespace NFMWorld.UI;
 internal sealed record StageEditorPreferences(List<string> FavoriteParts)
 {
     private const string FilePath = "data/cfg/stage-editor.json";
+    public bool ShowGizmo { get; set; } = true;
+    public bool SkipMusicFolderWarning { get; set; }
 
     internal static StageEditorPreferences Load(VirtualFS? fileSystem = null)
     {

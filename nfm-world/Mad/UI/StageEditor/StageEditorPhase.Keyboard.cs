@@ -2,7 +2,6 @@ using Maxine.Extensions;
 using NFMWorld.DriverInterface;
 using NFMWorld.Reactor;
 using NFMWorldLibrary;
-using NFMWorldLibrary.Backend;
 
 namespace NFMWorld.UI;
 
@@ -44,6 +43,20 @@ public partial class StageEditorPhase
         if (key == Key.Escape && _showSavePrefabDialog && !GameSparker.MessageWindow.IsOpen)
         {
             CloseSavePrefab();
+
+            return;
+        }
+
+        if (key == Key.Escape && _showMusicFolderWarning)
+        {
+            _showMusicFolderWarning = false;
+
+            return;
+        }
+
+        if (key == Key.Escape && _renameStageTab != null && !GameSparker.MessageWindow.IsOpen)
+        {
+            _renameStageTab = null;
 
             return;
         }
@@ -121,6 +134,10 @@ public partial class StageEditorPhase
         {
             switch (key)
             {
+                case Key.H:
+                    ToggleGizmo();
+
+                    return;
                 case Key.F:
                     FrameSelection();
 
@@ -269,15 +286,13 @@ public partial class StageEditorPhase
             CopySelectionAsCode();
         else if (key == Key.C && keys.ControlKey && ActiveTab is { } sourceTab && sourceTab.SelectedPieceIds.Count > 0)
         {
-            _clipboardPieces = sourceTab.ScenePieces
+            _clipboardPieces = [.. sourceTab.ScenePieces
                 .Where(piece => sourceTab.SelectedPieceIds.Contains(piece.Id))
-                .Select(piece => (piece.Id, piece.PiecePlacement, (WeakReference<StagePieceInstance>?)new(piece)))
-                .ToArray();
+                .Select(piece => (piece.Id, piece.PiecePlacement, (WeakReference<StagePieceInstance>?)new(piece)))];
             var copiedIds = _clipboardPieces.Select(piece => piece.Id).ToHashSet();
-            _clipboardGroups = sourceTab.HierarchyGroups
+            _clipboardGroups = [.. sourceTab.HierarchyGroups
                 .Where(group => group.PieceIds.Count > 0 && group.PieceIds.All(copiedIds.Contains))
-                .Select(group => new GroupSnapshot(group))
-                .ToArray();
+                .Select(group => new GroupSnapshot(group))];
         }
 
         if (key == Key.V && keys.ControlKey)
@@ -303,10 +318,34 @@ public partial class StageEditorPhase
 
         if (key == Key.Escape)
         {
-            // Cancel placement mode, swap mode, and rect selection
-            CancelPlacement();
-            _isSwapMode = false;
-            _isRectSelecting = false;
+            if (IsPlacingPieces
+                || _pickingMirrorPoint
+                || _routeOrder is not null
+                || _pendingSpecialPlacement != SpecialPlacementKind.None
+                || _pickingBorderModel
+                || _isSwapMode
+                || _isRectSelecting)
+            {
+                CancelPlacement();
+                _isSwapMode = false;
+                _isRectSelecting = false;
+
+                return;
+            }
+
+            if (_showHotkeys.Value)
+            {
+                _showHotkeys.Value = false;
+
+                return;
+            }
+
+            if (!GameSparker.MessageWindow.IsOpen
+                && !_isLeftButtonDown
+                && !_isRightDragging
+                && _gizmoDragging == GizmoAxis.None
+                && _paintingTab is null && _middlePan is null)
+                RequestExit();
         }
     }
 

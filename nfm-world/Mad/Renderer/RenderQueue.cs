@@ -158,7 +158,7 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
 
         _sortKeys.Clear();
         _sortKeys.AddRange(_draws.Keys);
-        _sortKeys.Sort();
+        _sortKeys.Sort(SortKey.CompareGroundLast);
 
         foreach (var sortKey in _sortKeys)
         {
@@ -179,6 +179,8 @@ public class RenderQueue(IGraphicsDevice graphicsDevice) : IDisposable
                 PrepareInstances(cb, group);
             }
         }
+
+        MeshPass.Write(cb, _camera, _lighting);
 
         foreach (var sortKey in _sortKeys)
         {

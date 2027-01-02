@@ -143,6 +143,9 @@ public partial class RadParser
     // mapping of wheel mesh index to indices of wheels it applies to or -1 for all wheels
     private readonly UnlimitedArray<int[]> _physhotWheelTargets = [];
 
+    /// <summary>Name a car gets when its rad file has no <c>name(</c> line.</summary>
+    public const string DefaultName = "hogan rewish";
+
     private RadParser(string fileName, bool hasLegacyStats)
     {
         _currentPolys = _mainCarPolys;
@@ -156,9 +159,6 @@ public partial class RadParser
         RegexOptions.Compiled
     )]
     private static partial Regex PhyShotWheelDef { get; }
-
-    /// <summary>Name a car gets when its rad file has no <c>name(</c> line.</summary>
-    public const string DefaultName = "hogan rewish";
 
     public static Rad3d ParseRad(string radFile, string fileName = DefaultName)
         => ParseRad(radFile, fileName, out _);
@@ -454,6 +454,12 @@ public partial class RadParser
         else if (line.StartsWith("w("))
         {
             var (cx, (cy, (cz, (rotates, (width, (height, _)))))) = BracketParser.GetNumbers(line, stackalloc int[6]);
+            var wheelValues = BracketParser.GetNumbers(line, stackalloc float[8]);
+            var camber = wheelValues.Length > 6 ? wheelValues[6] : 0;
+            var toe = wheelValues.Length > 7 ? wheelValues[7] : 0;
+
+            if (!float.IsFinite(camber) || !float.IsFinite(toe))
+                throw new FormatException("Wheel camber and toe must be finite angles.");
             // NFMM's wheel keys omit the width scale used by the rendered wheel and body.
             if (_legacyDamageWheelCenters is { } wheelCenters && _wheels.Count < wheelCenters.Length)
                 wheelCenters[_wheels.Count] = new Vector2(
@@ -483,7 +489,7 @@ public partial class RadParser
                         : _wheelMeshes.Count > _wheels.Count
                             ? _wheelMeshes[_wheels.Count].Polys.ToArray()
                             : null
-                ) { Rims = _rims }
+                ) { Rims = _rims, Camber = camber, Toe = toe }
             );
 
             // phy-addons custom wheels

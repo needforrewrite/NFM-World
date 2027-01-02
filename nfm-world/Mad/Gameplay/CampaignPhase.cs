@@ -414,6 +414,7 @@ public sealed class CampaignPhase : StageSelectionPhase
             }
 
             await WheelPrefetch.PrepareAsync([CarCosmeticsStore.Get(car)]);
+            await SkinPrefetch.PrepareAsync([CarCosmeticsStore.Get(car)]);
             await LoadingWork.NextFrame;
 
             if (_disposed)

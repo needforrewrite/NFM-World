@@ -12,10 +12,11 @@ public sealed record FormOption(string Group, string Value, string Label);
 
 /// <summary>What the item form's dropdowns offer.</summary>
 public sealed record CosmeticFormOptions(
+    IReadOnlyList<CosmeticRarity> Rarities,
     IReadOnlyList<FormOption> Values,
     IReadOnlyList<FormOption> Stats,
     IReadOnlyList<FormOption> Campaigns,
-    /// <summary>Stock cars to preview on: the game id as the group, the content hash as the value.</summary>
+    /// <summary>Cars to preview on: the game id or archive id as the group, the content hash as the value.</summary>
     IReadOnlyList<FormOption> Cars,
     string? PreviewFrame,
     string ArchiveUrl
@@ -26,6 +27,27 @@ public sealed record CosmeticFormOptions(
     public static async Task<CosmeticFormOptions> LoadAsync(ArchiveDbContext db, ArchiveOptions options, CancellationToken ct)
     {
         var values = new List<FormOption>();
+
+        var cars = await db.StockAssets.AsNoTracking()
+            .Where(a => a.Type == AssetType.Car && a.IsListed && a.IsShipped && a.IsCurrentVersion)
+            .OrderBy(a => a.Name)
+            .Select(a => new { a.GameId, a.ContentHash, a.Name })
+            .ToListAsync(ct);
+        var carOptions = cars.DistinctBy(c => c.GameId)
+            .Select(c => new FormOption(c.GameId, c.ContentHash, c.Name))
+            .ToList();
+        var uploadedCars = await db.Assets.AsNoTracking()
+            .Where(a => a.Type == AssetType.Car
+                        && a.IsValidated
+                        && !a.IsTakedown
+                        && (a.ReviewStatus == AssetReviewStatus.Verified || a.ReviewStatus == AssetReviewStatus.Legacy)
+            )
+            .OrderBy(a => a.Name)
+            .Select(a => new { a.ContentHash, a.Name })
+            .ToListAsync(ct);
+        carOptions.AddRange(
+            uploadedCars.Select(c => new FormOption("archive/" + c.ContentHash, c.ContentHash, c.Name))
+        );
 
         AddNames(values, CosmeticKind.Pattern, FinishPattern.None);
         AddNames(values, CosmeticKind.Coat, PaintCoat.Standard, PaintCoat.Shiny);
@@ -48,6 +70,21 @@ public sealed record CosmeticFormOptions(
         );
         values.AddRange(BundledSkins());
 
+        var skins = await db.Assets.AsNoTracking()
+            .Where(a => a.Type == AssetType.Skin && a.IsValidated && !a.IsTakedown)
+            .OrderBy(a => a.Name)
+            .Select(a => new { a.Name, a.ContentHash, Owner = a.Owner != null ? a.Owner.Username : null })
+            .ToListAsync(ct);
+        values.AddRange(
+            from skin in skins
+            from car in carOptions
+            select new FormOption(
+                nameof(CosmeticKind.Skin),
+                CosmeticEntitlements.SkinValue(car.Group, "archive/" + skin.ContentHash),
+                $"{skin.Name} by {skin.Owner ?? "unknown"} on {car.Label}"
+            )
+        );
+
         var stats = AchievementStats.Totals.Select(t => new FormOption("Totals", t.Key, t.Label))
             .Concat(AchievementStats.Goals.Select(g => new FormOption("Once", g.Key, g.Label)))
             .ToList();
@@ -68,13 +105,8 @@ public sealed record CosmeticFormOptions(
                     .Select(k => new FormOption(label, k, $"{label} {k[prefix.Length..]}"))
             );
 
-        var cars = await db.StockAssets.AsNoTracking()
-            .Where(a => a.Type == AssetType.Car && a.IsListed && a.IsShipped && a.IsCurrentVersion)
-            .OrderBy(a => a.Name)
-            .Select(a => new { a.GameId, a.ContentHash, a.Name })
-            .ToListAsync(ct);
-
         return new CosmeticFormOptions(
+            await db.CosmeticRarities.AsNoTracking().OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToListAsync(ct),
             values,
             stats,
             [
@@ -82,7 +114,7 @@ public sealed record CosmeticFormOptions(
                 new FormOption("", CampaignRewards.Nfm2, "NFM 2"),
                 new FormOption("", CampaignRewards.Both, "Both campaigns beaten")
             ],
-            [.. cars.DistinctBy(c => c.GameId).Select(c => new FormOption(c.GameId, c.ContentHash, c.Name))],
+            carOptions,
             AssetPreview.CosmeticFrame(options),
             options.PublicBaseUrl
         );

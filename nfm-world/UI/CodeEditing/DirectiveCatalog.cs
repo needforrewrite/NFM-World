@@ -772,6 +772,7 @@ public sealed class DirectiveCatalog
             ),
             D("soundtrack", "Sets the soundtrack folder and file.", s, T("folder"), T("file")),
             D("soundtrackremaster", "Sets the remastered soundtrack folder and file.", s, T("folder"), T("file")),
+            D("wallmodel", "Sets the border part before all wall rows.", s, T("model")),
             D("maxr", "Places a right wall row.", s, I("count"), I("position"), I("start")),
             D("maxl", "Places a left wall row.", s, I("count"), I("position"), I("start")),
             D("maxt", "Places a top wall row.", s, I("count"), I("position"), I("start")),
@@ -877,14 +878,16 @@ public sealed class DirectiveCatalog
             D("gripmul", "Sets the current box's traction multiplier.", r, F("value")),
             D(
                 "w",
-                "Adds a wheel at x/y/z with steering, width and height.",
+                "Adds a wheel with steering, size and optional camber/toe in degrees (signed model axes).",
                 r,
                 I("x"),
                 I("y"),
                 I("z"),
                 I("steers"),
                 I("width"),
-                I("height")
+                I("height"),
+                Opt(F("camber")),
+                Opt(F("toe"))
             ),
             D(
                 "rims",

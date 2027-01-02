@@ -12,8 +12,7 @@
 // count, so the pipeline a draw needs is chosen at the draw, from the attachment it is in - see
 // WebGpuPipelineState.GetVariant.
 
-using System.Numerics;
-using System.Runtime.InteropServices;
+using NFMWorld.Shaders;
 using Wg = Maxine.WebGPU;
 
 namespace NFMWorld.Graphics.WebGPU;
@@ -40,6 +39,13 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     /// </summary>
     private byte[] _uniforms = [];
     private int _uniformSize;
+
+    // The pass block takes a region only when it was written, and later draws share that region.
+    private byte[] _passUniforms = [];
+    private int _passSize;
+    private bool _passDirty;
+    private uint _passOffset;
+    private int _passGeneration;
 
     private readonly VertexStream[] _vertexStreams = new VertexStream[MaxVertexStreams];
     private WebGpuBuffer? _indexBuffer;
@@ -78,7 +84,19 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     {
         var webGpu = (WebGpuPipelineState)pipeline;
 
-        var size = webGpu.UniformBlockSize;
+        var passSize = webGpu.PassUniforms.Size;
+
+        if (passSize != 0 && _passSize != passSize)
+        {
+            if (_device.PassUniformScratch.Length < passSize)
+                _device.PassUniformScratch = new byte[passSize];
+            _passUniforms = _device.PassUniformScratch;
+            _passUniforms.AsSpan(0, passSize).Clear();
+            _passSize = passSize;
+            _passDirty = true;
+        }
+
+        var size = webGpu.DrawUniforms.Size;
 
         if (_uniformSize != size)
         {
@@ -99,13 +117,7 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
     }
 
     /// <summary>
-    /// Writes a uniform into the CPU copy of the block.
-    ///
-    /// A matrix4x4 is transposed here, exactly as the D3D11 backend does and for the same reason:
-    /// the abstraction's callers hold row-major <see cref="System.Numerics.Matrix4x4"/> values, the
-    /// SPIR-V (and therefore the WGSL tint emits from it) is column-major, and a value written
-    /// straight through would be read as its own transpose - a translation landing in the fourth
-    /// column where the multiply reads w instead.
+    /// Writes a uniform into the CPU copy of its block.
     /// </summary>
     public void SetUniform(int slot, ReadOnlySpan<byte> value)
     {
@@ -116,25 +128,15 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         if (slot < 0)
             return;
 
-        if (slot + value.Length > _uniformSize)
+        var offset = UniformBlocks.OffsetOf(slot);
+
+        if (UniformBlocks.BlockOf(slot) == UniformBlocks.Pass)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(slot),
-                $"Uniform write of {value.Length} byte(s) at offset {slot} does not fit the "
-                + $"{_uniformSize}-byte block this pipeline declares."
-            );
+            pipeline.PassUniforms.Write(_passUniforms, offset, value);
+            _passDirty = true;
         }
-
-        if (pipeline.IsMatrix4x4At(slot))
-        {
-            var matrix = MemoryMarshal.Read<Matrix4x4>(value);
-            var transposed = Matrix4x4.Transpose(matrix);
-            MemoryMarshal.Write(_uniforms.AsSpan(slot), in transposed);
-
-            return;
-        }
-
-        value.CopyTo(_uniforms.AsSpan(slot));
+        else
+            pipeline.DrawUniforms.Write(_uniforms, offset, value);
     }
 
     public void SetVertexBuffer(int slot, IBuffer buffer, int strideBytes, int offsetBytes = 0)
@@ -350,20 +352,11 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         // different values must not change what an earlier one reads. The bytes land in the
         // ring's CPU mirror here and reach the GPU in the batched upload at submit.
 
-        if (pipeline.HasUniformBlock)
-        {
-            var offset = _device.Uniforms.Allocate(_uniformSize);
-            _device.Uniforms.Write(offset, _uniforms.AsSpan(0, _uniformSize));
-
-            var bindGroup = variant.GetBindGroup(_textures, _samplers);
-            var dynamicOffset = (uint)offset;
-            _device.Api.RenderPassEncoderSetBindGroup(_pass, 0, bindGroup, 1, &dynamicOffset);
-        }
-        else
-        {
-            var bindGroup = variant.GetBindGroup(_textures, _samplers);
-            _device.Api.RenderPassEncoderSetBindGroup(_pass, 0, bindGroup, 0, null);
-        }
+        // Dynamic offsets go in binding order, which puts the pass block last.
+        var dynamicOffsets = stackalloc uint[UniformBlocks.Count];
+        var dynamicOffsetCount = AllocateUniforms(pipeline, dynamicOffsets);
+        var bindGroup = variant.GetBindGroup(_textures, _samplers);
+        _device.Api.RenderPassEncoderSetBindGroup(_pass, 0, bindGroup, (nuint)dynamicOffsetCount, dynamicOffsets);
 
         BindVertexStreams(pipeline);
 
@@ -397,6 +390,41 @@ internal sealed unsafe class WebGpuCommandBuffer : ICommandBuffer
         );
 
         _device.Api.RenderPassEncoderDrawIndexed(_pass, (uint)count, (uint)instanceCount, 0, baseVertex, 0);
+    }
+
+    private int AllocateUniforms(WebGpuPipelineState pipeline, uint* offsets)
+    {
+        var ring = _device.Uniforms;
+        var usesPass = pipeline.PassUniforms.Size != 0;
+        int count;
+        int generation;
+
+        // Either allocation can grow the ring, which replaces the buffer the other one is in.
+        do
+        {
+            generation = ring.Generation;
+            count = 0;
+
+            if (usesPass && (_passDirty || _passGeneration != generation))
+            {
+                _passOffset = (uint)ring.Allocate(_passSize);
+                ring.Write(_passOffset, _passUniforms.AsSpan(0, _passSize));
+                _passGeneration = ring.Generation;
+                _passDirty = false;
+            }
+
+            if (_uniformSize != 0)
+            {
+                var offset = ring.Allocate(_uniformSize);
+                ring.Write(offset, _uniforms.AsSpan(0, _uniformSize));
+                offsets[count++] = (uint)offset;
+            }
+
+            if (usesPass)
+                offsets[count++] = _passOffset;
+        } while (generation != ring.Generation);
+
+        return count;
     }
 
     private void BindVertexStreams(WebGpuPipelineState pipeline)

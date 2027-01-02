@@ -52,6 +52,8 @@ internal static unsafe class Program
         CheckTexturedDraw(device);
         CheckMidPassTextureRebind(device);
         CheckUniformRingGrowth(device);
+        CheckPassUniforms(device);
+        CheckReplacedTextures(device);
         CheckBatchedUniformRegions(device);
         CheckTranslationUniform(device);
 
@@ -438,7 +440,7 @@ internal static unsafe class Program
 
         Report(
             "DRAW",
-            $"a textured quad samples its texture's two columns in order "
+            "a textured quad samples its texture's two columns in order "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]})",
             left[0] == 255 && left[1] == 0 && left[2] == 255 && right[0] == 255 && right[1] == 255 && right[2] == 0
         );
@@ -527,7 +529,7 @@ internal static unsafe class Program
 
         Report(
             "REBIND",
-            $"a rebind mid-pass keeps both groups alive "
+            "a rebind mid-pass keeps both groups alive "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]})",
             left[0] == 255
             && left[1] == 0
@@ -710,6 +712,197 @@ internal static unsafe class Program
     }
 
     /// <summary>
+    /// Pass uniforms written once must still be there for a draw after other pipelines were bound and after the
+    /// ring moved to another buffer, and a later write must not change the draws before it.
+    /// </summary>
+    private static void CheckPassUniforms(WebGpuGraphicsDevice device)
+    {
+        const int size = 64;
+        var shadow = PolyCreateShadowMap.Create();
+        var shadowModule = device.CreateShaderModule(shadow.Vertex, shadow.Pixel, shadow.Reflection);
+        using var shadowPipeline = device.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: shadowModule,
+                PixelShader: shadowModule,
+                VertexLayouts: [PolyLayout, InstanceLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: DepthStencilStateDesc.None,
+                RasterizerState: RasterizerStateDesc.Default with { CullMode = CullMode.None },
+                Topology: PrimitiveTopology.TriangleList
+            )
+        );
+        var fill = ImGuiFullbright.Create();
+        var fillModule = device.CreateShaderModule(fill.Vertex, fill.Pixel, fill.Reflection);
+        using var fillPipeline = device.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: fillModule,
+                PixelShader: fillModule,
+                VertexLayouts: [ImGuiLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: DepthStencilStateDesc.None,
+                RasterizerState: RasterizerStateDesc.Default with { CullMode = CullMode.None },
+                Topology: PrimitiveTopology.TriangleList
+            )
+        );
+
+        // One quad per quarter of the target's width, at depth 0.5, which the shadow shader writes as its colour.
+        var vertices = new float[4 * 6 * PolyStride / sizeof(float)];
+        ReadOnlySpan<(int X, int Y)> corners = [(0, -1), (1, -1), (1, 1), (0, -1), (1, 1), (0, 1)];
+
+        for (var i = 0; i < 24; i++)
+        {
+            var vertex = vertices.AsSpan(i * PolyStride / sizeof(float));
+            vertex[0] = -1 + (i / 6 + corners[i % 6].X) * 0.5f;
+            vertex[1] = corners[i % 6].Y;
+            vertex[2] = 0.5f;
+        }
+
+        var instance = new float[InstanceStride / sizeof(float)];
+        instance[0] = instance[5] = instance[10] = instance[15] = 1;
+        var fillVertices = new byte[12 * ImGuiStride];
+
+        using var vertexBuffer = device.CreateBuffer(
+            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertices.Length * sizeof(float)),
+            MemoryMarshal.AsBytes(vertices.AsSpan())
+        );
+        using var instanceBuffer = device.CreateBuffer(
+            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, InstanceStride),
+            MemoryMarshal.AsBytes(instance.AsSpan())
+        );
+        using var fillBuffer = device.CreateBuffer(
+            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, fillVertices.Length),
+            fillVertices
+        );
+        using var texture = device.CreateTexture(new TextureDesc(1, 1, TextureFormat.Rgba8), new byte[4]);
+        using var sampler = device.CreateSampler(new SamplerDesc());
+        using var target = device.CreateRenderTarget(new RenderTargetDesc(size, size, TextureFormat.Rgba8));
+
+        var p = shadow.Bind();
+        var generation = device.Uniforms.Generation;
+        var commandBuffer = device.AcquireCommandBuffer();
+        commandBuffer.SetRenderTarget(target);
+        commandBuffer.Clear(ClearOptions.Color, new ColorRgba(1f, 1f, 1f, 1f));
+
+        void DrawQuarter(int quarter)
+        {
+            commandBuffer.SetPipeline(shadowPipeline);
+            commandBuffer.SetVertexBuffer(0, vertexBuffer, PolyStride);
+            commandBuffer.SetVertexBuffer(1, instanceBuffer, InstanceStride);
+            commandBuffer.Draw(quarter * 6, 2);
+        }
+
+        commandBuffer.SetPipeline(shadowPipeline);
+        p.View.SetValue(commandBuffer, Matrix4x4.Identity);
+        p.Projection.SetValue(commandBuffer, Matrix4x4.Identity);
+        DrawQuarter(0);
+
+        commandBuffer.SetPipeline(fillPipeline);
+        commandBuffer.SetVertexBuffer(0, fillBuffer, ImGuiStride);
+        commandBuffer.SetShaderResource(0, texture, sampler);
+        DrawInvisibleUntilUniformRingGrows(device, commandBuffer, fillPipeline, generation);
+        var grew = device.Uniforms.Generation != generation;
+        DrawQuarter(1);
+
+        p.Projection.SetValue(commandBuffer, Matrix4x4.CreateScale(1, 1, 0.5f));
+        DrawQuarter(2);
+        commandBuffer.SetRenderTarget(null);
+        device.Submit(commandBuffer);
+        device.Poll(true);
+
+        var depths = new int[4];
+        var texel = new byte[4];
+
+        for (var quarter = 0; quarter < 4; quarter++)
+        {
+            device.ReadTexture(target.ColorTexture, size * (2 * quarter + 1) / 8, size / 2, 1, 1, texel);
+            depths[quarter] = texel[0];
+        }
+
+        var error = device.TakeError();
+        Report(
+            "PASS",
+            $"pass uniforms outlive a pipeline change and ring growth ({grew}), and a rewrite leaves earlier draws alone "
+            + $"({string.Join(", ", depths)} - expected about 128, 128, 64, 255)"
+            + (error is null ? "" : $": {error}"),
+            grew
+            && error is null
+            && Math.Abs(depths[0] - 128) <= 1
+            && Math.Abs(depths[1] - 128) <= 1
+            && Math.Abs(depths[2] - 64) <= 1
+            && depths[3] == 255
+        );
+    }
+
+    /// <summary>
+    /// Draws with a new texture every frame and disposes it, as the car thumbnails do. The native library sometimes
+    /// reuses a released view's address, and a bind group cached by address alone then names the destroyed texture,
+    /// which aborts the process. It takes thousands of frames to hit reliably.
+    /// </summary>
+    private static void CheckReplacedTextures(WebGpuGraphicsDevice device)
+    {
+        const int size = 8;
+        const int frames = 4000;
+        var bundle = ImGuiFullbright.Create();
+        var module = device.CreateShaderModule(bundle.Vertex, bundle.Pixel, bundle.Reflection);
+        using var pipeline = device.CreatePipeline(
+            new PipelineDesc(
+                VertexShader: module,
+                PixelShader: module,
+                VertexLayouts: [ImGuiLayout],
+                BlendState: BlendStateDesc.Opaque,
+                DepthStencilState: DepthStencilStateDesc.None,
+                RasterizerState: RasterizerStateDesc.Default with { CullMode = CullMode.None },
+                Topology: PrimitiveTopology.TriangleList
+            )
+        );
+        var vertices = new byte[3 * ImGuiStride];
+        WriteVertex(vertices, 0, -1, -1, 0, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 1, 3, -1, 1, 1, 255, 255, 255, 255);
+        WriteVertex(vertices, 2, -1, 3, 0, 0, 255, 255, 255, 255);
+        using var vertexBuffer = device.CreateBuffer(
+            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertices.Length),
+            vertices
+        );
+        using var sampler = device.CreateSampler(new SamplerDesc());
+        using var target = device.CreateRenderTarget(new RenderTargetDesc(size, size, TextureFormat.Rgba8));
+        var stale = 0;
+        var texel = new byte[4];
+
+        for (var frame = 0; frame < frames; frame++)
+        {
+            var shade = (byte)(frame % 255 + 1);
+            var texture = device.CreateTexture(
+                new TextureDesc(1, 1, TextureFormat.Rgba8),
+                new byte[] { shade, shade, shade, 255 }
+            );
+            var commandBuffer = device.AcquireCommandBuffer();
+            commandBuffer.SetRenderTarget(target);
+            commandBuffer.Clear(ClearOptions.Color, new ColorRgba(0f, 0f, 0f, 1f));
+            commandBuffer.SetPipeline(pipeline);
+            commandBuffer.SetVertexBuffer(0, vertexBuffer, ImGuiStride);
+            commandBuffer.SetShaderResource(0, texture, sampler);
+            commandBuffer.SetUniform(UniformOffset(pipeline, "Projection"), MemoryMarshal.AsBytes(Identity().AsSpan()));
+            commandBuffer.Draw(0, 1);
+            commandBuffer.SetRenderTarget(null);
+            texture.Dispose();
+            device.Submit(commandBuffer);
+            device.Poll(true);
+            device.ReadTexture(target.ColorTexture, size / 2, size / 2, 1, 1, texel);
+
+            if (texel[0] != shade)
+                stale++;
+        }
+
+        var error = device.TakeError();
+        Report(
+            "REBIND",
+            $"a texture that replaced a disposed one is the one sampled ({stale} of {frames} frames were not)"
+            + (error is null ? "" : $": {error}"),
+            stale == 0 && error is null
+        );
+    }
+
+    /// <summary>
     /// Records invisible draws - a zero projection collapses the quad to a point - until the
     /// uniform ring replaces its backing buffer, and returns how many that took. Driving the
     /// growth off the ring's own generation keeps the caller honest on an adapter whose uniform
@@ -860,7 +1053,7 @@ internal static unsafe class Program
 
         Report(
             "UNIFORM",
-            $"draws preserve their regions across block-size changes and reset unwritten uniforms "
+            "draws preserve their regions across block-size changes and reset unwritten uniforms "
             + $"(left {left[0]},{left[1]},{left[2]}, right {right[0]},{right[1]},{right[2]} - expected 128s)",
             left[0] == 128 && right[0] == 128
         );
@@ -972,7 +1165,7 @@ internal static unsafe class Program
 
         Report(
             "UNIFORM",
-            $"a matrix translation moves the geometry rather than scaling it "
+            "a matrix translation moves the geometry rather than scaling it "
             + $"(left quarter {untouched[0]}, right quarter {covered[0]} - expected 0 then 128)",
             untouched[0] == 0 && covered[0] == 128
         );
@@ -1055,6 +1248,26 @@ internal static unsafe class Program
             var ground = GroundFullbright.Create();
 
             yield return new Bundle("GroundFullbright", ground.Vertex, ground.Pixel, ground.Reflection, [PositionColorLayout]);
+
+            var groundFlat = GroundFlatFullbright.Create();
+
+            yield return new Bundle(
+                "GroundFlatFullbright",
+                groundFlat.Vertex,
+                groundFlat.Pixel,
+                groundFlat.Reflection,
+                [PositionColorLayout]
+            );
+
+            var groundDrape = GroundDrapeFullbright.Create();
+
+            yield return new Bundle(
+                "GroundDrapeFullbright",
+                groundDrape.Vertex,
+                groundDrape.Pixel,
+                groundDrape.Reflection,
+                [PositionColorLayout]
+            );
 
             var mountains = MountainsFullbright.Create();
 

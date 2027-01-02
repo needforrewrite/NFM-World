@@ -98,7 +98,8 @@ public static class ShaderBuild
 
         // One collector for the whole file: it holds the spirv-cross context, and reusing it across
         // the stages of one source is what the POC did.
-        using var spirvCompiler = new SpirvCompiler { IncludeResolver = ResolveInclude };
+        using var spirvCompiler = new SpirvCompiler();
+        spirvCompiler.IncludeResolver = ResolveInclude;
         using var collector = new SpirvCrossReflector();
 
         // Which uniforms the source declares `bool`. SPIR-V cannot say - HLSL promotes a bool to a
@@ -169,17 +170,19 @@ public static class ShaderBuild
             );
 
             var uniformBlocks = stages.SelectMany(s => s.UniformBlocks)
+                .Where(b => b.IsUsed)
                 .GroupBy(b => b.Name)
                 .Select(g => g.First())
                 .ToList();
 
-            if (uniformBlocks.Count > 1)
+            // The backends know two blocks, by register and by name: see UniformBlocks in
+            // NFMWorld.Shaders.Abstraction.
+            if (uniformBlocks.Any(b => (b.Name, b.Binding) is not (("_Global", 0) or ("PassUniforms", 1))))
             {
                 throw new InvalidOperationException(
-                    $"{path} [technique {technique.Name}]: {uniformBlocks.Count} distinct uniform blocks "
-                    + $"({string.Join(", ", uniformBlocks.Select(b => b.Name))}). WebGPU can bind one block "
-                    + "per pipeline - the abstraction's SetUniform addresses byte offsets inside a single "
-                    + "block - so a second one has nowhere to go."
+                    $"{path} [technique {technique.Name}]: unsupported uniform blocks "
+                    + $"({string.Join(", ", uniformBlocks.Select(b => $"{b.Name} at b{b.Binding}"))}). A program can have loose "
+                    + "uniforms and one 'cbuffer PassUniforms : register(b1)'."
                 );
             }
 
@@ -267,8 +270,8 @@ public static class ShaderBuild
     /// <summary>
     /// The WGSL binding number for every resource one stage declares.
     ///
-    /// The order is fixed by the backend: the single uniform block is binding 0, then every merged
-    /// texture, then every merged sampler. Textures and samplers share one binding space in WGSL,
+    /// The order is fixed by the backend: the draw uniform block is binding 0, then every merged
+    /// texture, then every merged sampler, then the pass uniform block. Textures and samplers share one binding space in WGSL,
     /// so they cannot both start at 1 - and in the SPIR-V they do, because glslang numbers a
     /// <c>t0</c> and an <c>s0</c> independently. That collision is the reason this exists at all.
     /// </summary>
@@ -280,7 +283,7 @@ public static class ShaderBuild
     {
         var bindings = new Dictionary<int, int>();
         foreach (var block in stage.UniformBlocks)
-            bindings[block.SpirvId] = 0;
+            bindings[block.SpirvId] = block.Binding == 0 ? 0 : 1 + textures.Count + samplers.Count;
 
         int IndexOf<T>(IReadOnlyList<T> list, Func<T, string> nameOf, string name)
         {

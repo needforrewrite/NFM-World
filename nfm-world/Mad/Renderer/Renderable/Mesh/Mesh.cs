@@ -447,11 +447,10 @@ public class Mesh : IDisposable
             return;
 
         var instanceData = new InstanceData(matrixWorld, layer, getsShadowed, alphaOverride, isFullbright, glow);
+        var translucent = alphaOverride < 1f || OverlayMode != PolyOverlayMode.None;
 
         foreach (var submesh in Submeshes)
         {
-            // we care about the order of drawn submeshes only if we dont have an alpha override
-
             if (submesh != null && (submesh.PolyType != PolyType.Finish || finish))
             {
                 queue.AddInstanced(
@@ -459,7 +458,9 @@ public class Mesh : IDisposable
                     instanceData,
                     SortKey.Create(
                         renderBucket,
-                        (ushort)(alphaOverride < 1f || submesh.PolyType == PolyType.Glass && World.TransparentGlass ? 1 : 0)
+                        translucent || submesh.PolyType == PolyType.Glass && World.TransparentGlass
+                            ? SortKey.Translucent
+                            : SortKey.Faces
                     )
                 );
             }
@@ -479,7 +480,7 @@ public class Mesh : IDisposable
                     queue.AddInstanced(
                         lineMesh,
                         instanceData,
-                        SortKey.Create(renderBucket, (ushort)(alphaOverride < 1f ? 1 : 0))
+                        SortKey.Create(renderBucket, translucent ? SortKey.Translucent : SortKey.Outlines)
                     );
                 }
             }

@@ -35,6 +35,8 @@ public sealed partial class ModelEditorView
     private readonly Signal<int> _polygonVersion = new(0);
 
     private readonly Signal<BottomTab> _bottomTab = new(BottomTab.Controls);
+    private readonly Signal<ModelEditorTab?> _renameModel = new(null);
+    private readonly Signal<string> _renamePath = new("");
     private readonly Signal<bool> _newModelOpen = new(false);
     private readonly Signal<bool> _loadOpen = new(false);
     private readonly Signal<bool> _copyStatsOpen = new(false);
@@ -63,6 +65,8 @@ public sealed partial class ModelEditorView
     private readonly Signal<string> _wheelWidth = new("10");
     private readonly Signal<string> _wheelHeight = new("10");
     private readonly Signal<string> _wheelRotates = new("0");
+    private readonly Signal<string> _wheelCamber = new("0");
+    private readonly Signal<string> _wheelToe = new("0");
     private readonly Signal<string> _rimR = new("140");
     private readonly Signal<string> _rimG = new("140");
     private readonly Signal<string> _rimB = new("140");
@@ -89,13 +93,6 @@ public sealed partial class ModelEditorView
     private readonly Signal<Vector2?>[] _gizmoFaces =
         [.. Enumerable.Range(0, 6).Select(_ => new Signal<Vector2?>(null))];
 
-    public enum GizmoTarget
-    {
-        Wheel,
-        Box,
-        Attachment
-    }
-
     private readonly Signal<GizmoTarget> _gizmoTarget = new(GizmoTarget.Wheel);
     private int _gizmoAxis = -1;
 
@@ -116,15 +113,6 @@ public sealed partial class ModelEditorView
     private long _rimApplyDue;
     private ModelEditorTab? _rimApplyTab;
 
-    private sealed class LiveEditorTicker(ModelEditorView view) : View
-    {
-        protected override void GameTick()
-        {
-            base.GameTick();
-            view.TickLiveEdits();
-        }
-    }
-
     private readonly List<TextSnapshot> _undoHistory = [];
     private readonly List<TextSnapshot> _redoHistory = [];
     private bool _historySuspended;
@@ -133,31 +121,11 @@ public sealed partial class ModelEditorView
     private CodeEditor? _codeEditor;
     private CodeEditor? _polygonEditor;
 
-    private sealed record TextSnapshot(string Text, IReadOnlyList<Selection> Selections);
-
     private const int MaxHistoryEntries = 200;
     private const long HistoryCoalesceMs = 700;
 
     private readonly Signal<ConfirmRequest?> _confirm = new(null);
     private readonly Signal<ErrorRequest?> _error = new(null);
-
-    private enum BottomTab
-    {
-        Controls,
-        Render,
-        Color,
-        Scale,
-        Wheels,
-        Stats,
-        Physics,
-        TestDrive
-    }
-
-    private sealed record ConfirmRequest(string Title, string Message, IReadOnlyList<ConfirmAction> Actions);
-
-    private sealed record ConfirmAction(string Label, Action Run);
-
-    private sealed record ErrorRequest(string Title, string Message, int? Line = null);
 
 
     private static readonly Styles BarStyle = new()
@@ -200,6 +168,68 @@ public sealed partial class ModelEditorView
         ZIndex = 10,
     };
 
+    private const float BottomPanelHeight = 172;
+
+    private static readonly string[] TestDriveModes = ["Alone", "With other cars"];
+
+    private static readonly string[] EngineOptions =
+    [
+        "Normal Engine", "V8 Engine", "Retro Engine", "Power Engine",
+        "Diesel Engine", "Track Engine", "Rocket Engine"
+    ];
+
+    private static readonly string[] StatKeys =
+    [
+        "class", "name", "enginesignature",
+        "switsX", "switsY", "switsZ", "acelfX", "acelfY", "acelfZ",
+        "handb", "airs", "airc", "turn", "grip", "bounce", "simag", "moment",
+        "comprad", "push", "revpush", "lift", "revlift", "powerloss", "flipy",
+        "msquash", "clrad", "dammult", "maxmag", "dishandle", "outdam",
+        "turnradius", "roadgrip", "offroadgrip", "offtrackgrip"
+    ];
+
+    private const float GizmoAxisLength = 64f;
+    private const float GizmoFaceSize = 10f;
+
+    private static readonly Color[] GizmoColors = [new(235, 80, 80), new(80, 210, 120), new(80, 140, 255)];
+    private static readonly string[] GizmoAxisNames = ["x", "y", "z"];
+
+    public enum GizmoTarget
+    {
+        Wheel,
+        Box,
+        Attachment
+    }
+
+    private sealed class LiveEditorTicker(ModelEditorView view) : View
+    {
+        protected override void GameTick()
+        {
+            base.GameTick();
+            view.TickLiveEdits();
+        }
+    }
+
+    private sealed record TextSnapshot(string Text, IReadOnlyList<Selection> Selections);
+
+    private enum BottomTab
+    {
+        Controls,
+        Render,
+        Color,
+        Scale,
+        Wheels,
+        Stats,
+        Physics,
+        TestDrive
+    }
+
+    private sealed record ConfirmRequest(string Title, string Message, IReadOnlyList<ConfirmAction> Actions);
+
+    private sealed record ConfirmAction(string Label, Action Run);
+
+    private sealed record ErrorRequest(string Title, string Message, int? Line = null);
+
     /// <summary>The editor panels that dock over the left of the viewport (code and polygon).</summary>
     private Styles LeftPanelStyle => new()
     {
@@ -228,6 +258,7 @@ public sealed partial class ModelEditorView
 
     /// <summary>Any modal or the polygon editor has the screen, so the viewport must not.</summary>
     public bool ModalOpen => _newModelOpen.Value
+                             || _renameModel.Value is not null
                              || _loadOpen.Value
                              || _copyStatsOpen.Value
                              || _publish.IsOpen
@@ -426,8 +457,11 @@ public sealed partial class ModelEditorView
         _copyStatsOpen.Value = false;
         _pendingErrorLine = null;
         _activeTab.Value = _phase.ActiveTab;
-        if (_phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Wheel }
-            && _bottomTab.Value is BottomTab.Wheels or BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive)
+        if (_phase.ActiveTab is { } active
+            && (active.ModelType == ModelEditorTab.ModelTypeEnum.Wheel
+                && _bottomTab.Value is BottomTab.Wheels or BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive
+                || active.ModelType == ModelEditorTab.ModelTypeEnum.Skin
+                && _bottomTab.Value is BottomTab.Stats or BottomTab.Physics or BottomTab.TestDrive))
             _bottomTab.Value = BottomTab.Controls;
         _contentVersion.Value++;
         _polygonVersion.Value++;
@@ -469,6 +503,13 @@ public sealed partial class ModelEditorView
         if (_confirm.Value is not null)
         {
             _confirm.Value = null;
+
+            return true;
+        }
+
+        if (_renameModel.Value is not null)
+        {
+            _renameModel.Value = null;
 
             return true;
         }
@@ -545,6 +586,7 @@ public sealed partial class ModelEditorView
                     }
             ),
             NewModelDialog(),
+            RenameModelDialog(),
             LoadModelDialog(),
             CopyStatsDialog(),
             _publish.Build(),
@@ -609,11 +651,15 @@ public sealed partial class ModelEditorView
             Sx.Show(() => HasDocument, () => ToolbarButton("PUBLISH", PublishActiveModel, name: "Model editor PUBLISH")),
             Sx.Show(
                 () => { _ = _revision.Value; return ModelEditorPhase.GetLocalModelFile(_phase.ActiveTab) is not null; },
-                () => ToolbarButton("DELETE MODEL", RequestDeleteModel, ButtonVariant.Danger)
-            ),
-            ToolbarButton("BACK TO MENU", RequestExit, name: "Model editor BACK TO MENU")
-        ]
-    );
+                () => new object?[]
+                {
+                    ToolbarButton("RENAME / MOVE", OpenRenameModel, name: "Model editor RENAME"),
+                    ToolbarButton("DELETE MODEL", RequestDeleteModel, ButtonVariant.Danger)
+                }
+        ),
+        ToolbarButton("BACK TO MENU", RequestExit, name: "Model editor BACK TO MENU")
+    ]
+        );
 
 
     private Node TabStrip() => Sx.View(
@@ -1108,8 +1154,6 @@ public sealed partial class ModelEditorView
 
     // ── Bottom controls ────────────────────────────────────────────────
 
-    private const float BottomPanelHeight = 172;
-
     private Node BottomPanel() => Sx.View(
         style: () => new Styles
         {
@@ -1146,9 +1190,9 @@ public sealed partial class ModelEditorView
                     BottomTabButton("COLOR EDIT", BottomTab.Color),
                     BottomTabButton("SCALE & ALIGN", BottomTab.Scale),
                     Sx.Show(IsNotWheelDocument, () => BottomTabButton("WHEELS", BottomTab.Wheels)),
-                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("STATS & CLASS", BottomTab.Stats)),
-                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("PHYSICS", BottomTab.Physics)),
-                    Sx.Show(IsNotWheelDocument, () => BottomTabButton("TEST DRIVE", BottomTab.TestDrive)),
+                    Sx.Show(ShowsCarStatsTabs, () => BottomTabButton("STATS & CLASS", BottomTab.Stats)),
+                    Sx.Show(ShowsCarStatsTabs, () => BottomTabButton("PHYSICS", BottomTab.Physics)),
+                    Sx.Show(ShowsCarStatsTabs, () => BottomTabButton("TEST DRIVE", BottomTab.TestDrive)),
                     Sx.View(style: () => Sx.Styles(flexGrow: 1)),
                     Sx.View(
                         style: () => Sx.Styles(alignSelf: Align.Center),
@@ -1178,6 +1222,13 @@ public sealed partial class ModelEditorView
         _ = _revision.Value;
 
         return _phase.ActiveTab is not { ModelType: ModelEditorTab.ModelTypeEnum.Wheel };
+    }
+
+    private bool ShowsCarStatsTabs()
+    {
+        _ = _revision.Value;
+
+        return _phase.ActiveTab is not { ModelType: ModelEditorTab.ModelTypeEnum.Wheel or ModelEditorTab.ModelTypeEnum.Skin };
     }
 
     private Node BottomTabButton(string label, BottomTab tab)
@@ -1417,7 +1468,8 @@ public sealed partial class ModelEditorView
                 {
                     _ = _revision.Value;
 
-                    return _phase.ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Car };
+                    return _phase
+                        .ActiveTab is { ModelType: ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin };
                 },
                 then: ColorSlots
             )
@@ -1787,6 +1839,20 @@ public sealed partial class ModelEditorView
             Sx.Text(
                 style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(255, 255, 255, 120)),
                 text: () => "Shows the collision volumes of stage scenery."
+            ),
+            Controls.Checkbox(
+                () =>
+                {
+                    _ = _revision.Value;
+
+                    return _phase.ReverseCameraDrag;
+                },
+                () => _phase.ToggleReverseCameraDrag(),
+                () => "Reverse camera drag"
+            ),
+            Sx.Text(
+                style: () => Sx.TextStyles(fontSize: 11, foregroundColor: new Color(255, 255, 255, 120)),
+                text: () => "Inverts the orbit direction when dragging the viewport."
             )
         ]
     );
@@ -1988,11 +2054,16 @@ public sealed partial class ModelEditorView
         style: () => Sx.Styles(gapColumn: 4, gapRow: 4, height: 20, flexShrink: 1)
     );
 
-    private static Node ScaleNumberField(Signal<string> field, Action? onChanged = null)
-        => NumberField(
+    private static Node ScaleNumberField(Signal<string> field, Action? onChanged = null, string? name = null)
+    {
+        var input = NumberField(
             () => field.Value,
             value => { field.Value = value; onChanged?.Invoke(); }
         );
+        input.Name = name;
+
+        return input;
+    }
 
     private void StepScale(Signal<string> field, int delta)
     {
@@ -2337,24 +2408,6 @@ public sealed partial class ModelEditorView
     }
 
     // ── Stats & physics ────────────────────────────────────────────────
-
-    private static readonly string[] TestDriveModes = ["Alone", "With other cars"];
-
-    private static readonly string[] EngineOptions =
-    [
-        "Normal Engine", "V8 Engine", "Retro Engine", "Power Engine",
-        "Diesel Engine", "Track Engine", "Rocket Engine"
-    ];
-
-    private static readonly string[] StatKeys =
-    [
-        "class", "name", "enginesignature",
-        "switsX", "switsY", "switsZ", "acelfX", "acelfY", "acelfZ",
-        "handb", "airs", "airc", "turn", "grip", "bounce", "simag", "moment",
-        "comprad", "push", "revpush", "lift", "revlift", "powerloss", "flipy",
-        "msquash", "clrad", "dammult", "maxmag", "dishandle", "outdam",
-        "turnradius", "roadgrip", "offroadgrip", "offtrackgrip"
-    ];
 
     private static Dictionary<string, Signal<string>> CreateStatSignals()
     {
@@ -3015,9 +3068,9 @@ public sealed partial class ModelEditorView
         var tab = _phase.ActiveTab;
 
         if (tab is null)
-            return PlaceholderTab("Open a car model to edit its wheels.");
-        if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-            return PlaceholderTab("Wheel editing is available for car models.");
+            return PlaceholderTab("Open a car or skin model to edit its wheels.");
+        if (tab.ModelType is not (ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin))
+            return PlaceholderTab("Wheel editing is available for car and skin models.");
 
         var specs = _phase.GetWheelSpecs(tab);
 
@@ -3067,8 +3120,8 @@ public sealed partial class ModelEditorView
                 gapColumn: 14,
                 gapRow: 6,
                 flexGrow: 1,
-                paddingTop: 6,
-                paddingBottom: 6,
+                paddingTop: 2,
+                paddingBottom: 2,
                 paddingLeft: 8,
                 paddingRight: 8,
                 overflow: Overflow.Scroll
@@ -3114,6 +3167,8 @@ public sealed partial class ModelEditorView
         _wheelWidth.Value = spec.Width.ToString();
         _wheelHeight.Value = spec.Height.ToString();
         _wheelRotates.Value = spec.Rotates.ToString();
+        _wheelCamber.Value = spec.Camber.ToString(CultureInfo.InvariantCulture);
+        _wheelToe.Value = spec.Toe.ToString(CultureInfo.InvariantCulture);
     }
 
     private void LoadRimsFields(ModelEditorTab tab)
@@ -3188,7 +3243,7 @@ public sealed partial class ModelEditorView
     );
 
     private Node WheelEditor(ModelEditorPhase.WheelSpec spec, int index) => Sx.View(
-        style: () => Sx.Styles(width: 340, flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 2),
+        style: () => Sx.Styles(width: 390, flexShrink: 0, flexDirection: FlexDirection.Column, gapRow: 2),
         children:
         [
             Sx.View(
@@ -3249,6 +3304,14 @@ public sealed partial class ModelEditorView
                 ]
             ),
             Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Row, alignItems: Align.Center, gapColumn: 8, height: 20),
+                children:
+                [
+                    WheelField("CAMBER", _wheelCamber, labelWidth: 48, onChanged: () => ApplyWheel(index, live: true)),
+                    WheelField("TOE", _wheelToe, labelWidth: 24, onChanged: () => ApplyWheel(index, live: true))
+                ]
+            ),
+            Sx.View(
                 style: () => Sx.Styles(
                     flexDirection: FlexDirection.Row,
                     flexWrap: Wrap.Wrap,
@@ -3278,7 +3341,7 @@ public sealed partial class ModelEditorView
             ),
             Sx.Text(
                 style: () => Sx.TextStyles(fontSize: 10, foregroundColor: new Color(255, 255, 255, 120)),
-                text: () => "ROT 11 = steering"
+                text: () => "ROT 11 = steering · angles in degrees; MIRROR flips angle signs"
             )
         ]
     );
@@ -3289,6 +3352,7 @@ public sealed partial class ModelEditorView
         float labelWidth = 22,
         Action? onChanged = null
     ) => Sx.View(
+        name: () => "Model wheel field " + label,
         style: () => Sx.Styles(
             flexDirection: FlexDirection.Row,
             alignItems: Align.Center,
@@ -3302,7 +3366,7 @@ public sealed partial class ModelEditorView
                 layout: () => Sx.Styles(width: labelWidth, flexShrink: 0),
                 text: () => label
             ),
-            ScaleNumberField(field, onChanged)
+            ScaleNumberField(field, onChanged, "Model wheel " + label + " input")
         ]
     );
 
@@ -3327,9 +3391,20 @@ public sealed partial class ModelEditorView
             return;
         }
 
+        if (!float.TryParse(_wheelCamber.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var camber)
+            || !float.IsFinite(camber)
+            || !float.TryParse(_wheelToe.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var toe)
+            || !float.IsFinite(toe))
+        {
+            if (!live)
+                ShowError("Wheel", "Camber and toe must be finite angles in degrees.");
+
+            return;
+        }
+
         PushHistory(coalesce: live);
 
-        if (_phase.SetWheels(BuildWheelEdits(index, x, y, z, rotates, width, height)) is { } error)
+        if (_phase.SetWheels(BuildWheelEdits(index, x, y, z, rotates, width, height, camber, toe)) is { } error)
         {
             if (!live)
                 ShowError("Wheel", error);
@@ -3347,12 +3422,14 @@ public sealed partial class ModelEditorView
         int z,
         int rotates,
         int width,
-        int height
+        int height,
+        float camber,
+        float toe
     )
     {
         var edits = new List<ModelEditorPhase.WheelEdit>(2)
         {
-            new(index, x, y, z, rotates, width, height)
+            new(index, x, y, z, rotates, width, height, camber, toe)
         };
 
         if (!_mirrorWheelEdit.Value || _phase.ActiveTab is not { } tab)
@@ -3377,7 +3454,9 @@ public sealed partial class ModelEditorView
                 z,
                 partnerSpec.Rotates,
                 partnerSpec.Width,
-                partnerSpec.Height
+                partnerSpec.Height,
+                -camber,
+                -toe
             )
         );
 
@@ -3385,12 +3464,6 @@ public sealed partial class ModelEditorView
     }
 
     // ── Wheel, collision box and attachment gizmo ──────────────────────
-
-    private const float GizmoAxisLength = 64f;
-    private const float GizmoFaceSize = 10f;
-
-    private static readonly Color[] GizmoColors = [new(235, 80, 80), new(80, 210, 120), new(80, 140, 255)];
-    private static readonly string[] GizmoAxisNames = ["x", "y", "z"];
 
     private Node TransformGizmoOverlay() => Sx.View(
         style: () => Sx.Styles(
@@ -3710,7 +3783,7 @@ public sealed partial class ModelEditorView
         }
 
         PushHistory(coalesce: true);
-        var edits = BuildWheelEdits(index, x, y, z, spec.Rotates, spec.Width, spec.Height);
+        var edits = BuildWheelEdits(index, x, y, z, spec.Rotates, spec.Width, spec.Height, spec.Camber, spec.Toe);
         _phase.SetWheels(edits);
 
         _wheelX.Value = x.ToString();
@@ -3846,6 +3919,49 @@ public sealed partial class ModelEditorView
     );
 
     // ── Tabs / files ───────────────────────────────────────────────────
+
+    private void OpenRenameModel()
+    {
+        if (_phase.ActiveTab is not { } tab || ModelEditorPhase.GetLocalModelFile(tab) is not { } path)
+            return;
+
+        var root = $"./data/models/user/{ModelEditorPhase.CategoryFor(tab.ModelType)}";
+        _renamePath.Value = Path.GetRelativePath(root, path)[..^4].Replace('\\', '/');
+        _renameModel.Value = tab;
+    }
+
+    private Node RenameModelDialog() => Modal(
+        () => _renameModel.Value is not null,
+        () => DialogPanel(() => [
+            DialogTitle("RENAME / MOVE MODEL FILE", "Enter a path within the current model category, e.g. rar1/dragrace."),
+            Controls.TextField(
+                () => _renamePath.Value,
+                value => _renamePath.Value = value,
+                () => "Folder and filename without .rad"
+            ),
+            Sx.View(
+                style: () => Sx.Styles(justifyContent: Justify.FlexEnd, gapColumn: 10),
+                children: [
+                    Button.Create(
+                        () => "RENAME",
+                        () =>
+                        {
+                            if (_renameModel.Value is not { } tab)
+                                return;
+                            if (_phase.RenameLocalModel(tab, _renamePath.Value) is { } error)
+                                ShowError("Could not rename model", error);
+                            else
+                                _renameModel.Value = null;
+                        },
+                        ButtonVariant.Primary
+                    ),
+                    Button.Create(() => "CANCEL", () => _renameModel.Value = null)
+                ]
+            )
+        ]
+        ),
+        () => _renameModel.Value = null
+    );
 
     private void RequestDeleteModel()
     {
@@ -4148,6 +4264,7 @@ public sealed partial class ModelEditorView
                     children:
                         [
                             TypeButton("CAR", ModelEditorTab.ModelTypeEnum.Car, "Model type Car"),
+                            TypeButton("SKIN", ModelEditorTab.ModelTypeEnum.Skin, "Model type Skin"),
                             TypeButton("STAGE SCENERY", ModelEditorTab.ModelTypeEnum.Stage, "Model type Scenery"),
                             TypeButton("WHEEL", ModelEditorTab.ModelTypeEnum.Wheel, "Model type Wheel")
                         ]
@@ -4185,8 +4302,9 @@ public sealed partial class ModelEditorView
                                     text: () => "REFERENCE"
                                 ),
                                 Controls.Dropdown(
-                                    options: () => _newType.Value == ModelEditorTab.ModelTypeEnum.Car
-                                        ? BackendGameSparker.CarRads
+                                    options: () => _newType.Value is ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab
+                                        .ModelTypeEnum.Skin
+                                            ? BackendGameSparker.CarRads
                                         : BackendGameSparker.StageRads,
                                     value: () => _newReference.Value,
                                     onSelect: index => _newReference.Value = index
@@ -4206,6 +4324,7 @@ public sealed partial class ModelEditorView
                             {
                                 ModelEditorTab.ModelTypeEnum.Car => "Car",
                                 ModelEditorTab.ModelTypeEnum.Wheel => "Wheel",
+                                ModelEditorTab.ModelTypeEnum.Skin => "Skin",
                                 _ => "StagePiece"
                             },
                             () => _newName.Value,
@@ -4236,7 +4355,7 @@ public sealed partial class ModelEditorView
                     NewModelCancelButton
                 )
             ],
-            style: () => Sx.Styles(width: 470, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
+            style: () => Sx.Styles(width: 520, paddingTop: 22, paddingBottom: 22, paddingLeft: 24, paddingRight: 24)
         ),
         () => _newModelOpen.Value = false,
         name: () => "Model editor new dialog"
@@ -4258,6 +4377,8 @@ public sealed partial class ModelEditorView
             {
                 _newType.Value = type;
                 _newReference.Value = 0;
+                if (type == ModelEditorTab.ModelTypeEnum.Skin)
+                    _newImport.Value = true;
             },
             active: () => _newType.Value == type,
             size: ButtonSize.Sm,
@@ -4686,6 +4807,7 @@ public sealed partial class ModelEditorView
         {
             ModelEditorTab.ModelTypeEnum.Car => AssetKind.Car,
             ModelEditorTab.ModelTypeEnum.Wheel => AssetKind.Wheel,
+            ModelEditorTab.ModelTypeEnum.Skin => AssetKind.Skin,
             _ => AssetKind.StagePiece
         };
 
@@ -4694,6 +4816,13 @@ public sealed partial class ModelEditorView
             && !parsed.Wheels.Any(wheel => wheel.Polys is { Length: > 0 }))
         {
             ShowError("Publish", "This wheel has no polygons.");
+
+            return;
+        }
+
+        if (kind == AssetKind.Skin && SkinModelValidator.Validate(parsed) is { } invalid)
+        {
+            ShowError("Publish", $"This skin cannot be published: {invalid}");
 
             return;
         }

@@ -13,25 +13,25 @@ public class Sparks : IDisposable, IImmediateRenderElement
     private readonly IGraphicsDevice _graphicsDevice;
 
     internal int Sprk;
-    private int _sprkat;
+    private readonly int _sprkat;
     internal float Srx;
     internal float Sry;
     internal float Srz;
     internal float Rcx;
     internal float Rcy;
     internal float Rcz;
-    private int[] _rtg = new int[100];
-    private float[] _rx = new float[100];
-    private float[] _ry = new float[100];
-    private float[] _rz = new float[100];
-    private float[] _vrx = new float[100];
-    private float[] _vry = new float[100];
-    private float[] _vrz = new float[100];
+    private readonly int[] _rtg = new int[100];
+    private readonly float[] _rx = new float[100];
+    private readonly float[] _ry = new float[100];
+    private readonly float[] _rz = new float[100];
+    private readonly float[] _vrx = new float[100];
+    private readonly float[] _vry = new float[100];
+    private readonly float[] _vrz = new float[100];
 
-    private LineMesh.LineMeshVertexAttribute[] _lineVertices =
+    private readonly LineMesh.LineMeshVertexAttribute[] _lineVertices =
         new LineMesh.LineMeshVertexAttribute[100 * LineMeshHelpers.VerticesPerLine];
 
-    private int[] _lineIndices = new int[100 * LineMeshHelpers.IndicesPerLine];
+    private readonly int[] _lineIndices = new int[100 * LineMeshHelpers.IndicesPerLine];
     private int _vertexCount;
     private int _triangleCount;
 
@@ -326,32 +326,16 @@ public class Sparks : IDisposable, IImmediateRenderElement
         cb.SetIndexBuffer(_indexBuffer);
 
         // If a parameter's slot is -1 that means the HLSL compiler optimized it out.
-        p.SnapColor.SetValue(cb, (Vector3)new Color3(100, 100, 100));
         p.IsFullbright.SetValue(cb, true);
         p.UseBaseColor.SetValue(cb, false);
         p.BaseColor.SetValue(cb, new Vector3(0, 0, 0));
         p.ChargedBlinkAmount.SetValue(cb, 0.0f);
         p.OutlineBase.SetValue(cb, Vector4.Zero);
-        p.HalfThickness.SetValue(cb, World.OutlineThickness);
-        p.PixelOutlineMask.SetValue(cb, World.PixelOutlines ? 1f : 0f);
-        p.PixelOriginBottomLeft.SetValue(cb, GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin ? 1f : 0f);
 
         // Spark segments are effects rather than mesh outlines, so gameplay outline modes must not hide them.
         LineEffectDistantOutlineSettings.Apply(cb, DistantOutlineBehavior.AlwaysRender);
 
-        p.LightDirection.SetValue(cb, World.LightDirection);
-        p.FogColor.SetValue(cb, (Vector3)World.Fog.Snap(World.Snap));
-        p.FogDistance.SetValue(cb, World.FadeFrom);
-        p.FogLogDensity.SetValue(cb, World.FogLogDensity);
-        p.EnvironmentLight.SetValue(cb, new Vector2(World.BlackPoint, World.WhitePoint));
-        p.DepthBias.SetValue(cb, 0.00005f);
         p.Alpha.SetValue(cb, 1f);
-
-        p.View.SetValue(cb, camera.ViewMatrix);
-        p.Projection.SetValue(cb, camera.ProjectionMatrix);
-        p.ViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
-        p.CameraPosition.SetValue(cb, camera.Position);
-
         p.Expand.SetValue(cb, false);
         p.Darken.SetValue(cb, 1.0f);
         p.RandomFloat.SetValue(cb, URandom.Single());

@@ -32,6 +32,7 @@ internal sealed partial class GarageController
     private bool _previewTrail;
     private bool _previewWasted;
     private CancellationTokenSource? _wheelSelectCancellation;
+    private CancellationTokenSource? _skinSelectCancellation;
     private ShopEntry[] _shop = [];
     private int? _confirmBuy;
     private bool _buying;
@@ -56,20 +57,46 @@ internal sealed partial class GarageController
         CarCosmeticsStore.Flush();
     }
 
-    private async Task PrepareEquippedWheelsAsync(BackendCar car, string id)
+    private async Task PrepareEquippedCosmeticsAsync(BackendCar car, string id)
     {
-        if (car.Cosmetics.WheelAsset is not { } asset || ContentCache.IsPrepared(asset))
+        var skin = car.Cosmetics.Skin;
+        var skinPending = skin is not null && CarSkins.IsArchiveSkin(skin) && !ContentCache.IsPrepared(skin);
+        var wheel = car.Cosmetics.WheelAsset;
+        var wheelPending = wheel is not null && !ContentCache.IsPrepared(wheel);
+
+        if (!skinPending && !wheelPending)
             return;
 
-        await WheelPrefetch.PrepareAsync([car.Cosmetics]);
+        await Task.WhenAll(
+            WheelPrefetch.PrepareAsync([car.Cosmetics]),
+            SkinPrefetch.PrepareAsync([car.Cosmetics])
+        );
         await LoadingWork.NextFrame;
 
-        if (_backendCar != car || !ContentCache.IsPrepared(asset))
+        if (_backendCar != car)
             return;
 
-        RefreshWheelMeshes(car, id);
-        UpdateWheelSlots();
-        RefreshList();
+        if (_inspectionSession != null)
+        {
+            _refreshAfterInspection = true;
+
+            return;
+        }
+
+        // An archive skin changes the body, so the whole preview car is rebuilt once it arrives.
+        if (skinPending && skin is not null && ContentCache.IsPrepared(skin))
+        {
+            SetupCurrentCar(force: true);
+
+            return;
+        }
+
+        if (wheelPending && wheel is not null && ContentCache.IsPrepared(wheel))
+        {
+            RefreshWheelMeshes(car, id);
+            UpdateWheelSlots();
+            RefreshList();
+        }
     }
 
     private void RefreshWheelMeshes(BackendCar car, string id)
@@ -138,13 +165,6 @@ internal sealed partial class GarageController
             UiState.Garage.InventoryStatus.Value = $"Could not refresh your inventory: {error}";
     }
 
-    /// <summary>Everything new has been on screen, so it stops being marked.</summary>
-    private static void LeaveInventory()
-    {
-        if (UiState.Garage.Page.Value == GaragePage.Inventory && UiState.Garage.ListingItems)
-            _ = CosmeticInventory.MarkAllSeenAsync(GameSparker.AccountManager);
-    }
-
     /// <summary>One click selects a tile, a second uses it: wear, take off, customize with or ask to buy.</summary>
     private void ClickTile(int index)
     {
@@ -181,6 +201,16 @@ internal sealed partial class GarageController
 
     private void OnInventoryChanged()
     {
+        GarageView.SyncNewItems();
+        UiState.Garage.ItemMenu.Value = null;
+
+        if (_inspectionSession != null)
+        {
+            _refreshAfterInspection = true;
+
+            return;
+        }
+
         PushInventorySummary();
 
         if (_ownCar && _backendCar is { } car && CurrentIdentity() is { Length: > 0 } id)
@@ -190,14 +220,18 @@ internal sealed partial class GarageController
             return;
 
         RefreshList();
-        _ = PrefetchWheelsAsync(CosmeticInventory.Items);
+        _ = PrefetchItemsAsync(CosmeticInventory.Items);
     }
 
     private void ReapplyCosmetics(BackendCar car, string id)
     {
         var next = CarCosmeticsStore.Get(id);
 
-        if (next.Skin != car.Cosmetics.Skin)
+        if (next.Skin != car.Cosmetics.Skin
+            || (next.Skin is { } archiveSkin
+                && CarSkins.IsArchiveSkin(archiveSkin)
+                && car.Rad.SkinWheels is null
+                && CarSkins.ReadArchive(archiveSkin) is not null))
         {
             SetupCurrentCar(force: true);
 
@@ -208,21 +242,28 @@ internal sealed partial class GarageController
         _visualOf?.Invoke(car)?.RefreshCosmetics();
         RefreshWheelMeshes(car, id);
         UpdateWheelSlots();
-        _ = PrepareEquippedWheelsAsync(car, id);
+        _ = PrepareEquippedCosmeticsAsync(car, id);
     }
 
-    /// <summary>Downloads wheel items so that their tiles can show a picture.</summary>
-    private async Task PrefetchWheelsAsync(IEnumerable<CosmeticItem> items)
+    /// <summary>Downloads archive wheel and skin items so that their tiles can show a picture.</summary>
+    private async Task PrefetchItemsAsync(IEnumerable<CosmeticItem> items)
     {
-        var wheels = items
+        var list = items as IReadOnlyCollection<CosmeticItem> ?? items.ToArray();
+        var wheels = list
             .Where(item => item.Kind == CosmeticKind.Wheel && !ContentCache.IsPrepared(item.Value))
             .Select(item => new CarCosmetics { WheelAsset = item.Value })
             .ToArray();
+        var skins = list
+            .Select(SkinPrefetch.ArchiveSkinOf)
+            .OfType<string>()
+            .Where(skin => !ContentCache.IsPrepared(skin))
+            .Select(skin => new CarCosmetics { Skin = skin })
+            .ToArray();
 
-        if (wheels.Length == 0)
+        if (wheels.Length == 0 && skins.Length == 0)
             return;
 
-        await WheelPrefetch.PrepareAsync(wheels);
+        await Task.WhenAll(WheelPrefetch.PrepareAsync(wheels), SkinPrefetch.PrepareAsync(skins));
         await LoadingWork.NextFrame;
 
         if (ShowingItems)
@@ -231,28 +272,56 @@ internal sealed partial class GarageController
 
     private void SetInventoryTab(GarageInventoryTab tab)
     {
+        CloseInspection();
         var state = UiState.Garage;
         _confirmBuy = null;
+        if (tab == GarageInventoryTab.Shop)
+            state.ShopCategory.Value = GarageInventoryTab.All;
         state.InventoryTab.Value = tab;
+        state.SupporterCodeCopied.Value = false;
         state.InventoryStatus.Value = GameSparker.AccountManager.LoggedIn
             ? "" : "Sign in from the main menu to see the items you own.";
         state.CustomizeTabsFocused.Value = false;
         PushSectionControls();
         state.ControlCursor.Value = 0;
 
-        if (tab is GarageInventoryTab.All or GarageInventoryTab.Wheels)
-            _ = PrefetchWheelsAsync(CosmeticInventory.Items);
+        if (tab is GarageInventoryTab.All or GarageInventoryTab.Paint or GarageInventoryTab.Wheels)
+            _ = PrefetchItemsAsync(
+                CosmeticInventory.Items.Where(item => tab == GarageInventoryTab.All || CategoryOf(item.Kind).Tab == tab)
+            );
         else if (tab == GarageInventoryTab.Shop)
             _ = LoadShopAsync();
         else if (tab == GarageInventoryTab.Achievements)
             _ = LoadAchievementsAsync();
     }
 
+    private void SelectItemCategory(GarageInventoryTab tab)
+    {
+        var state = UiState.Garage;
+
+        if (state.InventoryTab.Value != GarageInventoryTab.Shop)
+        {
+            SetInventoryTab(tab);
+
+            return;
+        }
+
+        CloseInspection();
+        _lastClick = default;
+        if (_confirmBuy != null)
+            state.InventoryStatus.Value = "";
+        _confirmBuy = null;
+        state.ShopCategory.Value = tab;
+        state.CustomizeTabsFocused.Value = false;
+        PushSectionControls();
+        state.ControlCursor.Value = 0;
+    }
+
     private void MoveInventoryTab(int delta)
     {
-        SetInventoryTab(
+        SelectItemCategory(
             (GarageInventoryTab)Cycle(
-                (int)UiState.Garage.InventoryTab.Value,
+                (int)UiState.Garage.ItemCategory,
                 delta,
                 (int)GarageInventoryTab.Wheels + 1
             )
@@ -263,6 +332,38 @@ internal sealed partial class GarageController
     private void InventoryKey(Key key)
     {
         var state = UiState.Garage;
+
+        if (state.ItemMenu.Value is { } item)
+        {
+            state.ItemMenu.Value = null;
+            if (key is Key.Enter or Key.Space)
+                Inspect(item);
+
+            return;
+        }
+
+        if (state.Inspection.Value != null)
+        {
+            if (FocusManager.FocusedNode is Component { Name: "Inspection car" } dropdown
+                && _paintPresetNavigation.HandleKey(dropdown, key))
+                return;
+            if (key == Key.Escape)
+                CloseInspection();
+            else if (key is Key.Left or Key.Right)
+                CycleInspection(key == Key.Left ? -1 : 1);
+
+            return;
+        }
+
+        if (key == Key.Space
+            && state.BrowsingItems
+            && !state.CustomizeTabsFocused.Value
+            && SelectedControl() is { Item: not null } tile)
+        {
+            Inspect(tile);
+
+            return;
+        }
 
         if (key == Key.Escape)
         {
@@ -412,7 +513,7 @@ internal sealed partial class GarageController
 
     private static void MoveTile(Key key, int index, int tiles, int count)
     {
-        const int columns = GarageView.InventoryColumns;
+        var columns = GarageView.InventoryColumns;
 
         switch (key)
         {
@@ -502,7 +603,7 @@ internal sealed partial class GarageController
             [
                 .. _tiles.OrderBy(tile => tile.Locked)
                 .ThenBy(tile => tile.Item!.Id == 0)
-                .ThenByDescending(tile => tile.Item!.Rarity)
+                .ThenByDescending(tile => tile.Item!.Tier?.SortOrder ?? (int)tile.Item!.Rarity)
                 .ThenBy(tile => tile.Item!.Kind)
                 .ThenBy(tile => tile.Label, StringComparer.OrdinalIgnoreCase)
             ];
@@ -1278,32 +1379,142 @@ internal sealed partial class GarageController
 
     private void AddSkinSlot(BackendCar car, string id)
     {
-        var skins = new List<Option> { new(null, c => c.Skin = null) };
         var carId = RadpackReader.Identity(id);
-        var current = 0;
+        var skins = new List<(CosmeticItem Item, string Name)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
+        // Bundled skins stay in the order the car declares them.
         foreach (var name in CarSkins.Names(id))
         {
             if (Owned(CosmeticKind.Skin).FirstOrDefault(owned => owned.Value == CosmeticEntitlements.SkinValue(carId, name))
                 is not { } item)
                 continue;
 
-            if (name == car.Cosmetics.Skin)
-                current = skins.Count;
-            skins.Add(new(item, c => c.Skin = name));
+            if (seen.Add(name))
+                skins.Add((item, name));
         }
 
-        AddItemSlot(
-            car,
-            id,
+        // Archive skins are bound to the car they were made for.
+        foreach (var item in Owned(CosmeticKind.Skin).OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!TrySkinValue(item.Value, out var itemCar, out var name)
+                || !CarSkins.IsArchiveSkin(name)
+                || !string.Equals(RadpackReader.Identity(itemCar), carId, StringComparison.OrdinalIgnoreCase)
+                || !seen.Add(name))
+                continue;
+
+            skins.Add((item, name));
+        }
+
+        CosmeticItem? worn = null;
+
+        foreach (var (item, name) in skins)
+            if (string.Equals(name, car.Cosmetics.Skin, StringComparison.Ordinal))
+                worn = item;
+
+        AddSlot(
             "Skin",
             "Skin",
-            "Original",
-            skins,
-            current,
-            null,
-            applied: () => SetupCurrentCar(force: true)
+            worn?.Name ?? "Original",
+            worn,
+            () => AddSkinTiles(car, skins),
+            null
         );
+    }
+
+    private void AddSkinTiles(BackendCar car, List<(CosmeticItem Item, string Name)> skins)
+    {
+        foreach (var (item, name) in skins)
+        {
+            var worn = name == car.Cosmetics.Skin;
+            var tileId = $"Item {item.Id}";
+            _tiles.Add(new GarageControl
+            {
+                Kind = GarageControlKind.Tile, Id = tileId, Label = item.Name, Item = item, Selected = worn,
+                New = CosmeticInventory.IsNew(item.Id),
+                Hint = worn ? "double-click to take off" : "double-click to wear",
+                Activate = () => _ = SelectSkinAsync(worn ? null : name, tileId)
+            });
+        }
+    }
+
+    private async Task SelectSkinAsync(string? skin, string controlId)
+    {
+        if (_backendCar is not { } car || CurrentIdentity() is not { Length: > 0 } id)
+            return;
+
+        _skinSelectCancellation?.Cancel();
+        _skinSelectCancellation?.Dispose();
+        _skinSelectCancellation = new CancellationTokenSource();
+        var ct = _skinSelectCancellation.Token;
+
+        if (skin is not null && CarSkins.IsArchiveSkin(skin) && !ContentCache.IsPrepared(skin))
+        {
+            using var loading = LoadingWork.Begin("Loading skin...");
+            string? error;
+
+            try
+            {
+                var result = await Task.Run(
+                    () => ContentCache.PrepareAsync(Content.Value, skin, AssetKind.Skin, ct),
+                    ct
+                );
+                error = result.Ok ? null : result.Error ?? "That skin could not be prepared.";
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                error = $"Could not load the skin: {ex.Message}";
+            }
+
+            await LoadingWork.NextFrame;
+
+            if (ct.IsCancellationRequested || _backendCar != car)
+                return;
+
+            if (error is not null)
+            {
+                UiState.Garage.InventoryStatus.Value = error;
+
+                return;
+            }
+        }
+
+        Edit(car, id, c => c.Skin = skin);
+        UiState.Garage.InventoryStatus.Value = "";
+        UiState.Garage.CustomizeTabsFocused.Value = false;
+        SetupCurrentCar(force: true);
+
+        if (UiState.Garage.Page.Value == GaragePage.Colors)
+            Rebuild(controlId);
+    }
+
+    private static bool TrySkinValue(string value, out string carId, out string skin)
+    {
+        if (value.Split('|', 2) is [var car, var name] && car.Length > 0 && name.Length > 0)
+        {
+            carId = car;
+            skin = name;
+
+            return true;
+        }
+
+        carId = skin = "";
+
+        return false;
+    }
+
+    /// <summary>Whether a skin item can be worn by the car with identity <paramref name="id"/>.</summary>
+    private static bool SkinFitsCar(CosmeticItem item, string id)
+    {
+        if (!TrySkinValue(item.Value, out var itemCar, out var skin)
+            || !string.Equals(RadpackReader.Identity(itemCar), RadpackReader.Identity(id), StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return CarSkins.IsArchiveSkin(skin) || CarSkins.Names(id).Contains(skin, StringComparer.Ordinal);
     }
 
     private void AddOutlineSlots(BackendCar car, string id)
@@ -1653,12 +1864,13 @@ internal sealed partial class GarageController
 
     private void AddAchievementTiles()
     {
-        foreach (var entry in _achievements)
+        foreach (var entry in _achievements.OrderByDescending(a => a.Owned).ThenByDescending(a => a.UnlockedAt))
             _tiles.Add(new GarageControl
             {
                 Kind = GarageControlKind.Tile, Id = "Achievement " + entry.Item.Id, Label = entry.Name,
                 Item = entry.Item, Selected = entry.Owned, New = CosmeticInventory.IsNew(entry.Item.Id),
-                Value = entry.Owned ? "EARNED" : entry.Threshold == 1 ? "" : $"{entry.Progress} / {entry.Threshold}",
+                UnlockedAt = entry.UnlockedAt,
+                Value = entry.Owned || entry.Threshold <= 1 ? "" : $"{entry.Progress:N0} / {entry.Threshold:N0}",
                 Progress = entry.Owned ? 1 : (float)entry.Progress / Math.Max(1, entry.Threshold),
                 Hint = entry.Goal
             });
@@ -1707,14 +1919,22 @@ internal sealed partial class GarageController
                 Kind = GarageControlKind.Button, Id = "Shop copy code", Label = "COPY SUPPORTER CODE",
                 Activate = () =>
                 {
-                    TextInput.DefaultSetClipboardText?.Invoke(inventory.SupporterCode);
-                    UiState.Garage.InventoryStatus.Value = "Supporter code copied.";
+                    if (TextInput.DefaultSetClipboardText is not { } copy)
+                        return;
+
+                    copy(inventory.SupporterCode);
+                    UiState.Garage.SupporterCodeCopied.Value = true;
                 }
             });
+
+        var category = UiState.Garage.ShopCategory.Value;
 
         foreach (var entry in _shop)
         {
             var item = entry.Item;
+
+            if (category != GarageInventoryTab.All && CategoryOf(item.Kind).Tab != category)
+                continue;
             var controlId = "Shop item " + item.Id;
 
             if (entry is { Donator: true, Owned: false })
@@ -1771,7 +1991,7 @@ internal sealed partial class GarageController
 
         UiState.Garage.InventoryStatus.Value = shop.Entries.Length == 0 ? "The shop has nothing for sale yet." : "";
         RefreshList();
-        _ = PrefetchWheelsAsync(shop.Entries.Select(entry => entry.Item));
+        _ = PrefetchItemsAsync(shop.Entries.Select(entry => entry.Item));
     }
 
     private async Task BuyAsync(ShopEntry entry, string controlId)

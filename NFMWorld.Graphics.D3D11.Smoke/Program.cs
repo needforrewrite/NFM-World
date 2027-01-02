@@ -434,28 +434,35 @@ internal static unsafe class Program
     /// </summary>
     private static void CheckUniformBlock(string name, D3D11PipelineState pipeline)
     {
-        var reflection = pipeline.Reflection;
+        for (var block = 0; block < UniformBlocks.Count; block++)
+            CheckUniformBlock(name, pipeline, block);
+    }
 
-        if (reflection.Uniforms.Count == 0)
+    private static void CheckUniformBlock(string name, D3D11PipelineState pipeline, int block)
+    {
+        var uniforms = pipeline.Reflection.Uniforms.Where(uniform => uniform.Block == block).ToArray();
+
+        if (uniforms.Length == 0)
             return;
 
-        var compiled = D3D11Reflector.ReflectUniformBlock(pipeline.VertexShader.VertexBytecode);
+        var blockName = UniformBlocks.NameOf(block);
+        var compiled = D3D11Reflector.ReflectUniformBlock(pipeline.VertexShader.VertexBytecode, blockName);
 
         if (compiled is null)
         {
-            Report("BUNDLE", $"{name}: the compiled vertex shader declares a _Global constant buffer", false);
+            Report("BUNDLE", $"{name}: the compiled vertex shader declares a {blockName} constant buffer", false);
 
             return;
         }
 
         var end = 0;
-        foreach (var uniform in reflection.Uniforms)
+        foreach (var uniform in uniforms)
             end = Math.Max(end, uniform.Offset + uniform.SizeInBytes);
         var padded = (end + 15) & ~15;
 
         Report(
             "BUNDLE",
-            $"{name}: compiled cbuffer size {compiled.Size} matches the reflection's {end}"
+            $"{name}: compiled {blockName} size {compiled.Size} matches the reflection's {end}"
             + (padded != end ? $" (or its 16-byte-padded {padded})" : ""),
             compiled.Size == end || compiled.Size == padded
         );
@@ -463,7 +470,7 @@ internal static unsafe class Program
         var mismatched = new List<string>();
         var missing = new List<string>();
 
-        foreach (var uniform in reflection.Uniforms)
+        foreach (var uniform in uniforms)
         {
             if (!compiled.Members.TryGetValue(uniform.Name, out var offset))
                 missing.Add(uniform.Name);
@@ -473,7 +480,7 @@ internal static unsafe class Program
 
         Report(
             "BUNDLE",
-            $"{name}: all {reflection.Uniforms.Count} reflected uniform offset(s) match the " + "compiled cbuffer's packoffsets",
+            $"{name}: all {uniforms.Length} reflected uniform offset(s) match the compiled {blockName}'s packoffsets",
             mismatched.Count == 0 && missing.Count == 0
         );
 
@@ -1472,6 +1479,26 @@ internal static unsafe class Program
             var ground = GroundFullbright.Create();
 
             yield return new Bundle("GroundFullbright", ground.Vertex, ground.Pixel, ground.Reflection, [PositionColorLayout]);
+
+            var groundFlat = GroundFlatFullbright.Create();
+
+            yield return new Bundle(
+                "GroundFlatFullbright",
+                groundFlat.Vertex,
+                groundFlat.Pixel,
+                groundFlat.Reflection,
+                [PositionColorLayout]
+            );
+
+            var groundDrape = GroundDrapeFullbright.Create();
+
+            yield return new Bundle(
+                "GroundDrapeFullbright",
+                groundDrape.Vertex,
+                groundDrape.Pixel,
+                groundDrape.Reflection,
+                [PositionColorLayout]
+            );
 
             var mountains = MountainsFullbright.Create();
 

@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NFMWorld.Archive.Data;
 using NFMWorld.Archive.Endpoints;
-using NFMWorldLibrary.Cosmetics;
 using NFMWorldLibrary.Gamemodes;
 using NFMWorldLibrary.Multiplayer;
 
@@ -66,8 +65,9 @@ public static class MatchRewards
         if (pool.Count == 0)
             return;
 
+        var tiers = await db.RaritiesAsync(ct);
         foreach (var player in humans.Where(p => p.FinishPosition == 0))
-            await DropAsync(db, options, match.MatchKey, player.AccountId!.Value, pool, now, ct);
+            await DropAsync(db, options, match.MatchKey, player.AccountId!.Value, pool, tiers, now, ct);
     }
 
     private static async Task DropAsync(
@@ -76,6 +76,7 @@ public static class MatchRewards
         string matchKey,
         int userId,
         List<CosmeticDefinition> pool,
+        IReadOnlyDictionary<string, CosmeticRarity> tiers,
         long now,
         CancellationToken ct
     )
@@ -90,13 +91,13 @@ public static class MatchRewards
             || Random.Shared.NextDouble() >= options.DropChance)
             return;
 
-        var item = Pick(pool);
+        var item = Pick(pool, tiers);
         var duplicate = !await CosmeticInventory.GrantAsync(db, userId, item.Id, item.Source, ct);
         var points = 0;
 
         if (duplicate)
         {
-            points = CosmeticInventory.DuplicatePoints(item.Rarity);
+            points = tiers[item.Rarity].DuplicatePoints;
             await CosmeticInventory.AccountAsync(db, userId, ct);
             await db.CosmeticAccounts.Where(a => a.UserId == userId)
                 .ExecuteUpdateAsync(s => s.SetProperty(a => a.MadnessPoints, a => a.MadnessPoints + points), ct);
@@ -116,21 +117,13 @@ public static class MatchRewards
         await db.SaveChangesAsync(ct);
     }
 
-    private static int Weight(ItemRarity rarity) => rarity switch
+    private static CosmeticDefinition Pick(List<CosmeticDefinition> pool, IReadOnlyDictionary<string, CosmeticRarity> tiers)
     {
-        ItemRarity.Common => 100,
-        ItemRarity.Uncommon => 40,
-        ItemRarity.Rare => 15,
-        _ => 3
-    };
-
-    private static CosmeticDefinition Pick(List<CosmeticDefinition> pool)
-    {
-        var roll = Random.Shared.Next(pool.Sum(i => Weight(i.Rarity)));
+        var roll = Random.Shared.NextInt64(pool.Sum(i => (long)tiers[i.Rarity].Weight));
 
         foreach (var item in pool)
         {
-            roll -= Weight(item.Rarity);
+            roll -= tiers[item.Rarity].Weight;
 
             if (roll < 0)
                 return item;

@@ -32,6 +32,7 @@ internal sealed class ArchiveBrowser : IDisposable
         ("Stages", AssetKind.Stage),
         ("Stage pieces", AssetKind.StagePiece),
         ("Wheels", AssetKind.Wheel),
+        ("Skins", AssetKind.Skin),
         ("Textures", AssetKind.Texture),
         ("Gamemodes", AssetKind.Gamemode),
         ("AI", AssetKind.Ai),
@@ -368,7 +369,9 @@ internal sealed class ArchiveBrowser : IDisposable
                     children:
                     [
                         Sx.Show(
-                            () => entry.Asset.Eligible && entry.Asset.Type is "Car" or "Stage" or "StagePiece" or "Campaign",
+                            () => entry.Asset.Eligible
+                                  && entry.Asset
+                                .Type is "Car" or "Stage" or "StagePiece" or "Skin" or "Campaign",
                             () => BrowserButton(
                                 () => card.Saved.Value ? "UNSAVE" : "SAVE",
                                 () => _ = ToggleSavedAsync(card),
@@ -378,7 +381,8 @@ internal sealed class ArchiveBrowser : IDisposable
                         ),
                         Sx.Show(
                             () => entry.Asset
-                                .Type is "Car" or "Stage" or "StagePiece" or "Wheel" or "Gamemode" or "Ai" or "Campaign",
+                                .Type is "Car" or "Stage" or "StagePiece" or "Wheel" or "Skin" or "Gamemode" or "Ai"
+                                    or "Campaign",
                             () => BrowserButton(
                                 () => "VIEW ONLINE",
                                 () => ViewOnline(entry),

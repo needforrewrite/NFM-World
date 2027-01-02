@@ -1,5 +1,3 @@
-using System.Text;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NFMWorld.PhysicsFS;
 
 namespace NFMWorld.Library.Test;
@@ -14,6 +12,31 @@ public class VirtualFSAsyncTests
         vfs.MountWriteDestination(root);
 
         return vfs;
+    }
+
+    [TestMethod]
+    public void MoveWriteFile_CreatesStageFolderAndRefusesOverwrite()
+    {
+        var vfs = ScratchVfs(out var root);
+        const string source = "data/stages/user/se/dragrace.txt";
+        const string target = "data/stages/user/rar1/dragrace.txt";
+
+        try
+        {
+            vfs.WriteAllBytesAtomic(source, "name(Drag Race)"u8.ToArray());
+            vfs.MoveWriteFile(source, target);
+            Assert.IsFalse(vfs.FileExists(source));
+            Assert.AreEqual("name(Drag Race)", vfs.ReadAllText(target));
+
+            vfs.WriteAllBytesAtomic(source, "name(Other)"u8.ToArray());
+            Assert.ThrowsExactly<IOException>(() => vfs.MoveWriteFile(source, target));
+            Assert.AreEqual("name(Other)", vfs.ReadAllText(source));
+            Assert.AreEqual("name(Drag Race)", vfs.ReadAllText(target));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [TestMethod]
@@ -45,7 +68,7 @@ public class VirtualFSAsyncTests
 
         try
         {
-            await vfs.WriteAllBytesAtomicAsync("data/note.txt", Encoding.UTF8.GetBytes("one\ntwo\nthree"));
+            await vfs.WriteAllBytesAtomicAsync("data/note.txt", "one\ntwo\nthree"u8.ToArray());
 
             Assert.AreEqual("one\ntwo\nthree", await vfs.ReadAllTextAsync("data/note.txt"));
 

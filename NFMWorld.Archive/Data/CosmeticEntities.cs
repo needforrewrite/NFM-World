@@ -15,6 +15,17 @@ public enum CosmeticSource
     Dev
 }
 
+public sealed class CosmeticRarity
+{
+    public required string Id { get; set; }
+    public string Name { get; set; } = "";
+    public int Color { get; set; }
+    public int SortOrder { get; set; }
+    public int Weight { get; set; }
+    public int Price { get; set; }
+    public int DuplicatePoints { get; set; }
+}
+
 public sealed class CosmeticDefinition
 {
     public int Id { get; set; }
@@ -30,7 +41,7 @@ public sealed class CosmeticDefinition
     public string Colors { get; set; } = "";
 
     public bool Dyeable { get; set; }
-    public ItemRarity Rarity { get; set; }
+    public string Rarity { get; set; } = "Common";
     public CosmeticSource Source { get; set; }
     public string? AchievementStat { get; set; }
 
@@ -46,7 +57,17 @@ public sealed class CosmeticDefinition
         ? []
         : Array.ConvertAll(Colors.Split(','), c => int.Parse(c, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
 
-    public CosmeticItem ToItem() => new(Id, Name, Kind, Value, ColorValues(), Dyeable, Rarity);
+    public CosmeticItem ToItem(IReadOnlyDictionary<string, CosmeticRarity> rarities)
+    {
+        var tier = rarities[Rarity];
+        // Older clients only understand the original four enum values.
+        var legacy = Enum.TryParse<ItemRarity>(Rarity, out var value) ? value : ItemRarity.Common;
+
+        return new CosmeticItem(Id, Name, Kind, Value, ColorValues(), Dyeable, legacy)
+        {
+            Tier = new RarityInfo(tier.Name, tier.Color, tier.SortOrder)
+        };
+    }
 }
 
 public sealed class InventoryEntry

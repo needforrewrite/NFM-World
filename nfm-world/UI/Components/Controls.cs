@@ -432,7 +432,8 @@ public static class Controls
         float width = 240,
         bool compact = false,
         string? name = null,
-        bool compactOptions = false
+        bool compactOptions = false,
+        string? searchPlaceholder = null
     )
     {
         var rowHeight = compactOptions ? 22f : 32f;
@@ -468,10 +469,81 @@ public static class Controls
             var scale = Math.Max(G.Scale, 0.01f);
             var above = Math.Max(0, (position.Y - clip.Y) / scale - 4);
             var below = Math.Max(0, (clip.Y + clip.Height - position.Y - size.Y) / scale - 4);
-            var desired = Math.Min(200, openOptions.Count * rowHeight + 2);
+            var desired = Math.Min(200, openOptions.Count * rowHeight + 2 + (searchPlaceholder == null ? 0 : 30));
             opensAbove.Value = below < desired && above > below;
             popupHeight.Value = Math.Min(200, opensAbove.Value ? above : below);
             open.Value = true;
+        }
+
+        Node SearchList()
+        {
+            var query = new Signal<string>("");
+            var fieldState = new Interaction();
+            var items = openOptions;
+            int[]? matches = null;
+
+            void Select(int index)
+            {
+                if (index >= 0 && index < (matches?.Length ?? items.Count))
+                {
+                    onSelect(matches == null ? index : matches[index]);
+                    open.Value = false;
+                    root?.Focus();
+                }
+            }
+
+            var field = Sx.TextInput(
+                style: () => Sx.Styles(height: 30, flexShrink: 0, padding: (4, 6)).Over(theme.TextField(fieldState)),
+                text: () => query.Value,
+                onchange: text => query.Value = text,
+                placeholder: () => searchPlaceholder,
+                onsubmit: _ => Select(cursor.Value)
+            );
+            KeyboardNavigation.Bind(field, _ => false, fieldState.SetFocused);
+            field.KeyPressed = e =>
+            {
+                if (e.KeyCode == Key.Escape)
+                {
+                    open.Value = false;
+                    root?.Focus();
+                }
+
+                if (e.KeyCode is Key.Up or Key.Down)
+                    cursor.Value = Math.Clamp(
+                        cursor.Value + (e.KeyCode == Key.Up ? -1 : 1),
+                        0,
+                        Math.Max(0, (matches?.Length ?? items.Count) - 1)
+                    );
+            };
+            field.Focus();
+
+            return Sx.View(
+                style: () => Sx.Styles(flexDirection: FlexDirection.Column, maxHeight: popupHeight.Value - 2),
+                children: [
+                    field,
+                    Sx.For(
+                        each: () => new[] { query.Value.Trim() },
+                        row: (filter, _) =>
+                        {
+                            matches = filter.Length == 0 ? null : Enumerable.Range(0, items.Count)
+                                .Where(i => items[i].Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+                            cursor.Value = matches == null ? Math.Max(0, value()) : 0;
+
+                            if (matches is { Length: 0 })
+                                return Sx.Text(style: () => theme.DropdownText(state), text: () => "No matches");
+
+                            return new DropdownListView(
+                                matches == null ? items : matches.Select(i => items[i]).ToArray(),
+                                () => cursor.Value,
+                                Select,
+                                Math.Max(0, popupHeight.Value - 32),
+                                rowHeight,
+                                compactOptions
+                            );
+                        }
+                    )
+                ]
+            );
         }
 
         popup = Sx.Show(
@@ -491,7 +563,7 @@ public static class Controls
                 // The popup can extend outside its modal card; a click here belongs to
                 // the dropdown, not to the backdrop underneath it.
                 onmousedown: e => e.StopPropagation(),
-                children: new DropdownListView(
+                children: searchPlaceholder != null ? SearchList() : new DropdownListView(
                     openOptions,
                     () => cursor.Value,
                     index =>
@@ -594,7 +666,7 @@ public static class Controls
             value =>
             {
                 state.SetFocused(value);
-                if (!value)
+                if (!value && searchPlaceholder == null)
                     open.Value = false;
             }
         );

@@ -34,7 +34,6 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     internal readonly FixFlare FixFlare;
     private readonly MeshedGameObject[] _wheels;
     private readonly Vector3 _skinOffset;
-    protected override Vector3 ModelOffset => _skinOffset;
     private CarEffect? _trail;
     private CarEffect? _wreck;
 
@@ -44,12 +43,14 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
     private byte _fixTimer;
     private int _fixTick;
 
+    private bool _underwater;
+    private int _previewDustWheel;
+    protected override Vector3 ModelOffset => _skinOffset;
+
     /// <summary>Set by a wreck effect that draws its own version of the car.</summary>
     internal bool HideBody { get; set; }
 
     internal IReadOnlyList<MeshedGameObject> WheelObjects => _wheels;
-
-    private bool _underwater;
 
     public string FileName => Mesh.FileName;
 
@@ -88,7 +89,6 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
 
     /// <summary>Garage preview: emit the trail and skid marks while standing still.</summary>
     public bool PreviewTrail { get; set; }
-    private int _previewDustWheel;
 
     /// <summary>Tests whether stage geometry covers a world position from the stage's rain.</summary>
     internal Func<Vector3, bool>? IsWeatherSheltered { get; set; }
@@ -309,8 +309,8 @@ public class CarVisual : MeshedGameObject, IDisposable, IClientCarCallbacks
         {
             var wheel = _wheels[i];
             wheel.Parent = this;
-            wheel.Rotation = Car.Rad.RenderWheels[i].Rotates == 11 ? Car.TurningWheelAngle : Car.WheelAngle;
             wheel.GameTick(stage);
+            wheel.Rotation = Car.Rad.RenderWheels[i].Rotates == 11 ? Car.TurningWheelAngle : Car.WheelAngle;
         }
 
         SyncWasted();

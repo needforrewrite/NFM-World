@@ -472,6 +472,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
                     _activeSessions = [.. lobbyState.ActiveSessions
                         .Where(session => MultiplayerContentPolicy.IsAcceptedGamemode(session.Gamemode))];
                     _ = WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics).ToArray());
+                    _ = SkinPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics).ToArray());
                     if (_carsActive && lobbyState.ArchiveReplacements is { Count: > 0 } replacements)
                         ApplyArchiveReplacements(replacements);
                     Publish();
@@ -629,6 +630,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
 
         // Not cancellable: this method is async void, and the helper throws on cancellation.
         await WheelPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
+        await SkinPrefetch.PrepareAsync(_players.Select(p => p.Cosmetics), CancellationToken.None);
 
         if (cancellation.IsCancellationRequested)
             return;
@@ -661,7 +663,8 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
 
         var cosmetics = raceStarted.MatchGameplayInfo.InSlotOrder().Select(c => c.Cosmetics).ToArray();
 
-        if (missing.Length > 0 || (raceStarted.Spectator && WheelPrefetch.IsMissing(cosmetics)))
+        if (missing.Length > 0
+            || (raceStarted.Spectator && (WheelPrefetch.IsMissing(cosmetics) || SkinPrefetch.IsMissing(cosmetics))))
         {
             _pendingSpectate = (raceStarted, PrepareSpectateContentAsync(missing, cosmetics));
             SetStatus("Preparing race content...");
@@ -700,6 +703,7 @@ public partial class LobbyPhase(IMultiplayerClientTransport transport, string ho
             }
 
             await WheelPrefetch.PrepareAsync(cosmetics);
+            await SkinPrefetch.PrepareAsync(cosmetics);
 
             return true;
         }

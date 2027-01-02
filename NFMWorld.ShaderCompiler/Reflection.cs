@@ -54,8 +54,8 @@ public sealed record StageReflection(
     IReadOnlyList<UniformBlock> UniformBlocks
 )
 {
-    public IReadOnlyList<TextureBinding> Textures { get; init; } = Array.Empty<TextureBinding>();
-    public IReadOnlyList<SamplerBinding> Samplers { get; init; } = Array.Empty<SamplerBinding>();
+    public IReadOnlyList<TextureBinding> Textures { get; init; } = [];
+    public IReadOnlyList<SamplerBinding> Samplers { get; init; } = [];
 }
 
 /// <summary>A uniform block as declared in one stage.</summary>
@@ -69,6 +69,12 @@ public sealed record UniformBlock(
 {
     /// <summary>The SPIR-V id of the block variable, which is what its binding decoration hangs on.</summary>
     public int SpirvId { get; init; }
+
+    /// <summary>
+    /// Whether the entry point reads the block. glslang leaves an unused one in the SPIR-V, and the cross-compiled
+    /// sources drop it.
+    /// </summary>
+    public bool IsUsed { get; init; } = true;
 }
 
 /// <summary>One vertex input, as the caller's vertex layout has to name it.</summary>
@@ -88,7 +94,7 @@ public sealed record ProgramReflection(
 )
 {
     /// <summary>The vertex stage's inputs, resolved to the semantics they were declared with.</summary>
-    public IReadOnlyList<VertexInputDesc> VertexInputs { get; init; } = Array.Empty<VertexInputDesc>();
+    public IReadOnlyList<VertexInputDesc> VertexInputs { get; init; } = [];
 }
 
 /// <summary>

@@ -28,7 +28,6 @@ namespace NFMWorld.Graphics.DesktopGL;
 /// </summary>
 internal sealed class GlPipelineState : IPipelineState
 {
-    private readonly GL _gl;
     private readonly GlDeletionQueue _deletions;
 
     public PipelineDesc Desc { get; }
@@ -39,6 +38,9 @@ internal sealed class GlPipelineState : IPipelineState
     /// and the program can never disagree about it.
     /// </summary>
     public ShaderReflection Reflection { get; }
+
+    internal UniformBlockLayout DrawUniforms { get; }
+    internal UniformBlockLayout PassUniforms { get; }
 
     internal GlShaderProgram Program { get; }
 
@@ -65,11 +67,13 @@ internal sealed class GlPipelineState : IPipelineState
 
     internal GlPipelineState(GL gl, GlDeletionQueue deletions, GlShaderProgram program, PipelineDesc desc)
     {
-        _gl = gl;
+        GL _gl = gl;
         _deletions = deletions;
         Program = program;
         Desc = desc;
         Reflection = program.Reflection;
+        DrawUniforms = new UniformBlockLayout(Reflection, UniformBlocks.Draw);
+        PassUniforms = new UniformBlockLayout(Reflection, UniformBlocks.Pass);
         AttributeLocations = program.AttributeLocations;
 
         VertexArray = _gl.GenVertexArray();

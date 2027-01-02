@@ -80,10 +80,30 @@ public sealed partial class ArchivePreviewPhase
                 || !WheelSwap.Preload(item.Value, asset.Rad))
                 throw new InvalidDataException("That upload is not a usable wheel.");
         }
-        else if (item is { Kind: CosmeticKind.Skin } && item.Value.Split('|') is [var carId, var skin])
+        else if (item is { Kind: CosmeticKind.Skin } && item.Value.Split('|', 2) is [var carId, var skin])
         {
-            var source = await FetchSkinAsync(carId, skin);
-            body = CarSkins.Combine(body, RadParser.ParseRad(Encoding.UTF8.GetString(source), carId));
+            if (CarSkins.IsArchiveSkin(skin) && ContentHashes.TryResolve(skin, out var skinHash))
+            {
+                var bytes = RadpackCipher.Plain(await FetchAssetAsync(skinHash));
+
+                if (ContentHashes.OfAsset(bytes) != skinHash
+                    || RadpackReader.Read(
+                        bytes,
+                        item.Value,
+                        RadpackType.Skin,
+                        RadpackLimits.MaxCompressedBytes,
+                        RadpackLimits.MaxDecompressedBytes
+                    ) is not RadpackRad3d skinAsset
+                    || !CarSkins.Preload(skin, skinAsset.Rad))
+                    throw new InvalidDataException("That upload is not a usable skin.");
+
+                body = CarSkins.Combine(body, skinAsset.Rad);
+            }
+            else
+            {
+                var source = await FetchSkinAsync(carId, skin);
+                body = CarSkins.Combine(body, RadParser.ParseRad(Encoding.UTF8.GetString(source), carId));
+            }
         }
 
         await LoadingWork.NextFrame;
@@ -91,6 +111,34 @@ public sealed partial class ArchivePreviewPhase
         // A newer item, or the phase going away, overtook this one.
         if (!_cancellation.IsCancellationRequested && version == _cosmeticVersion)
             ShowCosmetic(body, item);
+    }
+
+    /// <summary>Best-effort load of a replay's archive skin before the viewer builds its car.</summary>
+    private async Task PreloadReplaySkinAsync(CarCosmetics? cosmetics)
+    {
+        if (cosmetics?.Skin is not { } skin
+            || !CarSkins.IsArchiveSkin(skin)
+            || !ContentHashes.TryResolve(skin, out var hash))
+            return;
+
+        try
+        {
+            var bytes = RadpackCipher.Plain(await FetchAssetAsync(hash));
+
+            if (ContentHashes.OfAsset(bytes) == hash
+                && RadpackReader.Read(
+                    bytes,
+                    skin,
+                    RadpackType.Skin,
+                    RadpackLimits.MaxCompressedBytes,
+                    RadpackLimits.MaxDecompressedBytes
+                ) is RadpackRad3d asset)
+                CarSkins.Preload(skin, asset.Rad);
+        }
+        catch (Exception ex) when (!_cancellation.IsCancellationRequested)
+        {
+            Logging.Warning($"Could not load the replay's skin '{skin}': {ex.Message}");
+        }
     }
 
     private Task<byte[]> FetchAssetAsync(string hash)

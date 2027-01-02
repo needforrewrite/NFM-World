@@ -264,6 +264,11 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
                     if (_cancellation.IsCancellationRequested)
                         return;
 
+                    await PreloadReplaySkinAsync(replay.Cosmetics);
+
+                    if (_cancellation.IsCancellationRequested)
+                        return;
+
                     // The viewer is the root here:
                     // it has no phase to pop back to, so BACK restarts it.
                     Action? back = null;
@@ -479,7 +484,7 @@ public sealed partial class ArchivePreviewPhase : BaseStageRenderingPhase
     /// <summary>Which of the two views the header kind allows and the request asked for.</summary>
     private ArchivePreviewMode ResolveMode(RadpackType kind)
     {
-        var isModel = kind is RadpackType.Car or RadpackType.TrackPiece or RadpackType.Wheel;
+        var isModel = kind is RadpackType.Car or RadpackType.TrackPiece or RadpackType.Wheel or RadpackType.Skin;
 
         if (isModel && _request.Mode != ArchivePreviewMode.Stage)
             return ArchivePreviewMode.Model;

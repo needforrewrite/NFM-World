@@ -28,7 +28,7 @@ public static class ArchivePublisher
         ArchivePublication publication
     )
     {
-        if (kind is not (AssetKind.Car or AssetKind.StagePiece or AssetKind.Wheel))
+        if (kind is not (AssetKind.Car or AssetKind.StagePiece or AssetKind.Wheel or AssetKind.Skin))
             return new AssetUploadResult(false, $"{AssetKinds.Name((byte)kind)} cannot be published.", null);
 
         // A car goes into other players' races, so it is checked here before it is packaged and
@@ -38,6 +38,9 @@ public static class ArchivePublisher
 
         if (kind == AssetKind.Car && CarModelValidator.Validate(rad) is { } invalid)
             return new AssetUploadResult(false, $"This car cannot be published: {invalid}", null);
+
+        if (kind == AssetKind.Skin && SkinModelValidator.Validate(rad) is { } skinInvalid)
+            return new AssetUploadResult(false, $"This skin cannot be published: {skinInvalid}", null);
 
         byte[] bytes;
 

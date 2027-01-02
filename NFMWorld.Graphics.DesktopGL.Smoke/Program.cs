@@ -49,6 +49,32 @@ internal static class Program
 
     private static GL _gl = null!;
 
+    /// <summary>Bytes per ImGui vertex - SdlImGuiRenderer.VertexStride: float2 position, float2 uv, packed byte4 colour.</summary>
+    private const int ImGuiStride = 20;
+
+    /// <summary>Bytes per Ground/Mountains/Sky vertex - PositionColorVertex.Stride: float3 position, packed byte4 colour.</summary>
+    private const int PositionColorStride = 16;
+
+    /// <summary>
+    /// Bytes per LineMeshVertexAttribute - the app's real Line geometry vertex. Its field order is
+    /// not the GLSL's location order, so this is the interesting case: the layout is written in
+    /// location order, and the semantic indices only label the registers the HLSL used.
+    /// </summary>
+    private const int LineGeometryStride = 112;
+
+    /// <summary>Bytes per NanoVG vertex - AbstractionNvgRenderer.VertexStride: float2 position, float2 uv.</summary>
+    private const int NvgStride = 16;
+
+    /// <summary>
+    /// The per-instance stream: the app's real <c>InstanceData.VertexLayout</c>, six TEXCOORD
+    /// registers - the transposed world matrix's four rows then the two parameter packs. This is the
+    /// mat4 input Poly's and Line's vertex stages declare at locations 5..8 and 7..10 respectively,
+    /// pre-expanded into one float4 attribute per location, exactly as fxc expands a
+    /// <c>float4x4 world : TEXCOORD3</c>.
+    /// </summary>
+    private const int InstanceStride = 96;
+    private const int PolyStride = 88;
+
     private static int Main()
     {
         // Desktop GL has no ownerless surface, so unlike the ANGLE smoke test there is no headless
@@ -348,8 +374,8 @@ internal static class Program
     /// <summary>
     /// The abstraction allows one live command buffer at a time, which is the rule that makes an
     /// immediate-mode backend legal. Both halves matter: refusing a second acquisition, and *not*
-    /// staying wedged afterwards. A stale submit is checked too, because a double submit would
-    /// otherwise silently reset state belonging to whatever is actually live.
+    /// staying wedged afterwards. A double submit is checked too. The device hands out one reused
+    /// buffer, so that can only be caught while nothing is live.
     /// </summary>
     private static void CheckCommandBufferLifetime(GlGraphicsDevice device)
     {
@@ -372,7 +398,6 @@ internal static class Program
         device.Submit(again);
         Report("COMMAND BUFFER", "a new command buffer can be acquired after Submit (the first did not wedge it)", true);
 
-        var live = device.AcquireCommandBuffer();
         var staleRefused = false;
 
         try
@@ -385,7 +410,6 @@ internal static class Program
         }
 
         Report("COMMAND BUFFER", "submitting an already-submitted command buffer is refused", staleRefused);
-        device.Submit(live);
     }
 
     /// <summary>
@@ -570,16 +594,25 @@ internal static class Program
     /// </summary>
     private static void CheckUniformBlock(string name, GlShaderProgram program, ShaderReflection reflection)
     {
-        if (reflection.Uniforms.Count == 0)
+        for (var index = 0; index < UniformBlocks.Count; index++)
+            CheckUniformBlock(name, program, reflection, index);
+    }
+
+    private static void CheckUniformBlock(string name, GlShaderProgram program, ShaderReflection reflection, int index)
+    {
+        var uniforms = reflection.Uniforms.Where(uniform => uniform.Block == index).ToArray();
+
+        if (uniforms.Length == 0)
             return;
 
-        var block = program.UniformBlock;
+        var blockName = UniformBlocks.NameOf(index);
+        var block = program.UniformBlocks[index];
 
         if (block is null)
         {
             Report(
                 "BUNDLE",
-                $"{name}: reflection declares {reflection.Uniforms.Count} uniform(s) and the linked program has a _Global block",
+                $"{name}: reflection declares {uniforms.Length} uniform(s) and the linked program has a {blockName} block",
                 false
             );
 
@@ -590,13 +623,13 @@ internal static class Program
         // report that bare end or the same value rounded to the block's 16-byte alignment. Both are
         // correct; anything else means the layouts differ.
         var end = 0;
-        foreach (var uniform in reflection.Uniforms)
+        foreach (var uniform in uniforms)
             end = Math.Max(end, uniform.Offset + uniform.SizeInBytes);
         var padded = (end + 15) & ~15;
 
         Report(
             "BUNDLE",
-            $"{name}: std140 block size {block.DataSize} matches the reflection's {end}"
+            $"{name}: {blockName} std140 size {block.DataSize} matches the reflection's {end}"
             + (padded != end ? $" (or its 16-byte-padded {padded})" : ""),
             block.DataSize == end || block.DataSize == padded
         );
@@ -604,7 +637,7 @@ internal static class Program
         var mismatched = new List<string>();
         var missing = new List<string>();
 
-        foreach (var uniform in reflection.Uniforms)
+        foreach (var uniform in uniforms)
         {
             if (!block.MemberOffsets.TryGetValue(uniform.Name, out var offset))
                 missing.Add(uniform.Name);
@@ -614,7 +647,7 @@ internal static class Program
 
         Report(
             "BUNDLE",
-            $"{name}: all {reflection.Uniforms.Count} reflected uniform offsets match the driver's std140 layout",
+            $"{name}: all {uniforms.Length} reflected {blockName} offsets match the driver's std140 layout",
             mismatched.Count == 0 && missing.Count == 0
         );
 
@@ -1162,8 +1195,8 @@ internal static class Program
         Math.Abs(got.X - expected.X) <= tolerance && Math.Abs(got.Y - expected.Y) <= tolerance;
 
     /// <summary>
-    /// Four vertices in the app's real Poly vertex shape (<c>Mesh.VertexPositionNormalColorCentroid</c>'s
-    /// stride 44: three float3s, packed byte4 colour, float), forming a horizontal rectangular patch
+    /// Four vertices in the app's real Poly vertex shape (<c>Mesh.VertexPositionNormalColorCentroid</c>,
+    /// with the fields after the decal offset left zero), forming a horizontal rectangular patch
     /// of ground in the XZ plane - the face-on geometry for a light camera that looks almost straight
     /// down. The patch is given by its bounds rather than by a size, because a check that wants to
     /// catch a flip in the sampling needs geometry that is <em>not</em> symmetric about the axes it is
@@ -1917,6 +1950,26 @@ internal static class Program
 
             yield return new Bundle("GroundFullbright", ground.Vertex, ground.Pixel, ground.Reflection, [PositionColorLayout]);
 
+            var groundFlat = GroundFlatFullbright.Create();
+
+            yield return new Bundle(
+                "GroundFlatFullbright",
+                groundFlat.Vertex,
+                groundFlat.Pixel,
+                groundFlat.Reflection,
+                [PositionColorLayout]
+            );
+
+            var groundDrape = GroundDrapeFullbright.Create();
+
+            yield return new Bundle(
+                "GroundDrapeFullbright",
+                groundDrape.Vertex,
+                groundDrape.Pixel,
+                groundDrape.Reflection,
+                [PositionColorLayout]
+            );
+
             var mountains = MountainsFullbright.Create();
 
             yield return new Bundle(
@@ -2008,9 +2061,6 @@ internal static class Program
         public IShaderModule Module { get; } = GlGraphicsDevice.LoadProgram(Vertex, Pixel, Reflection);
     }
 
-    /// <summary>Bytes per ImGui vertex - SdlImGuiRenderer.VertexStride: float2 position, float2 uv, packed byte4 colour.</summary>
-    private const int ImGuiStride = 20;
-
     private static VertexLayoutDesc ImGuiLayout => new(
         Attributes:
         [
@@ -2021,9 +2071,6 @@ internal static class Program
         StrideInBytes: ImGuiStride
     );
 
-    /// <summary>Bytes per Ground/Mountains/Sky vertex - PositionColorVertex.Stride: float3 position, packed byte4 colour.</summary>
-    private const int PositionColorStride = 16;
-
     private static VertexLayoutDesc PositionColorLayout => new(
         Attributes:
         [
@@ -2032,13 +2079,6 @@ internal static class Program
         ],
         StrideInBytes: PositionColorStride
     );
-
-    /// <summary>
-    /// Bytes per LineMeshVertexAttribute - the app's real Line geometry vertex. Its field order is
-    /// not the GLSL's location order, so this is the interesting case: the layout is written in
-    /// location order, and the semantic indices only label the registers the HLSL used.
-    /// </summary>
-    private const int LineGeometryStride = 112;
 
     private static VertexLayoutDesc LineGeometryLayout => new(
         Attributes:
@@ -2058,23 +2098,21 @@ internal static class Program
         StrideInBytes: LineGeometryStride
     );
 
-    /// <summary>Bytes per Poly vertex - Mesh.VertexPositionNormalColorCentroid: three float3s, packed byte4 colour, float.</summary>
-    private const int PolyStride = 44;
-
     private static VertexLayoutDesc PolyLayout => new(
         Attributes:
         [
             new VertexAttributeDesc("POSITION", 0, 0, VertexAttributeFormat.Float3), // location 0
             new VertexAttributeDesc("NORMAL", 0, 12, VertexAttributeFormat.Float3), // location 1
-            new VertexAttributeDesc("POSITION", 1, 24, VertexAttributeFormat.Float3), // location 2
-            new VertexAttributeDesc("COLOR", 0, 36, VertexAttributeFormat.Byte4Normalized), // location 3
+            new VertexAttributeDesc("COLOR", 0, 36, VertexAttributeFormat.Byte4Normalized), // location 2
+            new VertexAttributeDesc("POSITION", 1, 24, VertexAttributeFormat.Float3), // location 3
             new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1), // location 4
+            new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2), // location 5
+            new VertexAttributeDesc("TEXCOORD", 2, 52, VertexAttributeFormat.Float1), // location 6
+            new VertexAttributeDesc("TEXCOORD", 9, 56, VertexAttributeFormat.Float4), // location 7
+            new VertexAttributeDesc("TEXCOORD", 10, 72, VertexAttributeFormat.Float4), // location 8
         ],
         StrideInBytes: PolyStride
     );
-
-    /// <summary>Bytes per NanoVG vertex - AbstractionNvgRenderer.VertexStride: float2 position, float2 uv.</summary>
-    private const int NvgStride = 16;
 
     private static VertexLayoutDesc NvgLayout => new(
         Attributes:
@@ -2084,15 +2122,6 @@ internal static class Program
         ],
         StrideInBytes: NvgStride
     );
-
-    /// <summary>
-    /// The per-instance stream: the app's real <c>InstanceData.VertexLayout</c>, six TEXCOORD
-    /// registers - the transposed world matrix's four rows then the two parameter packs. This is the
-    /// mat4 input Poly's and Line's vertex stages declare at locations 5..8 and 7..10 respectively,
-    /// pre-expanded into one float4 attribute per location, exactly as fxc expands a
-    /// <c>float4x4 world : TEXCOORD3</c>.
-    /// </summary>
-    private const int InstanceStride = 96;
 
     private static VertexLayoutDesc InstanceLayout => new(
         Attributes:

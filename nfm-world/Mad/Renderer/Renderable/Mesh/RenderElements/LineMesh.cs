@@ -18,6 +18,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
     private readonly int _lineTriangleCount;
     private readonly LineType _lineType;
     private readonly bool _hasBlink;
+    private readonly bool _detached;
 
     public LineMesh(
         Mesh supermesh,
@@ -82,14 +83,21 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         return new(data, indices, hasBlink);
     }
 
-    internal LineMesh(Mesh supermesh, IGraphicsDevice graphicsDevice, Prepared prepared, LineType lineType)
+    internal LineMesh(
+        Mesh supermesh,
+        IGraphicsDevice graphicsDevice,
+        Prepared prepared,
+        LineType lineType,
+        bool detached = false
+    )
     {
+        _detached = detached;
         _lineType = lineType;
         var data = prepared.Vertices;
         var indices = prepared.Indices;
         var vertexBytes = MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(data));
         var lineVertexBuffer = graphicsDevice.CreateBuffer(
-            new BufferDesc(BufferKind.Vertex, BufferUsage.Immutable, vertexBytes.Length),
+            new BufferDesc(BufferKind.Vertex, detached ? BufferUsage.Dynamic : BufferUsage.Immutable, vertexBytes.Length),
             vertexBytes
         );
 
@@ -109,6 +117,9 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         _lineTriangleCount = lineTriangleCount;
         _hasBlink = prepared.HasBlink;
     }
+
+    internal void UpdateDetached(ICommandBuffer cb, ReadOnlySpan<LineMeshVertexAttribute> vertices)
+        => cb.UpdateBuffer(_lineVertexBuffer, MemoryMarshal.AsBytes(vertices));
 
     ~LineMesh()
     {
@@ -138,16 +149,13 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         cb.SetVertexBuffer(1, instanceBuffer, InstanceData.Stride);
         cb.SetIndexBuffer(_lineIndexBuffer);
 
+        // Values every draw shares are written by MeshPass.Write.
         // If a parameter's slot is -1 that means the HLSL compiler optimized it out.
-        p.SnapColor.SetValue(cb, World.Snap);
         p.IsFullbright.SetValue(cb, false);
         p.UseBaseColor.SetValue(cb, false);
         p.BaseColor.SetValue(cb, new Vector3(0, 0, 0));
         p.ChargedBlinkAmount.SetValue(cb, _lineType is LineType.Charged && World.ChargedPolyBlink ? World.ChargeAmount : 0.0f);
         p.BlinkTime.SetValue(cb, _hasBlink ? (float)Stopwatch.GetElapsedTime(BlinkEpoch).TotalSeconds : 0f);
-        p.HalfThickness.SetValue(cb, World.OutlineThickness);
-        p.PixelOutlineMask.SetValue(cb, World.PixelOutlines ? 1f : 0f);
-        p.PixelOriginBottomLeft.SetValue(cb, GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin ? 1f : 0f);
 
         // Line meshes are batched, so cutoff and falloff are evaluated per-line in the shader.
         LineEffectDistantOutlineSettings.Apply(cb, World.DistantOutlineBehavior);
@@ -156,28 +164,8 @@ public class LineMesh : IInstancedRenderElement, IDisposable
                         && World.SpeedColors
                         && _supermesh.PolyFixState == 0;
         p.RoadMode.SetValue(cb, speedRoad ? 2f : _lineType == LineType.Colored ? 1f : 0f);
-        p.OutlineClassicCutoffDistance.SetValue(cb, World.OutlineClassicCutoffDistance);
-        p.OutlineFalloffStartDistance.SetValue(cb, World.OutlineFalloffStartDistance);
-        var (cutoffDistance, linearFadeStartDistance, linearFadeStartThickness, inverseLinearFadeLength) =
-            GetOutlineFalloffCutoffParameters();
-        p.OutlineFalloffCutoffDistance.SetValue(cb, cutoffDistance);
-        p.OutlineFalloffLinearFadeStartDistance.SetValue(cb, linearFadeStartDistance);
-        p.OutlineFalloffLinearFadeStartThickness.SetValue(cb, linearFadeStartThickness);
-        p.OutlineFalloffInverseLinearFadeLength.SetValue(cb, inverseLinearFadeLength);
 
-        p.LightDirection.SetValue(cb, World.LightDirection);
-        p.FogColor.SetValue(cb, World.Fog.Snap(World.Snap));
-        p.FogDistance.SetValue(cb, World.FadeFrom);
-        p.FogLogDensity.SetValue(cb, World.FogLogDensity);
-        p.EnvironmentLight.SetValue(cb, new Vector2(World.BlackPoint, World.WhitePoint));
-        p.DepthBias.SetValue(cb, 0.00005f);
-
-        p.View.SetValue(cb, camera.ViewMatrix);
-        p.Projection.SetValue(cb, camera.ProjectionMatrix);
-        p.ViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
-        p.CameraPosition.SetValue(cb, camera.Position);
-
-        p.Expand.SetValue(cb, _supermesh.Expand);
+        p.Expand.SetValue(cb, !_detached && _supermesh.Expand);
         p.Darken.SetValue(cb, _supermesh.Darken);
         p.RandomFloat.SetValue(cb, URandom.Single());
         p.Alpha.SetValue(cb, 1.0f);
@@ -235,7 +223,7 @@ public class LineMesh : IInstancedRenderElement, IDisposable
 
         // Always written: the uniform block outlives the draw. A fix flash wins over the custom colour.
         var outline = _supermesh.PolyFixState == 0 ? cosmetics?.OutlineColor : null;
-        p.OutlineBase.SetValue(cb, outline is { } color ? ToVector(color, 1f) : Vector4.Zero);
+        p.OutlineBase.SetValue(cb, outline is { } color ? ToVector(color, _detached ? 2f : 1f) : Vector4.Zero);
 
         if (outline is not null)
         {
@@ -246,43 +234,13 @@ public class LineMesh : IInstancedRenderElement, IDisposable
             p.OutlineHalfSize.SetValue(cb, _supermesh.BoundsHalfSize);
         }
 
-        lighting?.SetShadowMapParameters(cb, Effects.LineShadowMapParameters);
+        lighting?.BindShadowMaps(cb, Effects.LineShadowMapParameters);
 
         cb.DrawIndexedInstanced(baseVertex: 0, startIndex: 0, primitiveCount: _lineTriangleCount, instanceCount: instanceCount);
     }
 
     private static Vector4 ToVector(Color3 color, float w)
         => new(color.R / 255f, color.G / 255f, color.B / 255f, w);
-
-    private static (
-        float CutoffDistance,
-        float LinearFadeStartDistance,
-        float LinearFadeStartThickness,
-        float InverseLinearFadeLength
-        ) GetOutlineFalloffCutoffParameters()
-    {
-        const float epsilon = 0.0001f;
-        var outlineThickness = MathF.Max(World.OutlineThickness, 0f);
-        var falloffStartDistance = MathF.Max(World.OutlineFalloffStartDistance, epsilon);
-        var minimumVisibleThickness = MathF.Max(World.OutlineMinimumVisibleThickness, epsilon);
-
-        // Inverse-depth sizing reaches the minimum at this width-dependent depth. Replace
-        // its final section with a linear fade so it reaches zero without a hard pop.
-        var cutoffDistance = falloffStartDistance * outlineThickness / minimumVisibleThickness;
-        var linearFadeStartDistance = MathF.Max(
-            falloffStartDistance,
-            cutoffDistance - MathF.Max(World.OutlineLinearFadeDistance, 0f)
-        );
-        var linearFadeLength = MathF.Max(cutoffDistance - linearFadeStartDistance, epsilon);
-        var linearFadeStartThickness = outlineThickness * MathF.Min(1f, falloffStartDistance / linearFadeStartDistance);
-
-        return (
-            cutoffDistance,
-            linearFadeStartDistance,
-            linearFadeStartThickness,
-            1f / linearFadeLength
-        );
-    }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     public readonly record struct LineMeshVertexAttribute(

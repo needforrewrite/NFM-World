@@ -18,61 +18,62 @@ soundtrack(nfm1,stage7.zipo)
 soundtrackfreqmul(1.07)
 soundtrackremaster(nfm1,stage7remastered.opus)
 
-set(10,0,0,0)p
-set(10,0,5600,0)p
-set(10,0,11200,0)p
-set(27,0,12200,0)pr
-set(11,0,16800,0)p
-set(11,0,22400,0)p
-chk(40,0,25300,0)
-set(14,0,26950,0)pt
-set(10,4550,26950,90)p
-set(14,9100,26950,180)pt
-chk(40,9100,28700,0)
-set(14,9100,30450,-90)pt
-set(10,4550,30450,90)p
-set(23,-3850,30450,90)p
+polys(false)
+
+set(10,0,0,0)p @nodetail
+set(10,0,5600,0)p @nodetail
+set(10,0,11200,0)p @nodetail
+set(27,0,12200,0)pr @nodetail
+set(11,0,16800,0)p @nodetail
+set(11,0,22400,0)p @nodetail
+chk(40,0,25300,0) @nodetail
+set(14,0,26950,0)pt @nodetail
+set(10,4550,26950,90)p @nodetail
+set(14,9100,26950,180)pt @nodetail
+chk(40,9100,28700,0) @nodetail
+set(14,9100,30450,-90)pt @nodetail
+set(10,4550,30450,90)p @nodetail
+set(23,-3850,30450,90)p @nodetail
 set(29,-414,30450,90)pr
-set(10,-6650,30450,90)p
-set(11,-12250,30450,90)p
-set(14,-16800,30450,0)pt
-chk(40,-16800,28700,0)
-set(14,-16800,26950,90)pt
-set(10,-12250,26950,-90)p
-set(14,-7700,26950,-90)pt
-set(11,-7700,22400,0)p
-set(10,-7700,16800,0)
-set(26,-7700,18800,180)pr
+set(10,-6650,30450,90)p @nodetail
+set(11,-12250,30450,90)p @nodetail
+set(14,-16800,30450,0)pt @nodetail
+chk(40,-16800,28700,0) @nodetail
+set(14,-16800,26950,90)pt @nodetail
+set(10,-12250,26950,-90)p @nodetail
+set(14,-7700,26950,-90)pt @nodetail
+set(11,-7700,22400,0)p @nodetail
+set(10,-7700,16800,0) @nodetail
+set(26,-7700,18800,180)pr @nodetail
 fix(41,-7700,13900,-1500,0)s
-set(10,-7700,11200,0)p
-
-set(37,-7400,15000,90)
-set(37,-8000,14000,90)
-set(37,-7400,13000,90)
-set(37,-7700,11000,0)
-
-set(20,-7700,5600,0)p
+set(10,-7700,11200,0)p @nodetail
+set(37,-7400,15000,90) @nodetail
+set(37,-8000,14000,90) @nodetail
+set(37,-7400,13000,90) @nodetail
+set(37,-7700,11000,0) @nodetail
+set(20,-7700,5600,0)p @nodetail
 set(17,-7700,1050,180)pt
-chk(42,-9450,1050,90)
+chk(42,-9450,1050,90) @nodetail
 set(17,-11200,1050,90)pt
 set(15,-11200,5600,0)
 set(34,-11200,6700,0)pr
 set(15,-11200,11200,0)p
 set(16,-11200,16800,0)p
 set(17,-11200,21350,-90)pt
-chk(42,-12950,21350,90)
+chk(42,-12950,21350,90) @nodetail
 set(17,-14700,21350,0)pt
 set(16,-14700,16800,0)p
 set(15,-14700,11200,0)
 set(34,-14700,11200,0)pr
 set(15,-14700,5600,0)p
-set(20,-14700,0,180)p
-set(14,-14700,-4550,90)pt
-set(10,-10150,-4550,90)p
-chk(40,-7350,-4550,90)
-set(10,-4550,-4550,90)p
-set(14,0,-4550,180)pt
+set(20,-14700,0,180)p @nodetail
+set(14,-14700,-4550,90)pt @nodetail
+set(10,-10150,-4550,90)p @nodetail
+chk(40,-7350,-4550,90) @nodetail
+set(10,-4550,-4550,90)p @nodetail
+set(14,0,-4550,180)pt @nodetail
 
+wallmodel(nfmm/thewall_old)
 maxr(9,12000,-5000)
 maxb(7,-7400,-19200)
 maxt(7,35800,-19200)

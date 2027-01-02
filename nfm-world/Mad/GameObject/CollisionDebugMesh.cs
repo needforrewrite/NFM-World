@@ -9,14 +9,15 @@ namespace NFMWorld;
 
 public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRenderElement
 {
-    private int lineTriangleCount;
-    private IBuffer? lineIndexBuffer;
-    private IBuffer? lineVertexBuffer;
-    private readonly int lineVertexCount;
-    private IBuffer? lineInstanceBuffer;
+    private readonly int lineTriangleCount;
+    private readonly IBuffer? lineIndexBuffer;
+    private readonly IBuffer? lineVertexBuffer;
+    private readonly IBuffer? lineInstanceBuffer;
 
     public CollisionDebugMesh(IReadOnlyList<Rad3dBoxDef> boxes)
     {
+        int lineVertexCount = default;
+
         if (boxes.Count < 1)
             return;
 
@@ -61,7 +62,7 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
             ];
 
             // Define the 12 edges as pairs of corner indices
-            Span<(int, int, bool isVertical)> edges = new (int, int, bool)[12]
+            Span<(int, int, bool isVertical)> edges = new[]
             {
                 // Bottom face
                 (0, 1, false), (1, 5, false), (5, 4, false), (4, 0, false),
@@ -176,7 +177,7 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
     }
 
     /// <summary>
-    /// Legacy immediate render path for editor usage.
+    /// Runs inside a <see cref="RenderQueue"/> flush, which has written the pass uniforms.
     /// </summary>
     public void Render(ICommandBuffer cb, Camera camera, Lighting? lighting)
     {
@@ -194,14 +195,10 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
         cb.SetVertexBuffer(1, lineInstanceBuffer, InstanceData.Stride);
         cb.SetIndexBuffer(lineIndexBuffer);
 
-        p.SnapColor.SetValue(cb, new Color3(100, 100, 100));
         p.IsFullbright.SetValue(cb, true);
         p.UseBaseColor.SetValue(cb, false);
         p.BaseColor.SetValue(cb, new Vector3(0, 0, 0));
         p.ChargedBlinkAmount.SetValue(cb, 0.0f);
-        p.HalfThickness.SetValue(cb, World.OutlineThickness);
-        p.PixelOutlineMask.SetValue(cb, World.PixelOutlines ? 1f : 0f);
-        p.PixelOriginBottomLeft.SetValue(cb, GameSparker.GraphicsDevice.HasBottomLeftFramebufferOrigin ? 1f : 0f);
         p.Resolution.SetValue(
             cb,
             new Vector2(
@@ -213,19 +210,7 @@ public sealed class CollisionDebugMesh : GameObject, IDisposable, IImmediateRend
         // Collision debug lines are editor/debug overlays, so gameplay outline modes must not hide them.
         LineEffectDistantOutlineSettings.Apply(cb, DistantOutlineBehavior.AlwaysRender);
 
-        p.LightDirection.SetValue(cb, World.LightDirection);
-        p.FogColor.SetValue(cb, (Vector3)World.Fog.Snap(World.Snap));
-        p.FogDistance.SetValue(cb, World.FadeFrom);
-        p.FogLogDensity.SetValue(cb, World.FogLogDensity);
-        p.EnvironmentLight.SetValue(cb, new Vector2(World.BlackPoint, World.WhitePoint));
-        p.DepthBias.SetValue(cb, 0.00005f);
         p.Alpha.SetValue(cb, 1f);
-
-        p.View.SetValue(cb, camera.ViewMatrix);
-        p.Projection.SetValue(cb, camera.ProjectionMatrix);
-        p.ViewProj.SetValue(cb, camera.ViewMatrix * camera.ProjectionMatrix);
-        p.CameraPosition.SetValue(cb, camera.Position);
-
         p.Expand.SetValue(cb, false);
         p.Darken.SetValue(cb, 1.0f);
         p.RandomFloat.SetValue(cb, URandom.Single());

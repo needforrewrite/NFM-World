@@ -23,7 +23,7 @@ public static class AssetPreview
     public static string? Mode(AssetType type) => type switch
     {
         AssetType.Stage => "stage",
-        AssetType.Car or AssetType.StagePiece or AssetType.Wheel => "model",
+        AssetType.Car or AssetType.StagePiece or AssetType.Wheel or AssetType.Skin => "model",
         _ => null
     };
 

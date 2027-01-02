@@ -72,16 +72,8 @@ internal sealed unsafe class D3D11PipelineState : IPipelineState
         VertexShader = vertex;
         PixelShader = pixel;
 
-        var end = 0;
-        var uniforms = Reflection.Uniforms;
-
-        for (var index = 0; index < uniforms.Count; index++)
-        {
-            var uniform = uniforms[index];
-            end = Math.Max(end, uniform.Offset + uniform.SizeInBytes);
-        }
-
-        UniformBlockSize = (end + 15) & ~15;
+        DrawUniforms = new UniformBlockLayout(Reflection, UniformBlocks.Draw);
+        PassUniforms = new UniformBlockLayout(Reflection, UniformBlocks.Pass);
     }
 
     internal D3D11ShaderModule VertexShader { get; }
@@ -95,7 +87,8 @@ internal sealed unsafe class D3D11PipelineState : IPipelineState
     /// </summary>
     public ShaderReflection Reflection => VertexShader.Reflection;
 
-    internal int UniformBlockSize { get; }
+    internal UniformBlockLayout DrawUniforms { get; }
+    internal UniformBlockLayout PassUniforms { get; }
 
     /// <summary>
     /// Binds everything this pipeline owns. Four calls.
@@ -501,18 +494,14 @@ internal static unsafe class D3D11Reflector
     internal sealed record ConstantBufferReflection(uint Size, Dictionary<string, int> Members);
 
     /// <summary>
-    /// The <c>_Global</c> constant buffer's own layout, out of the compiled vertex shader.
+    /// A constant buffer's own layout, out of the compiled vertex shader, or null if the shader does not read it.
     ///
     /// This is what the smoke test compares the generated bundle's reflection against. The two
     /// describe the same block by construction - both come from the shader compiler's packoffsets -
     /// so a disagreement means the compiler and the C# bundle have drifted apart, and would show up as
     /// every uniform landing at the wrong offset with nothing else about the frame looking wrong.
-    ///
-    /// The name is fixed rather than a parameter because <c>_Global</c> is the one buffer the shader
-    /// compiler emits; a shader declaring a second would need <c>GetConstantBufferByIndex</c> and the
-    /// caller's slot convention would have to grow a buffer index, which nothing in this tree does.
     /// </summary>
-    internal static ConstantBufferReflection? ReflectUniformBlock(byte[] vertexBytecode)
+    internal static ConstantBufferReflection? ReflectUniformBlock(byte[] vertexBytecode, string blockName)
     {
         var iid = D3D11Interop.Iid<ID3D11ShaderReflection>();
 
@@ -526,7 +515,7 @@ internal static unsafe class D3D11Reflector
             );
         }
 
-        var name = D3D11Interop.PinAscii("_Global");
+        var name = D3D11Interop.PinAscii(blockName);
 
         try
         {

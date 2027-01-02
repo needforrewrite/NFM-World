@@ -172,7 +172,13 @@ public sealed partial class CarCosmetics
         result.WastedColor = CarPaint.ClampColor(source.WastedColor);
         result.DustColor = source.DustColor is { } dust ? CarPaint.ClampColor(dust) : null;
         result.WheelAsset = source.WheelAsset is { } id && MultiplayerContentPolicy.IsCanonicalArchiveId(id) ? id : null;
-        result.Skin = source.Skin is { Length: > 0 and <= 64 } skin ? skin : null;
+        result.Skin = source.Skin switch
+        {
+            null => null,
+            var skin when MultiplayerContentPolicy.IsCanonicalArchiveId(skin) => RadpackReader.Identity(skin),
+            var skin when skin.Length is > 0 and <= 64 => skin,
+            _ => null
+        };
         result.Stonecold = source.Stonecold;
         result.OutlineColor = source.OutlineColor is { } outline ? CarPaint.ClampColor(outline) : null;
         result.OutlineGradient = NormalizeFinish(source.OutlineGradient);

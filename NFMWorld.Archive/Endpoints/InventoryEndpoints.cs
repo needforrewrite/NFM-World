@@ -12,12 +12,27 @@ public static class InventoryEndpoints
     {
         var inventory = app.MapGroup("/inventory").RequireCors(CorsPolicies.CrossOrigin);
         inventory.MapGet("", GetAsync);
+        inventory.MapGet("/changes", ChangesAsync);
         inventory.MapPost("/seen", SeenAsync);
         inventory.MapGet("/achievements", AchievementsAsync);
         inventory.MapGet("/catalog", CatalogAsync);
         inventory.MapGet("/shop", ShopAsync);
         inventory.MapPost("/shop/{itemId:int}/buy", BuyAsync);
         inventory.MapGet("/account/{accountId:int}", EntitlementsAsync);
+    }
+
+    private static async Task<IResult> ChangesAsync(int pending, HttpContext http, ArchiveDbContext db, CancellationToken ct)
+    {
+        if (await BearerAccountAsync(http, db, ct) is not { } user)
+            return Results.Unauthorized();
+
+        http.Response.Headers.CacheControl = "private, no-store";
+        using var listener = new InventoryChanges(user.Id);
+
+        if (await db.InventoryItems.CountAsync(e => e.UserId == user.Id && !e.Seen, ct) != pending)
+            return Results.Ok();
+
+        return await listener.WaitAsync(ct) ? Results.Ok() : Results.NoContent();
     }
 
     private static async Task<IResult> GetAsync(HttpContext http, ArchiveDbContext db, CancellationToken ct)
@@ -50,6 +65,8 @@ public static class InventoryEndpoints
         await db.InventoryItems.Where(e => e.UserId == user.Id && ids.Contains(e.ItemId))
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.Seen, true), ct);
 
+        InventoryChanges.Signal(user.Id);
+
         return Results.NoContent();
     }
 
@@ -76,6 +93,7 @@ public static class InventoryEndpoints
 
         // Items of an event that has not begun stay a surprise.
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var tiers = await db.RaritiesAsync(ct);
         var items = await db.CosmeticItems.AsNoTracking()
             .Where(i => i.Enabled && (i.EventStartsAtUnixMs == null || i.EventStartsAtUnixMs <= now))
             .OrderBy(i => i.Id)
@@ -84,7 +102,7 @@ public static class InventoryEndpoints
         http.Response.Headers.CacheControl = "private, no-store";
 
         return Results.Json(
-            new EntitlementsResponse([.. items.Select(i => i.ToItem())]),
+            new EntitlementsResponse([.. items.Select(i => i.ToItem(tiers))]),
             InventoryJsonContext.Default.EntitlementsResponse
         );
     }
@@ -95,6 +113,7 @@ public static class InventoryEndpoints
             return Results.Unauthorized();
 
         var account = await CosmeticInventory.AccountAsync(db, user.Id, ct);
+        var tiers = await db.RaritiesAsync(ct);
         var items = await db.CosmeticItems.AsNoTracking()
             .Where(i => i.Enabled && (i.Source == CosmeticSource.Drop || i.Source == CosmeticSource.Donator))
             .OrderBy(i => i.Id)
@@ -102,8 +121,8 @@ public static class InventoryEndpoints
             .ToListAsync(ct);
         var entries = items
             .Select(i => i.Item.Source == CosmeticSource.Donator
-                ? new ShopEntry(i.Item.ToItem(), 0, i.Owned || account.Supporter, Donator: true)
-                : new ShopEntry(i.Item.ToItem(), CosmeticInventory.Price(i.Item.Rarity), i.Owned)
+                ? new ShopEntry(i.Item.ToItem(tiers), 0, i.Owned || account.Supporter, Donator: true)
+                : new ShopEntry(i.Item.ToItem(tiers), tiers[i.Item.Rarity].Price, i.Owned)
             )
             .ToArray();
 
@@ -133,7 +152,7 @@ public static class InventoryEndpoints
             if (!await CosmeticInventory.GrantAsync(db, user.Id, item.Id, CosmeticSource.Drop, ct, seen: true))
                 return Results.Conflict(new { error = "You already own this item." });
 
-            var price = CosmeticInventory.Price(item.Rarity);
+            var price = await db.CosmeticRarities.Where(r => r.Id == item.Rarity).Select(r => r.Price).SingleAsync(ct);
             var paid = await db.CosmeticAccounts.Where(a => a.UserId == user.Id && a.MadnessPoints >= price)
                 .ExecuteUpdateAsync(s => s.SetProperty(a => a.MadnessPoints, a => a.MadnessPoints - price), ct);
 

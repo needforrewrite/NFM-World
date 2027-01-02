@@ -32,7 +32,7 @@ public class UiRenderer : IDisposable
     private readonly HashSet<MouseButton> _consumedMouseButtons = [];
 
     public View? ActiveRoot { get; private set; }
-    internal NFMWorld.UI.Components.NotificationCenter Notifications { get; } =
+    internal NotificationCenter Notifications { get; } =
         new(() => GameSparker.Game?.Window.RequestAttention());
 
     /// <summary>
@@ -154,8 +154,8 @@ public class UiRenderer : IDisposable
                     ),
 #endif
                     GameSparker.MessageWindow.BuildUi(),
-                    NFMWorld.UI.Components.LoadingOverlay.Build(
-                        () => phase is NFMWorld.Gameplay.StageSelectPhase stageSelect && stageSelect.ShowingLoadingOverlay
+                    LoadingOverlay.Build(
+                        () => phase is StageSelectPhase stageSelect && stageSelect.ShowingLoadingOverlay
                     ),
                     Notifications.BuildUi()
                 ]
@@ -208,6 +208,9 @@ public class UiRenderer : IDisposable
         foreach (var (phase, _) in GameSparker.Phases.Stack)
             if (phase is LobbyPhase lobby && !ReferenceEquals(phase, _owner))
                 lobby.ReadBackgroundNotifications();
+#if !NFMW_PREVIEW
+        NFMWorld.Accounts.CosmeticInventory.Update(GameSparker.AccountManager);
+#endif
         Notifications.Update();
         // Effects queued during the frame run here, so a frame's writes coalesce.
         UiScheduler.Instance.Flush();
@@ -299,7 +302,7 @@ public class UiRenderer : IDisposable
         if (ActiveRoot == null)
             return false;
         UiScheduler.Instance.Flush();
-        NFMWorld.UI.Components.Controls.DismissDropdowns(ActiveRoot, new Vector2(x, y));
+        Controls.DismissDropdowns(ActiveRoot, new Vector2(x, y));
         UiScheduler.Instance.Flush();
 
         if (ActiveRoot is not { } root)

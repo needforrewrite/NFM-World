@@ -53,26 +53,16 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
 
     private WebGpuPipelineKey? _lastKey;
     private WebGpuPipelineVariant? _lastVariant;
-    private readonly bool[] _matrix4x4ByOffset;
 
     public PipelineDesc Desc { get; }
 
     public ShaderReflection Reflection => _vertex.Reflection;
 
-    /// <summary>The merged uniform block's size in bytes, rounded to WebGPU's 16-byte struct rule.</summary>
-    internal int UniformBlockSize { get; }
+    internal UniformBlockLayout DrawUniforms { get; }
+    internal UniformBlockLayout PassUniforms { get; }
 
-    internal bool HasUniformBlock => UniformBlockSize > 0;
-
-    // Built once in the constructor; the first reflected
-    // entry at an offset wins, and unmatched offsets are false.
-    internal bool IsMatrix4x4At(int offset)
-    {
-        if ((uint)offset >= (uint)_matrix4x4ByOffset.Length)
-            return false;
-
-        return _matrix4x4ByOffset[offset];
-    }
+    /// <summary>After the textures and samplers, as ShaderBuild.BindingsFor numbers it.</summary>
+    internal int PassBinding => 1 + Reflection.Textures.Count + Reflection.Samplers.Count;
 
     internal WebGpuShaderModule Vertex => _vertex;
     internal WebGpuGraphicsDevice Device => _device;
@@ -89,29 +79,8 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
         _pixel = pixel;
         Desc = desc;
 
-        var end = 0;
-        var lastOffset = -1;
-
-        foreach (var uniform in Reflection.Uniforms)
-        {
-            end = Math.Max(end, uniform.Offset + uniform.SizeInBytes);
-            lastOffset = Math.Max(lastOffset, uniform.Offset);
-        }
-
-        UniformBlockSize = (end + 15) & ~15;
-
-        // Cover every reflected offset, even one sitting
-        // at UniformBlockSize from a zero-size entry.
-        var size = Math.Max(UniformBlockSize, lastOffset + 1);
-        _matrix4x4ByOffset = new bool[size];
-
-        // Reverse traversal preserves the first reflected entry at duplicate offsets.
-        for (var i = Reflection.Uniforms.Count - 1; i >= 0; i--)
-        {
-            var uniform = Reflection.Uniforms[i];
-            if ((uint)uniform.Offset < (uint)size)
-                _matrix4x4ByOffset[uniform.Offset] = uniform.Type == UniformType.Matrix4x4;
-        }
+        DrawUniforms = new UniformBlockLayout(Reflection, UniformBlocks.Draw);
+        PassUniforms = new UniformBlockLayout(Reflection, UniformBlocks.Pass);
 
         if (Reflection.Textures.Count > ResourceSlots || Reflection.Samplers.Count > ResourceSlots)
         {
@@ -176,26 +145,26 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
     private Wg.BindGroupLayout* BuildBindGroupLayout(in WebGpuPipelineKey key)
     {
         var visible = Wg.ShaderStage.Vertex | Wg.ShaderStage.Fragment;
-        var entries = stackalloc Wg.BindGroupLayoutEntry[1 + ResourceSlots * 2];
+        var entries = stackalloc Wg.BindGroupLayoutEntry[UniformBlocks.Count + ResourceSlots * 2];
         var count = 0;
 
-        if (HasUniformBlock)
+        // One region of the per-frame uniform ring, addressed by the dynamic offset the draw
+        // supplies - which is what lets the bind group itself be cached across draws that only
+        // changed their uniform values.
+        Wg.BindGroupLayoutEntry UniformEntry(int binding, int size) => new()
         {
-            entries[count++] = new Wg.BindGroupLayoutEntry
+            Binding = (uint)binding,
+            Visibility = visible,
+            Buffer = new Wg.BufferBindingLayout
             {
-                Binding = 0,
-                Visibility = visible,
-                Buffer = new Wg.BufferBindingLayout
-                {
-                    Type = Wg.BufferBindingType.Uniform,
-                    // One region of the per-frame uniform ring per draw, addressed by the dynamic
-                    // offset the draw supplies - which is what lets the bind group itself be cached
-                    // across draws that only changed their uniform values.
-                    HasDynamicOffset = 1,
-                    MinBindingSize = (ulong)UniformBlockSize,
-                },
-            };
-        }
+                Type = Wg.BufferBindingType.Uniform,
+                HasDynamicOffset = 1,
+                MinBindingSize = (ulong)size,
+            },
+        };
+
+        if (DrawUniforms.Size != 0)
+            entries[count++] = UniformEntry(0, DrawUniforms.Size);
 
         // Fixed by the shader compiler's own assignment (ShaderBuild.BindingsFor): the block is 0,
         // textures start at 1 whether or not there is a block, then samplers.
@@ -234,6 +203,9 @@ internal sealed unsafe class WebGpuPipelineState : IPipelineState
                 },
             };
         }
+
+        if (PassUniforms.Size != 0)
+            entries[count++] = UniformEntry(PassBinding, PassUniforms.Size);
 
         var descriptor = new Wg.BindGroupLayoutDescriptor { EntryCount = (nuint)count, Entries = entries };
         var layout = _device.Api.DeviceCreateBindGroupLayout(_device.Device, &descriptor);
@@ -429,6 +401,7 @@ internal sealed unsafe class WebGpuPipelineVariant : IDisposable
     private int _cachedTextureCount = -1;
     private int _cachedSamplerCount;
     private int _cachedGeneration = -1;
+    private int _cachedReleases;
     private Wg.BindGroup* _cachedBindGroup;
 
     internal WebGpuPipelineVariant(
@@ -445,8 +418,6 @@ internal sealed unsafe class WebGpuPipelineVariant : IDisposable
         Pipeline = pipeline;
     }
 
-    internal int UniformBlockSize => _state.UniformBlockSize;
-
     /// <summary>
     /// The bind group for the given resources, built once per distinct set. Everything the shader
     /// declares has to be present even when nothing was bound to it, so unset slots fall back to the
@@ -461,6 +432,7 @@ internal sealed unsafe class WebGpuPipelineVariant : IDisposable
 
         if (_cachedBindGroup is not null
             && _cachedGeneration == generation
+            && _cachedReleases == _device.ReleasedResources
             && _cachedTextureCount == textures.Length
             && _cachedSamplerCount == samplers.Length
             && _cachedTextures.AsSpan(0, textures.Length).SequenceEqual(textures)
@@ -469,21 +441,21 @@ internal sealed unsafe class WebGpuPipelineVariant : IDisposable
             return _cachedBindGroup;
         }
 
-        var entries = stackalloc Wg.BindGroupEntry[1 + WebGpuPipelineState.ResourceSlots * 2];
+        var entries = stackalloc Wg.BindGroupEntry[UniformBlocks.Count + WebGpuPipelineState.ResourceSlots * 2];
         var count = 0;
 
-        if (_state.HasUniformBlock)
+        // Offset 0 with the whole block as the size: the region is supplied as the dynamic offset
+        // at bind time, which is what makes this group reusable.
+        Wg.BindGroupEntry UniformEntry(int binding, int size) => new()
         {
-            entries[count++] = new Wg.BindGroupEntry
-            {
-                Binding = 0,
-                Buffer = _device.Uniforms.Handle,
-                // Offset 0 with the whole block as the size: the per-draw region is supplied as the
-                // dynamic offset at bind time, which is what makes this group reusable.
-                Offset = 0,
-                Size = (ulong)_state.UniformBlockSize,
-            };
-        }
+            Binding = (uint)binding,
+            Buffer = _device.Uniforms.Handle,
+            Offset = 0,
+            Size = (ulong)size,
+        };
+
+        if (_state.DrawUniforms.Size != 0)
+            entries[count++] = UniformEntry(0, _state.DrawUniforms.Size);
 
         const int textureBase = 1;
 
@@ -509,6 +481,9 @@ internal sealed unsafe class WebGpuPipelineVariant : IDisposable
             };
         }
 
+        if (_state.PassUniforms.Size != 0)
+            entries[count++] = UniformEntry(_state.PassBinding, _state.PassUniforms.Size);
+
         var descriptor = new Wg.BindGroupDescriptor
         {
             Layout = BindGroupLayout,
@@ -526,6 +501,7 @@ internal sealed unsafe class WebGpuPipelineVariant : IDisposable
         _cachedTextureCount = textures.Length;
         _cachedSamplerCount = samplers.Length;
         _cachedGeneration = generation;
+        _cachedReleases = _device.ReleasedResources;
         _cachedBindGroup = group;
 
         return group;

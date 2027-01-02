@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using NFMWorldLibrary.Radpack;
 using NFMWorldLibrary.Util;
 
 namespace NFMWorldLibrary.Cosmetics;
@@ -44,7 +45,12 @@ public sealed record CosmeticItem(
     int[] Colors,
     bool Dyeable,
     ItemRarity Rarity
-);
+)
+{
+    public RarityInfo? Tier { get; init; }
+}
+
+public sealed record RarityInfo(string Name, int Color, int SortOrder);
 
 /// <summary><c>GET /inventory</c>.</summary>
 public sealed record InventoryResponse(
@@ -75,7 +81,8 @@ public sealed record AchievementEntry(
     string Goal,
     long Progress,
     long Threshold,
-    bool Owned
+    bool Owned,
+    DateTimeOffset? UnlockedAt = null
 );
 
 /// <summary><c>GET /inventory/achievements</c>.</summary>
@@ -231,7 +238,10 @@ public static class CosmeticEntitlements
         return result;
     }
 
-    public static string SkinValue(string carId, string skin) => carId.ToLowerInvariant() + "|" + skin;
+    public static string SkinValue(string carId, string skin)
+        => carId.ToLowerInvariant()
+           + "|"
+           + (RadpackReader.IsArchiveId(skin) ? RadpackReader.Identity(skin) : skin);
 
     /// <summary>A dyeable item wins, then one whose colours already match, then the first of the style.</summary>
     private static CosmeticItem? Find(

@@ -11,7 +11,8 @@ public enum AssetKind : byte
     Replay = 5,
     Gamemode = 6,
     Ai = 7,
-    Campaign = 8
+    Campaign = 8,
+    Skin = 9
 }
 
 /// <summary>
@@ -33,6 +34,7 @@ public static class AssetKinds
     public const byte Gamemode = 6;
     public const byte Ai = 7;
     public const byte Campaign = 8;
+    public const byte Skin = 9;
 
     public static RadpackType? ToRadpackType(AssetKind kind) => ToRadpackType((byte)kind);
 
@@ -50,6 +52,7 @@ public static class AssetKinds
             Gamemode => RadpackType.GamemodePackage,
             Ai => RadpackType.AiPackage,
             Campaign => RadpackType.Campaign,
+            Skin => RadpackType.Skin,
             _ => null
         };
 
@@ -65,6 +68,7 @@ public static class AssetKinds
             RadpackType.GamemodePackage => Gamemode,
             RadpackType.AiPackage => Ai,
             RadpackType.Campaign => Campaign,
+            RadpackType.Skin => Skin,
             _ => null
         };
 
@@ -75,7 +79,7 @@ public static class AssetKinds
     public static bool IsPublishable(byte assetType) => IsDataAsset(assetType);
 
     /// <summary>Whether a legacy <c>.rad</c> file may claim this kind.</summary>
-    public static bool IsLegacyRadKind(byte assetType) => assetType is Car or StagePiece or Wheel;
+    public static bool IsLegacyRadKind(byte assetType) => assetType is Car or StagePiece or Wheel or Skin;
 
     /// <summary>
     /// Whether an upload of this extension may claim this kind. `radpack` carries its own kind, so
@@ -105,6 +109,7 @@ public static class AssetKinds
             Gamemode => "Gamemode",
             Ai => "Ai",
             Campaign => "Campaign",
+            Skin => "Skin",
             _ => assetType.ToString()
         };
 
@@ -126,6 +131,7 @@ public static class AssetKinds
             case "gamemode": assetType = Gamemode; return true;
             case "ai": assetType = Ai; return true;
             case "campaign": assetType = Campaign; return true;
+            case "skin": assetType = Skin; return true;
             default: return false;
         }
     }

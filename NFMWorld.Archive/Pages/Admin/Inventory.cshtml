@@ -1,0 +1,83 @@
+@page "/admin/inventory/{userId:int}"
+@model NFMWorld.Archive.Pages.Admin.InventoryModel
+@{
+    ViewData["Title"] = $"Inventory of {Model.Target.Username}";
+}
+
+<p><a href="/moderation/user/@Model.Target.Id">Moderate @Model.Target.Username</a> · <a href="/admin/cosmetics">Cosmetic items</a></p>
+<h1>@(Model.Target.Username)’s inventory</h1>
+@if (Model.Message is { } message)
+{
+    <p class="notice" role="status">@message</p>
+}
+<p>@Model.Owned.Count of @Model.Items.Count items owned. Select items across filters to combine batches.
+    Grants skip owned items. Revocations skip missing items. Automatic rewards may be granted again.</p>
+
+<form id="inventory-batch" data-username="@Model.Target.Username" method="post" asp-page-handler="Batch" asp-route-userId="@Model.Target.Id" class="archive-form">
+    <div class="form-fields">
+        <label>Search<input type="search" id="inventory-search" placeholder="Name, ID or source" /></label>
+        <label>Ownership
+            <select id="ownership">
+                <option value="">All items</option>
+                <option value="owned">Owned</option>
+                <option value="missing">Missing</option>
+                <option value="selected">Selected</option>
+            </select>
+        </label>
+        <label>Kind
+            <select id="kind">
+                <option value="">All kinds</option>
+                @foreach (var kind in Model.Items.Select(i => i.Kind).Distinct())
+                {
+                    <option>@kind</option>
+                }
+            </select>
+        </label>
+        <label>Rarity
+            <select id="tier">
+                <option value="">All rarities</option>
+                @foreach (var tier in Model.Tiers.Values.OrderByDescending(t => t.SortOrder))
+                {
+                    <option value="@tier.Id">@tier.Name</option>
+                }
+            </select>
+        </label>
+    </div>
+    <div class="form-actions">
+        <button type="button" class="secondary outline" id="select-visible">Select visible</button>
+        <button type="button" class="secondary outline" id="clear-visible">Clear visible</button>
+        <button type="button" class="secondary outline" id="clear-all">Clear all</button>
+        <output id="selection-count"></output>
+    </div>
+    <div class="form-actions">
+        <button type="submit" name="operation" value="grant" disabled>Grant selected</button>
+        <button type="submit" name="operation" value="revoke" class="secondary outline" disabled>Revoke selected</button>
+    </div>
+    <div class="overflow-auto">
+        <table>
+            <thead>
+                <tr><th>Item</th><th>Kind</th><th>Rarity</th><th>Ownership</th><th>Granted by</th><th>Granted (UTC)</th><th>Seen</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var item in Model.Items)
+            {
+                var entry = Model.Owned.GetValueOrDefault(item.Id);
+                var state = entry == null ? "missing" : "owned";
+                <tr data-ownership="@state" data-kind="@item.Kind" data-tier="@item.Rarity">
+                    <td>
+                        <label><input type="checkbox" name="itemIds" value="@item.Id" /> @item.Name</label>
+                        <a href="/admin/cosmetics/@item.Id">#@item.Id</a> @(item.Enabled ? "" : "(disabled)")
+                    </td>
+                    <td>@item.Kind</td>
+                    <td>@(Model.Tiers.GetValueOrDefault(item.Rarity)?.Name ?? item.Rarity)</td>
+                    <td>@(entry == null ? "Missing" : "Owned")</td>
+                    <td>@entry?.Source</td>
+                    <td>@entry?.GrantedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@(entry == null ? "" : entry.Seen ? "Yes" : "No")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</form>
+<script src="~/js/admin-inventory.js" asp-append-version="true" defer></script>

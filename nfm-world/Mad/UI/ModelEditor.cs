@@ -125,12 +125,13 @@ public class ModelEditorTab
     public int ReferenceCarIndex { get; set; } = 0;
     public float ReferenceOpacity { get; set; } = 0.5f;
 
-    // Model type (car, stage scenery or standalone wheel)
+    // Model type (car, stage scenery, standalone wheel or car skin)
     public enum ModelTypeEnum
     {
         Car,
         Stage,
-        Wheel
+        Wheel,
+        Skin
     }
 
     public ModelTypeEnum ModelType { get; set; } = ModelTypeEnum.Car;
@@ -165,6 +166,7 @@ public partial class ModelEditorPhase : BasePhase
     private bool _isOpen;
     private bool _preserveTabsOnExit;
     private string[] _userModelNames = [];
+    private ModelEditorPreferences _preferences = ModelEditorPreferences.Load();
 
     // On browser there is no process filesystem worth the name: model files are VFS paths, so
     // reads/writes go through the VFS (and its persistent write root) there. Desktop stays on disk.
@@ -243,7 +245,7 @@ public partial class ModelEditorPhase : BasePhase
         const string userModelsPath = "./data/models/user";
         var modelList = new List<string>();
 
-        foreach (var category in new[] { "cars", "stage", "wheels" })
+        foreach (var category in new[] { "cars", "stage", "wheels", "skins" })
         {
             if (OperatingSystem.IsBrowser())
             {
@@ -521,6 +523,53 @@ public partial class ModelEditorPhase : BasePhase
             : null;
     }
 
+    internal string? RenameLocalModel(ModelEditorTab tab, string name)
+    {
+        if (!_isOpen || tab != ActiveTab || GetLocalModelFile(tab) is not { } source)
+            return "The selected model is no longer open.";
+
+        name = name.Trim().Replace('\\', '/');
+        if (name.EndsWith(".rad", StringComparison.OrdinalIgnoreCase))
+            name = name[..^4];
+
+        if (!EditorAssetPath.IsValid(name))
+            return "Enter a relative model path such as rar1/dragrace.";
+
+        var destination = $"./data/models/user/{CategoryFor(tab.ModelType)}/{name}.rad";
+
+        try
+        {
+            var fullPath = Path.GetFullPath(destination);
+
+            if (source == fullPath)
+                return null;
+
+            if (_tabs.Any(other => other != tab
+                                   && string.Equals(GetLocalModelFile(other), fullPath, StringComparison.OrdinalIgnoreCase)
+            )
+                || (OperatingSystem.IsBrowser() ? VFS.FileExists(destination) : File.Exists(fullPath)))
+                return "A model already exists at that path. Choose another folder or filename.";
+
+            if (OperatingSystem.IsBrowser())
+                VFS.MoveWriteFile(tab.ModelPath!, destination);
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+                File.Move(source, fullPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return ex.Message;
+        }
+
+        tab.ModelPath = destination;
+        RefreshUserModels();
+        NotifyUiChanged();
+
+        return null;
+    }
+
     internal void DeleteLocalModel(ModelEditorTab tab, string path)
     {
         var index = _tabs.IndexOf(tab);
@@ -713,14 +762,14 @@ public partial class ModelEditorPhase : BasePhase
         if (importReference && selectedReferenceModel >= 0 && type != ModelEditorTab.ModelTypeEnum.Wheel)
         {
             // Built-in models come from mounted game data, not the process working directory.
-            var refModels = type == ModelEditorTab.ModelTypeEnum.Car
-                ? BackendGameSparker.CarRads
-                : BackendGameSparker.StageRads;
+            var isCar = type is ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin;
+            var refModels = isCar ? BackendGameSparker.CarRads : BackendGameSparker.StageRads;
 
             if (selectedReferenceModel >= refModels.Length)
                 return "Select a reference model.";
 
-            var refFile = $"data/models/nfmm/{category}/{refModels[selectedReferenceModel]}.rad";
+            var refCategory = isCar ? "cars" : "stage";
+            var refFile = $"data/models/nfmm/{refCategory}/{refModels[selectedReferenceModel]}.rad";
 
             if (!VFS.FileExists(refFile))
                 return $"Reference model not found: {refFile}";
@@ -763,6 +812,7 @@ public partial class ModelEditorPhase : BasePhase
         {
             "Car" => (ModelEditorTab.ModelTypeEnum.Car, RadpackType.Car),
             "Wheel" => (ModelEditorTab.ModelTypeEnum.Wheel, RadpackType.Wheel),
+            "Skin" => (ModelEditorTab.ModelTypeEnum.Skin, RadpackType.Skin),
             _ => (ModelEditorTab.ModelTypeEnum.Stage, RadpackType.TrackPiece)
         };
 
@@ -781,7 +831,7 @@ public partial class ModelEditorPhase : BasePhase
                             RadpackLimits.MaxCompressedBytes,
                             RadpackLimits.MaxDecompressedBytes
                         )).Rad,
-                        modelType == ModelEditorTab.ModelTypeEnum.Car
+                        modelType is ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin
                     );
 
                 using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
@@ -1259,6 +1309,15 @@ public partial class ModelEditorPhase : BasePhase
         _view?.Refresh();
     }
 
+    internal bool ReverseCameraDrag => _preferences.ReverseCameraDrag;
+
+    internal void ToggleReverseCameraDrag()
+    {
+        _preferences = _preferences with { ReverseCameraDrag = !_preferences.ReverseCameraDrag };
+        _preferences.Save();
+        _view?.Refresh();
+    }
+
     internal void ResetActiveView()
     {
         if (ActiveTab is not { } tab)
@@ -1396,8 +1455,8 @@ public partial class ModelEditorPhase : BasePhase
     {
         if (ActiveTab is not { } tab)
             return "No model open.";
-        if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-            return "Colour definitions are only available for cars.";
+        if (tab.ModelType is not (ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin))
+            return "Colour definitions are only available for cars and skins.";
         if (tab.Object is null)
             return "The model must parse before colours can be defined.";
 
@@ -2098,7 +2157,9 @@ public partial class ModelEditorPhase : BasePhase
         int Width,
         int Height,
         string Suffix,
-        bool Custom
+        bool Custom,
+        float Camber,
+        float Toe
     );
 
     internal readonly record struct RimsSpec(int R, int G, int B, int Size, int Depth, bool Shiny = false);
@@ -2107,6 +2168,7 @@ public partial class ModelEditorPhase : BasePhase
     {
         var specs = new List<WheelSpec>();
         var lines = tab.TextContent.Split('\n');
+        Span<float> wheelBuffer = stackalloc float[8];
 
         foreach (var raw in lines)
         {
@@ -2121,6 +2183,7 @@ public partial class ModelEditorPhase : BasePhase
 
             var close = line.IndexOf(')');
             var suffix = close >= 0 ? line[(close + 1)..] : "";
+            var wheelValues = BracketParser.GetNumbers(line, wheelBuffer);
             specs.Add(
                 new WheelSpec(
                     values[0],
@@ -2130,7 +2193,9 @@ public partial class ModelEditorPhase : BasePhase
                     values[4],
                     values[5],
                     suffix,
-                    custom
+                    custom,
+                    wheelValues.Length > 6 ? wheelValues[6] : 0,
+                    wheelValues.Length > 7 ? wheelValues[7] : 0
                 )
             );
         }
@@ -2188,8 +2253,8 @@ public partial class ModelEditorPhase : BasePhase
     {
         if (ActiveTab is not { } tab)
             return "No model open.";
-        if (tab.ModelType != ModelEditorTab.ModelTypeEnum.Car)
-            return "Wheels are only available for cars.";
+        if (tab.ModelType is not (ModelEditorTab.ModelTypeEnum.Car or ModelEditorTab.ModelTypeEnum.Skin))
+            return "Wheels are only available for cars and skins.";
         if (GetWheelSpecs(tab).Count > 0)
             return null;
 
@@ -2251,7 +2316,16 @@ public partial class ModelEditorPhase : BasePhase
         return false;
     }
 
-    internal readonly record struct WheelEdit(int Index, int X, int Y, int Z, int Rotates, int Width, int Height);
+    internal readonly record struct WheelEdit(
+        int Index,
+        int X,
+        int Y,
+        int Z,
+        int Rotates,
+        int Width,
+        int Height,
+        float Camber,
+        float Toe);
 
     /// <summary>Nearest wheel on the opposite side, used for mirrored movement.</summary>
     internal int FindMirrorPartner(ModelEditorTab tab, int index)
@@ -2320,7 +2394,10 @@ public partial class ModelEditorPhase : BasePhase
                 var close = trimmed.IndexOf(')');
                 var suffix = close >= 0 ? trimmed[(close + 1)..] : "";
                 var indent = line[..^trimmed.Length];
-                lines[i] = $"{indent}w({edit.X},{edit.Y},{edit.Z},{edit.Rotates},{edit.Width},{edit.Height}){suffix}"
+                var alignment = edit.Camber != 0 || edit.Toe != 0
+                    ? FormattableString.Invariant($",{edit.Camber},{edit.Toe}")
+                    : "";
+                lines[i] = $"{indent}w({edit.X},{edit.Y},{edit.Z},{edit.Rotates},{edit.Width},{edit.Height}{alignment}){suffix}"
                            + (carriageReturn ? "\r" : "");
                 replaced++;
             }
@@ -2625,16 +2702,19 @@ public partial class ModelEditorPhase : BasePhase
 
         if (relative.StartsWith("stage/", StringComparison.OrdinalIgnoreCase))
             return ModelEditorTab.ModelTypeEnum.Stage;
+        if (relative.StartsWith("wheels/", StringComparison.OrdinalIgnoreCase))
+            return ModelEditorTab.ModelTypeEnum.Wheel;
+        if (relative.StartsWith("skins/", StringComparison.OrdinalIgnoreCase))
+            return ModelEditorTab.ModelTypeEnum.Skin;
 
-        return relative.StartsWith("wheels/", StringComparison.OrdinalIgnoreCase)
-            ? ModelEditorTab.ModelTypeEnum.Wheel
-            : ModelEditorTab.ModelTypeEnum.Car;
+        return ModelEditorTab.ModelTypeEnum.Car;
     }
 
-    private static string CategoryFor(ModelEditorTab.ModelTypeEnum type) => type switch
+    internal static string CategoryFor(ModelEditorTab.ModelTypeEnum type) => type switch
     {
         ModelEditorTab.ModelTypeEnum.Stage => "stage",
         ModelEditorTab.ModelTypeEnum.Wheel => "wheels",
+        ModelEditorTab.ModelTypeEnum.Skin => "skins",
         _ => "cars"
     };
 
@@ -2967,7 +3047,7 @@ public partial class ModelEditorPhase : BasePhase
             else
             {
                 // Orbit mode: rotate camera around target
-                var sensitivity = 0.3f;
+                var sensitivity = 0.3f * (ReverseCameraDrag ? -1f : 1f);
                 tab.CameraYaw = tab.DragStartCameraYaw + deltaX * sensitivity;
                 tab.CameraPitch = tab.DragStartCameraPitch - deltaY * sensitivity;
 

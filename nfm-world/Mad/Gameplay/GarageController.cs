@@ -77,6 +77,7 @@ internal sealed partial class GarageController
     private readonly KeyboardNavigation _paintPresetNavigation = new();
 
     public BackendCar? CurrentCar => _backendCar;
+    internal BackendCar? PreviewCar => _inspectionCar ?? _backendCar;
 
     public GarageController(
         ObservableUnlimitedArray<BackendCar> sceneCars,
@@ -114,6 +115,8 @@ internal sealed partial class GarageController
         if (currentCar == null)
             return;
 
+        var matched = false;
+
         foreach (var (collection, cars) in BackendGameSparker.cars)
         {
             var index = cars.FindIndex(c => c.FileName == currentCar.Rad.FileName);
@@ -123,8 +126,18 @@ internal sealed partial class GarageController
             _currentCollection = collection;
             _cars = cars;
             _selectedCarIdx = index;
+            matched = true;
 
             break;
+        }
+
+        // A saved archive car is not in any installed collection; keep it as the only car so
+        // rebuilding the preview for a new paint or skin stays on the same car.
+        if (!matched && RadpackReader.IsArchiveId(currentCar.Rad.FileName))
+        {
+            _cars = new UnlimitedArray<Rad3d>();
+            _cars.Add(currentCar.Rad);
+            _selectedCarIdx = 0;
         }
     }
 
@@ -138,6 +151,9 @@ internal sealed partial class GarageController
         // a slider would kill the garage's navigation.
 
         if (imguiWantsKeyboard && FocusManager.IsEditingText)
+            return;
+
+        if (GarageView.HandleNewItemKey(key))
             return;
 
         switch (UiState.Garage.Page.Value)
@@ -454,7 +470,11 @@ internal sealed partial class GarageController
             SetCosmeticCursor: SetCursor,
             CloseSlot: CloseSlot,
             ClickTile: ClickTile,
-            InventoryTab: SetInventoryTab,
+            Inspect: Inspect,
+            SelectInspectionCar: ShowInspectionCar,
+            CycleInspection: CycleInspection,
+            CloseInspection: CloseInspection,
+            InventoryTab: SelectItemCategory,
             PaintInteraction: active =>
             {
                 _painting = active;
@@ -521,7 +541,7 @@ internal sealed partial class GarageController
             _visualOf?.Invoke(_backendCar)?.RefreshCosmetics();
             PushCurrentCar();
             PushColorSlots();
-            _ = PrepareEquippedWheelsAsync(_backendCar, _selectedCarIdentity);
+            _ = PrepareEquippedCosmeticsAsync(_backendCar, _selectedCarIdentity);
         }
 
         if (_quickSelect)
@@ -540,6 +560,7 @@ internal sealed partial class GarageController
     /// <summary>Persists whatever paint is still pending. The host calls this when it closes the garage.</summary>
     public void End()
     {
+        CloseInspection();
         CarThumbnails.EndUse(this);
         _onlineGeneration++;
         _savedCarSession++;
@@ -547,9 +568,11 @@ internal sealed partial class GarageController
         SetPreview(false, false);
         FlushThumbnailChanges();
         FlushSaves();
-        LeaveInventory();
+        GarageView.CloseNewItems();
+        CosmeticInventory.EndGarageVisit();
         CosmeticInventory.Changed -= OnInventoryChanged;
         _wheelSelectCancellation?.Cancel();
+        _skinSelectCancellation?.Cancel();
         _onlineCancellation?.Cancel();
         _onlineCancellation?.Dispose();
         _onlineCancellation = null;
@@ -589,7 +612,8 @@ internal sealed partial class GarageController
         if (UiState.Garage.Page.Value == page)
             return;
 
-        LeaveInventory();
+        CloseInspection();
+        GarageView.CloseNewItems();
 
         FlushSaves();
         SetPreview(false, false);
@@ -612,6 +636,8 @@ internal sealed partial class GarageController
             if (_backendCar == null)
                 SetupCurrentCar();
             SetInventoryTab(UiState.Garage.InventoryTab.Value);
+            if (UiState.Garage.ListingItems)
+                GarageView.OpenNewItems();
             _ = RefreshInventoryAsync();
         }
     }
@@ -1033,7 +1059,7 @@ internal sealed partial class GarageController
                 _backendCar.Rotation = previous.Rotation;
             _previewSource = rad;
             _sceneCars[0] = _backendCar;
-            _ = PrepareEquippedWheelsAsync(_backendCar, identity);
+            _ = PrepareEquippedCosmeticsAsync(_backendCar, identity);
         }
 
         PushCurrentCar();
@@ -1123,8 +1149,14 @@ internal sealed partial class GarageController
         PushSectionControls();
         state.ControlCursor.Value = 0;
 
-        if (section == GarageCustomizeSection.Wheels)
-            _ = PrefetchWheelsAsync(CosmeticInventory.Items);
+        if (section is GarageCustomizeSection.Paint or GarageCustomizeSection.Wheels)
+            _ = PrefetchItemsAsync(
+                CosmeticInventory.Items.Where(item => CategoryOf(item.Kind).Section == section
+                                                      && (item.Kind != CosmeticKind.Skin
+                                                          || CurrentIdentity() is not { } identity
+                                                          || SkinFitsCar(item, identity))
+                )
+            );
     }
 
     private void UpdateWheelSlots()
@@ -1316,6 +1348,13 @@ internal sealed partial class GarageController
         FlushThumbnailChanges();
     }
 
+    internal bool InventoryCoversScene => !_quickSelect
+                                          && UiState.Garage.Page.Value == GaragePage.Inventory
+                                          && UiState.Garage.Inspection.Value == null;
+
+    private IReadOnlyList<GarageControl>? _wheelThumbnailControls;
+    private long _nextWheelCheck;
+
     public void RenderThumbnails(NFMWorld.Graphics.ICommandBuffer cb)
     {
         if (_painting)
@@ -1347,9 +1386,17 @@ internal sealed partial class GarageController
         }
         else if (ShowingItems && _backendCar is { } itemCar)
         {
-            foreach (var control in UiState.Garage.SectionControls.Value)
-                if (control.Item is { Kind: CosmeticKind.Wheel } wheel)
-                    CarThumbnails.RequestWheelAsset(wheel.Value, itemCar.Rad);
+            var controls = UiState.Garage.SectionControls.Value;
+            var now = System.Environment.TickCount64;
+
+            if (!ReferenceEquals(controls, _wheelThumbnailControls) || now >= _nextWheelCheck)
+            {
+                _wheelThumbnailControls = controls;
+                _nextWheelCheck = now + 500;
+                foreach (var control in controls)
+                    if (control.Item is { Kind: CosmeticKind.Wheel } wheel)
+                        CarThumbnails.RequestWheelAsset(wheel.Value, itemCar.Rad);
+            }
 
             CarThumbnails.RenderPending(
                 cb,

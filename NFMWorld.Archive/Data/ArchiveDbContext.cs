@@ -45,6 +45,11 @@ public sealed class ArchiveDbContext(
     public DbSet<HwidBan> HwidBans => Set<HwidBan>();
     public DbSet<ArchiveSettings> Settings => Set<ArchiveSettings>();
     public DbSet<CosmeticDefinition> CosmeticItems => Set<CosmeticDefinition>();
+    public DbSet<CosmeticRarity> CosmeticRarities => Set<CosmeticRarity>();
+
+    public Task<Dictionary<string, CosmeticRarity>> RaritiesAsync(CancellationToken ct)
+        => CosmeticRarities.AsNoTracking().ToDictionaryAsync(r => r.Id, ct);
+
     public DbSet<InventoryEntry> InventoryItems => Set<InventoryEntry>();
     public DbSet<CosmeticAccount> CosmeticAccounts => Set<CosmeticAccount>();
     public DbSet<UserStat> UserStats => Set<UserStat>();
@@ -366,13 +371,20 @@ public sealed class ArchiveDbContext(
             }
         );
 
+        model.Entity<CosmeticRarity>(e =>
+            {
+                e.ToTable("CosmeticRarities");
+                e.HasIndex(r => r.Name).IsUnique();
+            }
+        );
+
         model.Entity<CosmeticDefinition>(e =>
             {
                 e.ToTable("CosmeticItems");
                 e.HasIndex(i => i.SeedKey).IsUnique();
                 e.Property(i => i.Name).HasMaxLength(80);
                 e.Property(i => i.Kind).HasConversion<string>();
-                e.Property(i => i.Rarity).HasConversion<string>();
+                e.Property(i => i.Rarity).IsRequired();
                 e.Property(i => i.Source).HasConversion<string>();
             }
         );
