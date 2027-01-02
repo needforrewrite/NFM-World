@@ -33,6 +33,13 @@ public partial class StageEditorPhase
             return;
         }
 
+        if (key == Key.Escape && _showStageGeneration)
+        {
+            CloseStageGeneration();
+
+            return;
+        }
+
         if (key == Key.Escape && _publish.IsOpen)
         {
             _publish.Close();

@@ -118,6 +118,7 @@ public partial class StageEditorPhase
     private string _renameStagePath = "";
 
     private bool EditorDialogOpen() => _showNewStageDialog
+                                       || _showStageGeneration
                                        || _renameStageTab != null
                                        || _showMusicFolderWarning
                                        || _showLoadStageDialog.Value
@@ -409,6 +410,7 @@ public partial class StageEditorPhase
                         "File" => new object[]
                         {
                             MenuAction("New stage…", "", OpenNewStage),
+                            MenuAction("Generate stage…", "", OpenStageGeneration),
                             MenuAction("Open stage…", "", OpenStagePicker),
                             EditorShow(
                                 () => HasActiveStage,
@@ -3357,6 +3359,7 @@ public partial class StageEditorPhase
             children:
             [
                 NewStageDialog(),
+                StageGenerationDialog(),
                 Dialog(
                     () => _renameStageTab != null,
                     "RENAME / MOVE STAGE FILE",

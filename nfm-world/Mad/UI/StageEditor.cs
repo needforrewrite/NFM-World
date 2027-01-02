@@ -819,6 +819,8 @@ public partial class StageEditorPhase : BasePhase
     public override void Exit()
     {
         _publish.CancelSignIn();
+        if (_showStageGeneration)
+            CloseStageGeneration();
         base.Exit();
         _isOpen = false;
         CancelStartingGridDrag();

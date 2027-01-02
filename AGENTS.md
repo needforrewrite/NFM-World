@@ -2622,6 +2622,11 @@ Added with the archive/content work; read this before touching content loading, 
   Inspect captures with `view_image` and assertions before reporting
   visual fixes. Menu rows must be keyed by menu identity (`Sx.For`), not constructed in a reactive
   slot that accidentally subscribes to their hover signals and replaces them on every hover.
+- **Generate stage** — File → Generate stage builds a seeded stock-piece circuit through
+  `NFMWorld.Library/Mad/StageGeneration/StageGenerator` and opens it as a new unsaved editor tab.
+  The original tab is not replaced; Save writes the generated draft into `data/stages/user`.
+  The same C# seed and options reproduce the circuit; Python prototype seeds need not match.
+  The `stage-editor-generate.json` scene harness exercises the draft flow.
 - **Stage editor UI** — the Sx tree lives in `StageEditorPhase.Sx.cs` and mirrors values through
   `_uiRevision`; the controller/history/camera code is unchanged. Panels are absolutely positioned so
   the viewport is the only non-UI area (`WantsMouse` must stay false over it); its measured
