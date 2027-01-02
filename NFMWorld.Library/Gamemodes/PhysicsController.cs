@@ -10,11 +10,14 @@ namespace NFMWorldLibrary.Backend.Gamemodes;
 [method: PluginVisible]
 public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, BackendStage stage)
 {
-    private int _newTick = 0;
+    private int _newTick;
     private HashSet<(int, int)>? _reportedPairs;
 
     private bool _applyingCorrection;
     private bool _inBeforeCollisionPass;
+    internal bool DeferAirchecks { get; set; }
+    private bool _airchecksPending;
+    private bool _allShippedCarsPending;
 
     [PluginVisible] public bool CarCollisionsEnabled { get; set; } = true;
 
@@ -30,8 +33,7 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     private void AddContact(ClientSidePlayer left, ClientSidePlayer right)
     {
         var pair = (Math.Min(left.Index, right.Index), Math.Max(left.Index, right.Index));
-        if (!_contacts.Contains(pair))
-            _contacts.Add(pair);
+        _contacts.Add(pair);
     }
 
     // Remote cars supply contact geometry but never take speculative damage or drive locally.
@@ -134,12 +136,31 @@ public partial class PhysicsController(IReadOnlyList<ClientSidePlayer> players, 
     /// <param name="allShippedCars">Bots may be given other cars during the race.</param>
     internal void PrepareAirchecks(bool allShippedCars)
     {
+        if (DeferAirchecks)
+        {
+            _airchecksPending = true;
+            _allShippedCarsPending |= allShippedCars;
+
+            return;
+        }
+
         if (!players.Any(p => p.Bot is not null && p.Car is not null))
             return;
 
         AircheckBank.Prepare(stage, players.Where(p => p.Bot is not null).Select(p => p.Car).OfType<BackendCar>());
         if (allShippedCars)
             AircheckBank.LoadBaked(stage);
+    }
+
+    internal void PrepareDeferredAirchecks()
+    {
+        DeferAirchecks = false;
+
+        if (!_airchecksPending)
+            return;
+        _airchecksPending = false;
+        PrepareAirchecks(_allShippedCarsPending);
+        _allShippedCarsPending = false;
     }
 
     [PluginVisible]
