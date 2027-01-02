@@ -1585,7 +1585,7 @@ internal static unsafe class Program
     /// carrying: on a backend that numbers attributes by position it would be wrong, while here it
     /// is right, because the name and index pair is what matches.
     /// </summary>
-    private const int LineGeometryStride = 112;
+    private const int LineGeometryStride = 80;
 
     private static VertexLayoutDesc LineGeometryLayout => new(
         Attributes:
@@ -1597,16 +1597,14 @@ internal static unsafe class Program
             new VertexAttributeDesc("POSITION", 2, 40, VertexAttributeFormat.Float3),
             new VertexAttributeDesc("COLOR", 0, 52, VertexAttributeFormat.Byte4Normalized),
             new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1),
-            new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4),
-            new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4),
-            new VertexAttributeDesc("TEXCOORD", 2, 92, VertexAttributeFormat.Float4),
-            new VertexAttributeDesc("TEXCOORD", 11, 108, VertexAttributeFormat.Float1),
+            new VertexAttributeDesc("TEXCOORD", 2, 60, VertexAttributeFormat.Float4),
+            new VertexAttributeDesc("TEXCOORD", 11, 76, VertexAttributeFormat.Float1),
         ],
         StrideInBytes: LineGeometryStride
     );
 
     /// <summary>Bytes per Poly vertex - Mesh.VertexPositionNormalColorCentroid: three float3s, packed byte4 colour, float.</summary>
-    private const int PolyStride = 88;
+    private const int PolyStride = 56;
 
     private static VertexLayoutDesc PolyLayout => new(
         Attributes:
@@ -1618,8 +1616,6 @@ internal static unsafe class Program
             new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1),
             new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2),
             new VertexAttributeDesc("TEXCOORD", 2, 52, VertexAttributeFormat.Float1),
-            new VertexAttributeDesc("TEXCOORD", 9, 56, VertexAttributeFormat.Float4),
-            new VertexAttributeDesc("TEXCOORD", 10, 72, VertexAttributeFormat.Float4),
         ],
         StrideInBytes: PolyStride
     );

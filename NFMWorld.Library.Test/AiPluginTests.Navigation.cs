@@ -15,6 +15,49 @@ namespace NFMWorld.Library.Test;
 
 public partial class AiPluginTests
 {
+    [TestMethod, DoNotParallelize]
+    public void NavigationWarmUp_UnsettledGridCarStartsWithItsOpeningRoute()
+    {
+        TheVFS.VFS.MountDirectory(AppContext.BaseDirectory);
+        var carName = $"sandbox-test/opening-route-{Guid.NewGuid():N}";
+        var rad = new Rad3d([], CarStats.Default, new Rad3dWheelDef[4], null, [], [], false, [], carName);
+        BackendGameSparker.dynamic_models.Add(carName, (0, rad));
+        var stage = new EmptyStage();
+        stage.Checkpoints[0] = new LoopStage().Checkpoints[0];
+        var game = new DrivingGamemode(stage, carName, gamemodeId: "nfmm/pvp", config: new() { ["constraint"] = "racing" });
+
+        try
+        {
+            game.Begin();
+            stage.Navigation.WarmUpBlocking();
+            var player = game.Players[1];
+            var bot = (NFMWorldLibrary.Backend.AI.PluginAi)player.Bot!;
+            var car = player.Car!;
+            var physics = car.CarPhysics;
+            physics.Mtouch = physics.Wtouch = physics.Gtouch = physics.OnGroundPlane = false;
+
+            for (var i = 0; i < 2000 && !bot.WarmUp(); i++)
+            {
+            }
+
+            bot.RunAi();
+            var opening = stage.Navigation.Snapshots[1];
+            Assert.IsGreaterThanOrEqualTo(2, opening.Route.Length, "The unsettled car should already have its opening route.");
+            Assert.AreEqual(6000f, opening.Route[^1].Z);
+            var searches = opening.SearchStarts;
+
+            physics.Mtouch = true;
+            bot.RunAi();
+            Assert.IsTrue(car.Control.Up, "The bot should accelerate along the prepared route on contact.");
+            Assert.AreEqual(searches, stage.Navigation.Snapshots[1].SearchStarts, "First contact must not restart the search.");
+        }
+        finally
+        {
+            game.End();
+            BackendGameSparker.dynamic_models.Remove(carName);
+        }
+    }
+
     private sealed class CourseResult
     {
         public readonly Dictionary<int, int> FirstGateTick = new();

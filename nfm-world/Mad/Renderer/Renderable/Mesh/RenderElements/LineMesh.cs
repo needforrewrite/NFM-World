@@ -67,15 +67,8 @@ public class LineMesh : IInstancedRenderElement, IDisposable
             var blink = BlinkOutline.Pack(poly);
             var blinkSecondOff = BlinkOutline.PackSecondOff(poly);
             LineMeshHelpers.CreateLineMesh(p0, p1, data.Count, normal, centroid, color, 0.0f, in verts, in inds);
-            var (shadeEdge0, shadeEdge1) = PolyShading.Encode(poly);
             foreach (ref var vert in verts)
-                vert = vert with
-                {
-                    ShadeEdge0 = shadeEdge0,
-                    ShadeEdge1 = shadeEdge1,
-                    Blink = blink,
-                    Blink2 = blinkSecondOff
-                };
+                vert = vert with { Blink = blink, Blink2 = blinkSecondOff };
             indices.AddRange(inds);
             data.AddRange(verts);
         }
@@ -251,20 +244,17 @@ public class LineMesh : IInstancedRenderElement, IDisposable
         Vector3 Centroid,
         Color Color,
         float DecalOffset,
-        Vector4 ShadeEdge0 = default,
-        Vector4 ShadeEdge1 = default,
         Vector4 Blink = default,
         float Blink2 = default
     )
     {
-        public const int Stride = 112;
+        public const int Stride = 80;
 
         /// <summary>
-        /// Same field layout as this struct's own memory layout (<see cref="Stride"/> = 112 bytes:
+        /// Same field layout as this struct's own memory layout (<see cref="Stride"/> = 80 bytes:
         /// PositionA/B float3 pairs, Side float1, Normal float3, Centroid float3, Color as a packed
-        /// normalized byte4 (A stores road shading), DecalOffset float1, the
-        /// <see cref="PolyShading.Encode"/> float4s and the blink payload), expressed against
-        /// the new graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
+        /// normalized byte4 (A stores road shading), DecalOffset float1, and the blink payload),
+        /// expressed against the new graphics abstraction for <see cref="Graphics.PipelineDesc.VertexLayouts"/>.
         ///
         /// Written in Line.fx's <em>declaration</em> order rather than this struct's memory order,
         /// for the same reason <see cref="Mesh.VertexPositionNormalColorCentroid.VertexLayout"/>
@@ -284,10 +274,8 @@ public class LineMesh : IInstancedRenderElement, IDisposable
                 new VertexAttributeDesc("COLOR", 0, 52, VertexAttributeFormat.Byte4Normalized),
                 new VertexAttributeDesc("POSITION", 2, 40, VertexAttributeFormat.Float3),
                 new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1),
-                new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4),
-                new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4),
-                new VertexAttributeDesc("TEXCOORD", 2, 92, VertexAttributeFormat.Float4),
-                new VertexAttributeDesc("TEXCOORD", 11, 108, VertexAttributeFormat.Float1),
+                new VertexAttributeDesc("TEXCOORD", 2, 60, VertexAttributeFormat.Float4),
+                new VertexAttributeDesc("TEXCOORD", 11, 76, VertexAttributeFormat.Float1),
             ],
             StrideInBytes: Stride
         );

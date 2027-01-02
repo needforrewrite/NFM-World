@@ -124,7 +124,7 @@ internal sealed class GlassDamage
             BlinkPhase: window.Source.BlinkPhase,
             BlinkOn2: window.Source.BlinkOn2,
             BlinkOff2: window.Source.BlinkOff2
-        ) { Shade = window.Source.Shade };
+        );
     }
 
     // Invisible polygon that carries the window outline through body deformation. No triangles and

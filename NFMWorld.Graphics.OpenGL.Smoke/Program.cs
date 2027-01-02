@@ -55,7 +55,7 @@ internal static class Program
     /// not the GLSL's location order, so this is the interesting case: the layout is written in
     /// location order, and the semantic indices only label the registers the HLSL used.
     /// </summary>
-    private const int LineGeometryStride = 112;
+    private const int LineGeometryStride = 80;
 
     /// <summary>Bytes per NanoVG vertex - AbstractionNvgRenderer.VertexStride: float2 position, float2 uv.</summary>
     private const int NvgStride = 16;
@@ -68,7 +68,7 @@ internal static class Program
     /// <c>float4x4 world : TEXCOORD3</c>.
     /// </summary>
     private const int InstanceStride = 96;
-    private const int PolyStride = 88;
+    private const int PolyStride = 56;
 
     private static int Main(string[] args)
     {
@@ -2530,7 +2530,7 @@ internal static class Program
         return bytes;
     }
 
-    /// <summary>Three vertices in the app's real <c>LineMeshVertexAttribute</c> shape (stride 112).</summary>
+    /// <summary>Three vertices in the app's real <c>LineMeshVertexAttribute</c> shape.</summary>
     private static byte[] LineVertices()
     {
         const int stride = LineGeometryStride;
@@ -2798,10 +2798,8 @@ internal static class Program
             new VertexAttributeDesc("POSITION", 2, 40, VertexAttributeFormat.Float3), // location 4
             new VertexAttributeDesc("COLOR", 0, 52, VertexAttributeFormat.Byte4Normalized), // location 5
             new VertexAttributeDesc("TEXCOORD", 1, 56, VertexAttributeFormat.Float1), // location 6
-            new VertexAttributeDesc("TEXCOORD", 9, 60, VertexAttributeFormat.Float4), // location 7
-            new VertexAttributeDesc("TEXCOORD", 10, 76, VertexAttributeFormat.Float4), // location 8
-            new VertexAttributeDesc("TEXCOORD", 2, 92, VertexAttributeFormat.Float4), // location 9
-            new VertexAttributeDesc("TEXCOORD", 11, 108, VertexAttributeFormat.Float1), // location 10
+            new VertexAttributeDesc("TEXCOORD", 2, 60, VertexAttributeFormat.Float4), // location 7
+            new VertexAttributeDesc("TEXCOORD", 11, 76, VertexAttributeFormat.Float1), // location 8
         ],
         StrideInBytes: LineGeometryStride
     );
@@ -2816,8 +2814,6 @@ internal static class Program
             new VertexAttributeDesc("TEXCOORD", 0, 40, VertexAttributeFormat.Float1), // location 4
             new VertexAttributeDesc("TEXCOORD", 1, 44, VertexAttributeFormat.Float2), // location 5
             new VertexAttributeDesc("TEXCOORD", 2, 52, VertexAttributeFormat.Float1), // location 6
-            new VertexAttributeDesc("TEXCOORD", 9, 56, VertexAttributeFormat.Float4), // location 7
-            new VertexAttributeDesc("TEXCOORD", 10, 72, VertexAttributeFormat.Float4), // location 8
         ],
         StrideInBytes: PolyStride
     );
